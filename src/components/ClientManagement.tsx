@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/integrations/supabase/client';
 import { isTestAccount, showTestAccounts } from '@/lib/testAccounts';
-import { ClientRow, ClientTableHeader } from '@/components/ClientRow';
+import { ClientListCard } from '@/components/ClientListCard';
 import { RestartAuthorizationDialog } from '@/components/RestartAuthorizationDialog';
 import { ClientDetails } from '@/components/ClientDetails';
 import { Button } from '@/components/ui/button';
@@ -768,12 +768,14 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
       />
 
       {loading ? (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="flex items-center gap-6 border-b border-border px-6 py-5 last:border-0">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="space-y-3 rounded-2xl border border-border bg-card px-5 py-5">
               <div className="h-4 w-40 animate-pulse rounded bg-muted" />
-              <div className="h-4 w-24 animate-pulse rounded bg-muted" />
-              <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-16 animate-pulse rounded-full bg-muted" />
+              <div className="h-3 w-28 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-24 animate-pulse rounded bg-muted" />
+              <div className="h-12 animate-pulse rounded-xl bg-muted/70" />
             </div>
           ))}
         </div>
@@ -791,11 +793,9 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <ClientTableHeader showManager={isAdmin} selectionMode={selectionMode} />
-          <div className="stagger divide-y divide-border/70">
+        <div className="stagger grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredClients.map((client) => (
-              <ClientRow
+              <ClientListCard
                 key={client.id}
                 client={client}
                 onSelect={(c) => { setSelectedClient(c); onOpenClientChange?.(c?.id ?? null); }}
@@ -818,7 +818,6 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
                 }
               />
             ))}
-          </div>
         </div>
       )}
 
