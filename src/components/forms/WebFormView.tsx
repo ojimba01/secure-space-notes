@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { printedLines, ROW_MAX_LINES } from '@/lib/pdfTwoLineCells';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { WebFormItem, WebFormSchema } from '@/lib/webForms/types';
 import type { FormComment, TrackedChange } from '@/lib/formComments';
@@ -199,6 +200,11 @@ export const WebFormView: React.FC<{
                       />
                     ) : (
                       <Input id={id} value={String(values[item.field] ?? '')} onChange={(e) => setText(item.field, e.target.value)} />
+                    )}
+                    {printedLines(item.field, String(values[item.field] ?? '')) > ROW_MAX_LINES && (
+                      <p role="alert" className="text-xs font-medium text-danger">
+                        Too long for two lines on the printed form. Shorten it to keep the type readable.
+                      </p>
                     )}
                     {renderExtras?.(item.field, item.label)}
                   </div>

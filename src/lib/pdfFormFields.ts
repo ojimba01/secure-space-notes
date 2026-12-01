@@ -21,6 +21,7 @@
 // Single-line fields keep theirs — a date of birth that runs past its box is a
 // mistake, not a long answer.
 import { PDFDocument, PDFFont, PDFTextField, StandardFonts } from 'pdf-lib';
+import { repeatedResponsible, rowFontSize, rowWidth } from './pdfTwoLineCells';
 
 /**
  * The size in a field's default appearance, which reads like `/Helv 10 Tf 0 g`.
@@ -131,13 +132,12 @@ export async function fitMultilineText(
   try {
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
     const form = doc.getForm();
-    const answered = form
-      .getFields()
-      .filter(
-        (f): f is PDFTextField =>
-          f instanceof PDFTextField && f.isMultiline() && !f.isCombed() && !!f.getText(),
-      );
-    if (!answered.length) return original;
+    const textFields = form.getFields().filter((f): f is PDFTextField => f instanceof PDFTextField && !f.isCombed());
+    // Table rows two lines tall (the HSP's actions) are drawn on their own
+    // rules below; every other multi-line answer is sized to fit.
+    const rows = textFields.filter((f) => rowWidth(f.getName()) !== null && !!f.getText());
+    const answered = textFields.filter((f) => f.isMultiline() && rowWidth(f.getName()) === null && !!f.getText());
+    if (!answered.length && !rows.length) return original;
 
     const helvetica = await doc.embedFont(StandardFonts.Helvetica);
     const undo: Array<() => void> = [];
@@ -153,7 +153,7 @@ export async function fitMultilineText(
         if (appearance !== undefined) field.acroField.setDefaultAppearance(appearance);
       });
     }
-    form.updateFieldAppearances(helvetica);
+    if (answered.length) form.updateFieldAppearances(helvetica);
 
     // Sizing to fit is a floor, not a target: where the answer is short enough
     // to be drawn larger than the form's own type, bring it back down.
@@ -162,6 +162,29 @@ export async function fitMultilineText(
     );
     for (const field of oversized) field.setFontSize(MAX_PRINTED_FONT_SIZE);
     if (oversized.length) form.updateFieldAppearances(helvetica);
+
+    // Table rows: one size, at most two lines, and a goal's person responsible
+    // printed once.
+    if (rows.length) {
+      const repeated = repeatedResponsible(new Map(rows.map((f) => [f.getName(), f.getText() ?? ''])));
+      for (const field of rows) {
+        const text = field.getText() ?? '';
+        const appearance = field.acroField.getDefaultAppearance();
+        const wasMultiline = field.isMultiline();
+        const drawable = repeated.has(field.getName()) ? '' : drawableText(text, helvetica);
+        field.enableMultiline();
+        field.setFontSize(
+          drawable ? rowFontSize(drawable, rowWidth(field.getName())!, (s, size) => helvetica.widthOfTextAtSize(s, size)) : MAX_PRINTED_FONT_SIZE,
+        );
+        field.setText(drawable);
+        undo.push(() => {
+          field.setText(text);
+          if (!wasMultiline) field.disableMultiline();
+          if (appearance !== undefined) field.acroField.setDefaultAppearance(appearance);
+        });
+      }
+      form.updateFieldAppearances(helvetica);
+    }
 
     for (const restore of undo) restore();
     return await doc.save(SAVE_OPTIONS);

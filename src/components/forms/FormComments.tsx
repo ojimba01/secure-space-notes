@@ -7,7 +7,7 @@ import { Check, MessageSquarePlus, MessageSquareWarning } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { COMMENT_PRESETS, type FormComment } from '@/lib/formComments';
+import { presetsFor, type FormComment } from '@/lib/formComments';
 
 /** The open comments on one question (or, with field null, on the whole form). */
 export const OpenComments: React.FC<{
@@ -51,14 +51,16 @@ export const OpenComments: React.FC<{
 export const CommentComposer: React.FC<{
   onSend: (preset: string | null, note: string) => Promise<void>;
   onCancel: () => void;
-}> = ({ onSend, onCancel }) => {
+  /** The question commented on; null or left out for the whole form. */
+  question?: { field: string; label: string } | null;
+}> = ({ onSend, onCancel, question }) => {
   const [preset, setPreset] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   return (
     <div className="space-y-2 rounded-md border bg-muted/40 p-3">
       <div className="flex flex-wrap gap-1.5">
-        {COMMENT_PRESETS.map((p) => (
+        {presetsFor(question).map((p) => (
           <button
             key={p.key}
             type="button"
@@ -144,6 +146,7 @@ export const MarginComment: React.FC<{
           </p>
         )}
         <CommentComposer
+          question={{ field, label }}
           onSend={async (preset, note) => {
             await onSend(preset, note, quote);
             setOpen(false);

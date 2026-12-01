@@ -17,6 +17,34 @@ export const COMMENT_PRESETS: { key: string; label: string }[] = [
   { key: 'spelling', label: 'Please check the spelling' },
 ];
 
+const DATE = /\bdates?\b|_date\b|\bdob\b|birth|\bdue\b|completed|deadline/i;
+const NUMBER = /\bid\b|number|phone|\bfax\b|ssn|social security|zip|amount|\$|income|score|total/i;
+const EMAIL = /e-?mail/i;
+/** Answers the client record also holds, so they can disagree with it. */
+const RECORD = /name|birth|\bdob\b|medicaid|member id|hmis|phone|address|insurance|e-?mail|social security|ssn/i;
+/** Short facts: nothing to add detail to. */
+const SHORT = /name|birth|\bdob\b|\bid\b|phone|e-?mail|zip|gender|\bage\b/i;
+
+/**
+ * The ready-made comments that make sense for one question: "check this date"
+ * only on a date, "check the spelling" only on words, "add more detail" only
+ * where there is room for it. A comment on the whole form gets them all.
+ */
+export function presetsFor(question?: { field: string; label: string } | null): { key: string; label: string }[] {
+  if (!question) return COMMENT_PRESETS;
+  const words = `${question.label} ${question.field}`;
+  const isDate = DATE.test(words) && !/name/i.test(question.label);
+  const keep: Record<string, boolean> = {
+    update: true,
+    missing: true,
+    mismatch: RECORD.test(words),
+    detail: !isDate && !SHORT.test(words) && !NUMBER.test(words),
+    date: isDate,
+    spelling: !isDate && !NUMBER.test(words) && !EMAIL.test(words),
+  };
+  return COMMENT_PRESETS.filter((p) => keep[p.key]);
+}
+
 export interface FormComment {
   id: string;
   client_form_id: string;
