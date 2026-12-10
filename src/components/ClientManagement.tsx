@@ -563,7 +563,7 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
                 onClick={() => setReportFor({ kind: 'new' })}
               >
                 <PhoneMissed className="h-4 w-4 md:mr-2 text-amber-600" />
-                <span className="hidden md:inline">Report unanswered call</span>
+                <span className="hidden md:inline">Log outreach attempt</span>
               </Button>
               {callsRibbon && <NewRibbon />}
             </span>

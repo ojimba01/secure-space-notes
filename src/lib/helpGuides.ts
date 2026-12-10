@@ -145,8 +145,8 @@ export const GUIDES: Guide[] = [
     id: 'review-intakes', section: 'Managing the team', title: 'Follow intake calls', audience: 'admins', minutes: 2,
     steps: [
       s('Open Intake calls', 'Intake calls is at the top of the Admin dashboard.'),
-      s('Choose a list', 'Select Calls to make, Not called yet, Waiting on client, Ready for review or Reviewed. In Calls to make, select Send to staff to give a call to a case manager.'),
-      s('Mark reviewed', 'In Ready for review, open each form to check it and comment on any wrong answer. Then select Mark reviewed.'),
+      s('Choose a list', 'Select New, Pending, In progress or Completed. In New, choose a case manager and select Send to staff. Select Details to see the referral, every outreach attempt and the intake checklist.'),
+      s('Mark reviewed', 'In Completed, open each form to check it and comment on any wrong answer. Then select Mark reviewed.'),
     ],
   },
 

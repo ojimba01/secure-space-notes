@@ -1,6 +1,6 @@
 // Intake calls: every new member from the first call to a reviewed package.
 //
-//   Not called yet -> Waiting on client -> Ready for review -> Reviewed
+//   New -> Pending -> In progress -> Completed (then each package form is reviewed)
 //
 // Staff see their own clients: they report each call (No answer) or start the
 // intake once reached, then complete the package (Client Intake, IAT, LON,
@@ -13,12 +13,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
-import { Archive, Check, FileText, FileUp, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
+import { Archive, Check, ChevronDown, FileText, FileUp, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -47,38 +48,39 @@ import {
   type PackageForm,
 } from '@/lib/intakeCalls';
 import { ReportCallDialog, type ReportCallFor } from './ReportCallDialog';
+import { IntakeDetails } from './IntakeDetails';
 
 export const STATUS_CLASS: Record<IntakeStatus, string> = {
-  not_called: 'border-transparent bg-danger/10 text-danger hover:bg-danger/10',
-  waiting: 'border-transparent bg-attention-soft text-attention hover:bg-attention-soft',
-  review: 'border-transparent bg-accent text-primary hover:bg-accent',
-  reviewed: 'border-transparent bg-success-soft text-success hover:bg-success-soft',
+  new: 'border-transparent bg-danger/10 text-danger hover:bg-danger/10',
+  pending: 'border-transparent bg-attention-soft text-attention hover:bg-attention-soft',
+  in_progress: 'border-transparent bg-accent text-primary hover:bg-accent',
+  completed: 'border-transparent bg-success-soft text-success hover:bg-success-soft',
 };
 
 /** The four columns every row shares: client, status, case manager, actions. */
 const ROW_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_180px_200px_312px]';
 
-type Filter = IntakeStatus | 'calls';
+type Filter = IntakeStatus;
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'calls', label: 'Calls to make' },
-  { id: 'not_called', label: INTAKE_STATUS_SHORT.not_called },
-  { id: 'waiting', label: INTAKE_STATUS_SHORT.waiting },
-  { id: 'review', label: INTAKE_STATUS_SHORT.review },
-  { id: 'reviewed', label: INTAKE_STATUS_SHORT.reviewed },
+  { id: 'new', label: INTAKE_STATUS_SHORT.new },
+  { id: 'pending', label: INTAKE_STATUS_SHORT.pending },
+  { id: 'in_progress', label: INTAKE_STATUS_SHORT.in_progress },
+  { id: 'completed', label: INTAKE_STATUS_SHORT.completed },
 ];
-const inFilter = (r: IntakeListRow, f: Filter) => (f === 'calls' ? r.status === 'not_called' || r.status === 'waiting' : r.status === f);
+const inFilter = (r: IntakeListRow, f: Filter) => r.status === f;
 
 /** The detail under a client's status. */
 export function statusDetail(r: IntakeListRow): string {
-  if (r.status === 'reviewed') return 'Package reviewed';
-  if (r.status === 'review') {
+  if (r.status === 'completed') {
+    if (r.reviewed) return 'Package reviewed';
     const left = r.forms.filter((f) => f.state === 'not_started' || f.state === 'draft').map((f) => f.short);
     return left.length ? `Still to complete: ${left.join(', ')}` : 'All forms completed';
   }
-  if (r.intakeStarted) return 'Intake started';
+  if (r.status === 'in_progress') return 'Intake started';
   if (!r.calls.length) {
     const d = daysSince(r.since);
-    return `Listed ${d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`}`;
+    const when = d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`;
+    return r.status === 'new' ? `Received ${when}` : `Sent ${when}, awaiting outreach`;
   }
   const last = r.calls[0];
   return `${r.calls.length} ${r.calls.length === 1 ? 'call' : 'calls'} · last ${format(new Date(last.called_at), 'MMM d')} (${OUTCOME_LABEL[last.outcome]})`;
@@ -112,9 +114,15 @@ export const IntakeCallsPage: React.FC<{
   /** A staff member picked in a row's dropdown, not sent yet. */
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [signerName, setSignerName] = useState('');
-
-  // Admins land on the packages to review, staff on their calls to make.
-  const active: Filter = filter ?? (isAdmin ? 'review' : 'calls');
+  /** Rows whose details are open. */
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const next = new Set(o);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const load = useCallback(() => {
     void loadIntakeList()
@@ -138,7 +146,11 @@ export const IntakeCallsPage: React.FC<{
 
   const staffName = useMemo(() => new Map(staff.map((s) => [s.id, s.name])), [staff]);
   const count = (f: Filter) => (rows ?? []).filter((r) => inFilter(r, f)).length;
+  // Admins land on new referrals (or packages to review), staff on their pending calls.
+  const active: Filter =
+    filter ?? (isAdmin ? (count('new') ? 'new' : 'completed') : count('pending') ? 'pending' : 'in_progress');
   const shown = (rows ?? []).filter((r) => inFilter(r, active));
+  const filters = isAdmin ? FILTERS : FILTERS.filter((f) => f.id !== 'new');
 
   /** The Client Intake for this person: their draft, if one was started, or a new one. */
   const openIntake = (r: IntakeListRow) => {
@@ -203,7 +215,7 @@ export const IntakeCallsPage: React.FC<{
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status">
-        {FILTERS.map((f) => (
+        {filters.map((f) => (
           <button
             key={f.id}
             type="button"
@@ -223,11 +235,13 @@ export const IntakeCallsPage: React.FC<{
         <p className="text-sm text-muted-foreground">Loading.</p>
       ) : shown.length === 0 ? (
         <p className="rounded-lg border bg-background p-6 text-center text-sm text-muted-foreground">
-          {active === 'review'
-            ? 'No packages to review.'
-            : active === 'reviewed'
-              ? 'No packages reviewed in the last two weeks.'
-              : 'No intake calls to make.'}
+          {active === 'new'
+            ? 'No new referrals.'
+            : active === 'pending'
+              ? 'No members awaiting outreach.'
+              : active === 'in_progress'
+                ? 'No intakes in progress.'
+                : 'No completed intakes.'}
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -241,7 +255,7 @@ export const IntakeCallsPage: React.FC<{
           </div>
           <div className="stagger divide-y divide-border/70">
           {shown.map((r) => {
-            const inReview = r.status === 'review' || r.status === 'reviewed';
+            const inReview = r.status === 'completed';
             const toReview = r.forms.filter((f) => f.state === 'completed');
             return (
               <div key={r.clientId} className="space-y-3 px-5 py-3.5 transition-colors hover:bg-muted/30">
@@ -250,11 +264,22 @@ export const IntakeCallsPage: React.FC<{
                     <button type="button" onClick={() => onOpenClient(r.clientId)} title={r.name} className="block max-w-full truncate text-left text-[15px] font-semibold text-foreground hover:underline">
                       {r.name}
                     </button>
-                    {r.phone && (
-                      <a href={`tel:${r.phone}`} className="block text-sm text-muted-foreground hover:underline">
-                        {r.phone}
-                      </a>
-                    )}
+                    <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                      {r.phone && (
+                        <a href={`tel:${r.phone}`} className="hover:underline">
+                          {r.phone}
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggle(r.clientId)}
+                        aria-expanded={open.has(r.clientId)}
+                        className="inline-flex items-center gap-0.5 text-primary hover:underline"
+                      >
+                        Details
+                        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open.has(r.clientId) ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
                   </div>
                   <div className="min-w-0">
                     <Badge variant="secondary" className={STATUS_CLASS[r.status]} title={INTAKE_STATUS_LABEL[r.status]}>
@@ -331,7 +356,7 @@ export const IntakeCallsPage: React.FC<{
                         Open intake
                       </Button>
                     )}
-                    {isAdmin && r.status === 'review' && toReview.length > 0 && (
+                    {isAdmin && r.status === 'completed' && toReview.length > 0 && (
                       <Button size="sm" onClick={() => void review(toReview)}>
                         <Check className="mr-1.5 h-4 w-4" />
                         Mark reviewed
@@ -339,6 +364,8 @@ export const IntakeCallsPage: React.FC<{
                     )}
                   </div>
                 </div>
+
+                {open.has(r.clientId) && <IntakeDetails row={r} staffName={staffName} onSaved={load} />}
 
                 {inReview && (
                   <div className="flex flex-wrap gap-2">
@@ -431,6 +458,7 @@ const BLANK = {
   medicaid_id: '',
   date_of_birth: '',
   address: '',
+  referral_notes: '',
 };
 
 /**
@@ -576,6 +604,15 @@ const AddClientDialog: React.FC<{
               {field('medicaid_id', 'Medicaid ID')}
               {field('date_of_birth', 'Date of birth', 'MM/DD/YYYY')}
               {field('address', 'Address')}
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="ic-notes">Notes</Label>
+                <Textarea
+                  id="ic-notes"
+                  rows={2}
+                  value={values.referral_notes}
+                  onChange={(e) => setValues((v) => ({ ...v, referral_notes: e.target.value }))}
+                />
+              </div>
             </div>
           </div>
         ) : (

@@ -405,7 +405,7 @@ export interface BillableCycle {
 }
 
 /** The authorization whose dates cover a given day. */
-function authorizationFor(
+export function authorizationFor(
   authorizations: ClientAuthorization[],
   day: string,
 ): ClientAuthorization | null {

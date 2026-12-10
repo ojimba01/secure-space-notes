@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { FormsToReview } from '@/components/admin/FormsToReview';
+import { BillingTracker } from '@/components/admin/BillingTracker';
 import { IntakeCallsPage } from '@/components/intakeCalls/IntakeCallsPage';
 import { useSuperadminCompliance } from '@/hooks/useSuperadminCompliance';
 import { todayAgency } from '@/lib/compliance';
@@ -341,6 +342,7 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
         </CardContent>
       </Card>
 
+      <BillingTracker />
     </div>
   );
 };

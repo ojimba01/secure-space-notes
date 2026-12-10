@@ -22,7 +22,7 @@ export const OUTCOME_LABEL: Record<CallOutcome, string> = {
   voicemail: 'Left voicemail',
   wrong_number: 'Wrong number',
   not_in_service: 'Number not in service',
-  answered: 'Answered',
+  answered: 'Reached',
 };
 
 export interface IntakeCall {
@@ -31,6 +31,24 @@ export interface IntakeCall {
   called_by: string | null;
   called_at: string;
   outcome: CallOutcome;
+  method: ContactMethod;
+  next_follow_up: string | null;
+  notes: string | null;
+}
+
+export type ContactMethod = 'phone' | 'text' | 'email';
+export const CONTACT_METHODS: { value: ContactMethod; label: string }[] = [
+  { value: 'phone', label: 'Phone' },
+  { value: 'text', label: 'Text' },
+  { value: 'email', label: 'Email' },
+];
+export const METHOD_LABEL: Record<ContactMethod, string> = { phone: 'Phone', text: 'Text', email: 'Email' };
+
+/** Details an outreach attempt can carry. */
+export interface AttemptDetails {
+  method?: ContactMethod;
+  next_follow_up?: string | null;
+  notes?: string | null;
 }
 
 // Newer than the generated types.
@@ -42,7 +60,7 @@ export async function loadIntakeCalls(clientIds: string[]): Promise<Map<string, 
   const out = new Map<string, IntakeCall[]>();
   for (let i = 0; i < clientIds.length; i += 200) {
     const { data, error } = await calls()
-      .select('id, client_id, called_by, called_at, outcome')
+      .select('id, client_id, called_by, called_at, outcome, method, next_follow_up, notes')
       .in('client_id', clientIds.slice(i, i + 200))
       .order('called_at', { ascending: false });
     if (error) throw new Error(error.message);
@@ -52,8 +70,20 @@ export async function loadIntakeCalls(clientIds: string[]): Promise<Map<string, 
 }
 
 /** Record a call on a client. */
-export async function logIntakeCall(clientId: string, calledBy: string, outcome: CallOutcome): Promise<void> {
-  const { error } = await calls().insert({ client_id: clientId, called_by: calledBy, outcome });
+export async function logIntakeCall(
+  clientId: string,
+  calledBy: string,
+  outcome: CallOutcome,
+  details: AttemptDetails = {},
+): Promise<void> {
+  const { error } = await calls().insert({
+    client_id: clientId,
+    called_by: calledBy,
+    outcome,
+    method: details.method ?? 'phone',
+    next_follow_up: details.next_follow_up || null,
+    notes: details.notes?.trim() || null,
+  });
   if (error) throw new Error(error.message);
 }
 
@@ -87,6 +117,7 @@ export async function addUnreachedClient(
   input: UnreachedClientInput,
   calledBy: string,
   outcome: CallOutcome,
+  details: AttemptDetails = {},
 ): Promise<{ id: string; name: string }> {
   const { data, error } = await supabase
     .from('clients')
@@ -100,12 +131,13 @@ export async function addUnreachedClient(
       assigned_employee_id: input.assigned_employee_id,
       intake_call_status: 'awaiting',
       intake_call_assigned_at: new Date().toISOString(),
+      referral_received_date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }),
     } as never)
     .select('id, first_name, last_name')
     .single();
   if (error) throw new Error(error.message);
   const row = data as { id: string; first_name: string; last_name: string };
-  await logIntakeCall(row.id, calledBy, outcome);
+  await logIntakeCall(row.id, calledBy, outcome, details);
   return { id: row.id, name: `${row.first_name} ${row.last_name}` };
 }
 
@@ -120,22 +152,22 @@ export function daysSince(iso: string, now = Date.now()): number {
 // page and the admin dashboard, so both show the same thing.
 // ---------------------------------------------------------------------------
 
-export type IntakeStatus = 'not_called' | 'waiting' | 'review' | 'reviewed';
+/**
+ * New: not sent to a staff member yet. Pending: sent, awaiting outreach or no
+ * answer. In progress: intake started, not completed. Completed: intake done;
+ * the package forms are reviewed from there.
+ */
+export type IntakeStatus = 'new' | 'pending' | 'in_progress' | 'completed';
 
 export const INTAKE_STATUS_LABEL: Record<IntakeStatus, string> = {
-  not_called: 'Not called yet',
-  waiting: 'Waiting to hear back from client',
-  review: 'Ready for review',
-  reviewed: 'Reviewed',
+  new: 'New',
+  pending: 'Pending',
+  in_progress: 'In progress',
+  completed: 'Completed',
 };
 
 /** The short label, where space is tight. */
-export const INTAKE_STATUS_SHORT: Record<IntakeStatus, string> = {
-  not_called: 'Not called yet',
-  waiting: 'Waiting on client',
-  review: 'Ready for review',
-  reviewed: 'Reviewed',
-};
+export const INTAKE_STATUS_SHORT = INTAKE_STATUS_LABEL;
 
 /** The forms a new member's package holds, which an admin reviews. */
 export const PACKAGE_FORMS = [
@@ -174,6 +206,37 @@ export interface IntakeListRow {
   doneAt: string | null;
   /** The four package forms, in order. */
   forms: PackageForm[];
+  /** Every package form has been reviewed. */
+  reviewed: boolean;
+  /** Every outreach attempt, answered or not, newest first. */
+  attempts: IntakeCall[];
+  memberId: string | null;
+  dateOfBirth: string | null;
+  insurance: string | null;
+  /** Date the referral was received. */
+  referralDate: string | null;
+  referralNotes: string | null;
+  scheduledDate: string | null;
+  docsUploaded: boolean;
+  hmisUpdated: boolean;
+  supervisorNotified: boolean;
+  intakeNotes: string | null;
+}
+
+/** The intake details an admin or the case manager can change on a client. */
+export interface IntakeDetailsPatch {
+  referral_received_date?: string | null;
+  referral_notes?: string | null;
+  intake_scheduled_date?: string | null;
+  intake_docs_uploaded?: boolean;
+  intake_hmis_updated?: boolean;
+  intake_supervisor_notified?: boolean;
+  intake_notes?: string | null;
+}
+
+export async function saveIntakeDetails(clientId: string, patch: IntakeDetailsPatch): Promise<void> {
+  const { error } = await supabase.from('clients').update(patch as never).eq('id', clientId);
+  if (error) throw new Error(error.message);
 }
 
 /** A form counts as completed once it is no longer a draft. */
@@ -188,7 +251,7 @@ const fromTable = (t: string) => (supabase.from as any)(t);
 export async function loadIntakeList(): Promise<IntakeListRow[]> {
   const { data: clientData, error } = await supabase
     .from('clients')
-    .select('id, first_name, last_name, phone, assigned_employee_id, created_at, intake_call_status, intake_call_assigned_at')
+    .select('id, first_name, last_name, phone, assigned_employee_id, created_at, intake_call_status, intake_call_assigned_at, member_id, date_of_birth, insurance, referral_received_date, referral_notes, intake_scheduled_date, intake_docs_uploaded, intake_hmis_updated, intake_supervisor_notified, intake_notes')
     .in('intake_call_status' as never, ['awaiting', 'reached'] as never)
     .eq('status', 'active')
     .is('deleted_at', null);
@@ -202,6 +265,16 @@ export async function loadIntakeList(): Promise<IntakeListRow[]> {
     created_at: string;
     intake_call_status: 'awaiting' | 'reached';
     intake_call_assigned_at: string | null;
+    member_id: string | null;
+    date_of_birth: string | null;
+    insurance: string | null;
+    referral_received_date: string | null;
+    referral_notes: string | null;
+    intake_scheduled_date: string | null;
+    intake_docs_uploaded: boolean | null;
+    intake_hmis_updated: boolean | null;
+    intake_supervisor_notified: boolean | null;
+    intake_notes: string | null;
   }[];
   if (!clients.length) return [];
   const ids = clients.map((c) => c.id);
@@ -259,13 +332,13 @@ export async function loadIntakeList(): Promise<IntakeListRow[]> {
     }
     const all = calls.get(c.id) ?? [];
     const unanswered = all.filter((x) => x.outcome !== 'answered');
-    const status: IntakeStatus = allReviewed
-      ? 'reviewed'
-      : doneAt
-        ? 'review'
-        : unanswered.length || c.intake_call_status === 'reached'
-          ? 'waiting'
-          : 'not_called';
+    const status: IntakeStatus = doneAt || allReviewed
+      ? 'completed'
+      : c.intake_call_status === 'reached'
+        ? 'in_progress'
+        : c.assigned_employee_id
+          ? 'pending'
+          : 'new';
     rows.push({
       clientId: c.id,
       name: `${c.first_name} ${c.last_name}`.trim(),
@@ -277,9 +350,21 @@ export async function loadIntakeList(): Promise<IntakeListRow[]> {
       intakeStarted: !doneAt && c.intake_call_status === 'reached',
       doneAt,
       forms: packageForms,
+      reviewed: allReviewed,
+      attempts: all,
+      memberId: c.member_id,
+      dateOfBirth: c.date_of_birth,
+      insurance: c.insurance,
+      referralDate: c.referral_received_date ?? (c.intake_call_assigned_at ?? c.created_at).slice(0, 10),
+      referralNotes: c.referral_notes,
+      scheduledDate: c.intake_scheduled_date,
+      docsUploaded: !!c.intake_docs_uploaded,
+      hmisUpdated: !!c.intake_hmis_updated,
+      supervisorNotified: !!c.intake_supervisor_notified,
+      intakeNotes: c.intake_notes,
     });
   }
-  const order: Record<IntakeStatus, number> = { not_called: 0, waiting: 1, review: 2, reviewed: 3 };
+  const order: Record<IntakeStatus, number> = { new: 0, pending: 1, in_progress: 2, completed: 3 };
   rows.sort((a, b) => order[a.status] - order[b.status] || a.since.localeCompare(b.since));
   return rows;
 }
@@ -321,6 +406,7 @@ export async function addIntakeClient(input: {
   /** MM/DD/YYYY. */
   date_of_birth?: string;
   address?: string;
+  referral_notes?: string;
   managerId: string | null;
 }): Promise<{ id: string; name: string }> {
   const dob = (input.date_of_birth ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
@@ -335,10 +421,12 @@ export async function addIntakeClient(input: {
       medicaid_id: input.medicaid_id?.trim() || null,
       date_of_birth: dob ? `${dob[3]}-${dob[1]}-${dob[2]}` : null,
       address: input.address?.trim() || null,
+      referral_notes: input.referral_notes?.trim() || null,
       assigned_employee_id: input.managerId,
       status: 'active',
       intake_call_status: 'awaiting',
       intake_call_assigned_at: new Date().toISOString(),
+      referral_received_date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }),
     } as never)
     .select('id, first_name, last_name')
     .single();
