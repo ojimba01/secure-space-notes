@@ -127,6 +127,7 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
         const list = (Array.isArray(payload) ? payload : [payload]).map((p: Row) => ({
           id: p.id ?? newId(),
           created_at: new Date().toISOString(),
+          ...(table === 'intake_calls' ? { called_at: new Date().toISOString() } : {}),
           ...(roundOf(p) !== undefined ? { round: roundOf(p) } : {}),
           ...p,
         }));
