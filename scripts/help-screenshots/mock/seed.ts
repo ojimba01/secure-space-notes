@@ -229,6 +229,12 @@ export function seed(): Tables {
     billing_cycles: cycles,
     client_contacts: contacts,
     calendar_events: events,
+    // Verified visits (EVV), with made-up places in Camden, NJ.
+    visit_verifications: [
+      { id: 'vv-1', client_id: 'c-1', employee_id: 'p-staff', event_id: null, started_at: at(-1, 10), start_lat: 39.9259, start_lng: -75.1196, start_accuracy_m: 12, ended_at: at(-1, 11), end_lat: 39.9261, end_lng: -75.1193, end_accuracy_m: 9, state_status: 'not_sent', created_at: at(-1, 10) },
+      { id: 'vv-2', client_id: 'c-2', employee_id: 'p-staff', event_id: null, started_at: at(-2, 14), start_lat: 39.9402, start_lng: -75.1051, start_accuracy_m: 20, ended_at: at(-2, 15), end_lat: null, end_lng: null, end_accuracy_m: null, state_status: 'not_sent', created_at: at(-2, 14) },
+      { id: 'vv-3', client_id: 'c-5', employee_id: 'p-riley', event_id: null, started_at: at(-3, 9), start_lat: 39.9312, start_lng: -75.1102, start_accuracy_m: 15, ended_at: at(-3, 10), end_lat: 39.9581, end_lng: -75.0702, end_accuracy_m: 30, state_status: 'not_sent', created_at: at(-3, 9) },
+    ],
     client_forms: forms,
     compliance_settings: [],
     user_tutorial_progress: staff.map((s) => ({ user_id: s.user_id, completed: true, current_step: 10 })),

@@ -20,6 +20,7 @@ import { AuthorizationsSection } from '@/components/AuthorizationsSection';
 import { FromDocuments } from '@/components/FromDocuments';
 
 import { isCaseClosed, serviceStartDate } from '@/lib/workflow';
+import { VisitButton } from '@/components/visits/VisitControls';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
 import { ComplianceCard } from '@/components/ComplianceCard';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -246,6 +247,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
                 Reassign
               </Button>
             )}
+            {!isCaseClosed(client) && <VisitButton clientId={client.id} className="h-10" />}
             {/* Edit turns Overview into its own form, so it also has to be the
                 section you are looking at. */}
             <Button

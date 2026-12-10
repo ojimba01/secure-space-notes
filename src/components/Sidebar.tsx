@@ -10,6 +10,7 @@ import {
   Menu,
   X,
   DollarSign,
+  MapPin,
   FileText,
   FileSpreadsheet,
   NotebookPen,
@@ -282,6 +283,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
               <NavGroup label="Team & operations">
                 {isAdmin && (
                   <NavItem icon={UserCheck} label="Team touchpoints" active={onView('compliance')} onClick={() => handleViewChange('compliance')} tutorial="touchpoints-nav" />
+                )}
+                {isAdmin && (
+                  <NavItem icon={MapPin} label="Visit verification" active={onPath('/visits')} onClick={() => handleNavigate('/visits')} />
                 )}
                 {isAdmin && (
                   <NavItem icon={DollarSign} label="Billing" active={onPath('/billing')} onClick={() => handleNavigate('/billing')} tutorial="billing-nav" />

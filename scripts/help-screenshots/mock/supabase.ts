@@ -69,6 +69,16 @@ const rpcs: Record<string, (args: any) => any> = {
   staff_activity_client_names: ({ _ids }: any) => db.clients.filter((c) => _ids.includes(c.id)).map((c) => ({ id: c.id, name: `${c.first_name} ${c.last_name}` })),
   staff_activity_changes: () => [],
   start_staff_activity: () => null,
+  start_visit: ({ _client_id, _event_id, _lat, _lng, _accuracy }: any) => {
+    const row = { id: `vv-${Date.now()}`, client_id: _client_id, employee_id: who.profile, event_id: _event_id ?? null, started_at: new Date().toISOString(), start_lat: _lat, start_lng: _lng, start_accuracy_m: _accuracy, ended_at: null, end_lat: null, end_lng: null, end_accuracy_m: null, state_status: 'not_sent', created_at: new Date().toISOString() };
+    (db as any).visit_verifications.push(row);
+    return row;
+  },
+  end_visit: ({ _visit_id, _lat, _lng, _accuracy }: any) => {
+    const row = (db as any).visit_verifications.find((v: any) => v.id === _visit_id);
+    Object.assign(row, { ended_at: new Date().toISOString(), end_lat: _lat, end_lng: _lng, end_accuracy_m: _accuracy });
+    return row;
+  },
 };
 
 export const supabase: any = {

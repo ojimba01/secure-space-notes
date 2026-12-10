@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { PracticeBar } from "./components/PracticeBar";
+import { VisitBar } from "./components/visits/VisitControls";
 import { ViewAsProvider, useViewAs } from "./components/ViewAsProvider";
 import { ViewAsBanner } from "./components/ViewAsBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -31,6 +32,7 @@ import { WhatsNew } from "@/components/WhatsNew";
 // fetched when an admin actually opens Advanced Tools.
 const AdvancedToolsPage = lazy(() => import("./pages/AdvancedToolsPage"));
 const StaffActivity = lazy(() => import("./pages/StaffActivity"));
+const VisitVerification = lazy(() => import("./pages/VisitVerification"));
 const SupportTickets = lazy(() => import("./pages/SupportTickets"));
 
 // These pages load on first use. Fetching them shortly after the app opens
@@ -75,6 +77,7 @@ const App = () => (
           <ViewAsProvider>
             <ViewAsBanner />
             <PracticeBar />
+            <VisitBar />
             <TextScale />
             <PageActivityTracker />
             <SupportButton />
@@ -97,6 +100,16 @@ const App = () => (
                       fallback={<PageShell>{null}</PageShell>}
                     >
                       <AdvancedToolsPage />
+                    </Suspense>
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/visits"
+                element={
+                  <AdminRoute>
+                    <Suspense fallback={<PageShell>{null}</PageShell>}>
+                      <VisitVerification />
                     </Suspense>
                   </AdminRoute>
                 }

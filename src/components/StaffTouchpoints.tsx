@@ -28,6 +28,7 @@ import {
   CycleStatus, CYCLE_STATUS_LABEL, CYCLE_STATUS_CLASS, DUE_SOON_DAYS,
 } from '@/lib/compliance';
 import { format } from 'date-fns';
+import { VisitButton } from '@/components/visits/VisitControls';
 
 interface Props {
   onOpenClient: (clientId: string) => void;
@@ -155,8 +156,11 @@ export const StaffTouchpoints: React.FC<Props> = ({ onOpenClient }) => {
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {statusBadge(touchpointStatus(t, today))}
+        {t.status !== 'completed' && t.modality === 'in_person' && t.date <= today && (
+          <VisitButton clientId={t.client_id} eventId={t.id} />
+        )}
         {t.status !== 'completed' && (
-          <Button size="sm" variant="outline" onClick={() => addFromTouchpoint(t)}>Add touchpoint</Button>
+          <Button size="sm" variant="outline" onClick={(e) => { stop(e); addFromTouchpoint(t); }}>Add touchpoint</Button>
         )}
         <Button
           size="sm"
