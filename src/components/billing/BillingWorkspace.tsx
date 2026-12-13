@@ -16,7 +16,7 @@ import { CloseCaseDialog } from '@/components/CloseCaseDialog';
 import { RevenueTab } from '@/components/billing/RevenueTab';
 import { ProviderSetup } from '@/components/billing/ProviderSetup';
 import { BillingDashboard } from '@/components/billing/BillingDashboard';
-import { START_BILLING_TOUR } from '@/components/help/BillingTour';
+import { REVENUE_OPENED, START_BILLING_TOUR, START_REVENUE_TOUR } from '@/components/help/BillingTour';
 
 
 const fmt = (d?: string | null) => d ? format(parseISO(d), 'MMM d, yyyy') : '—';
@@ -24,7 +24,8 @@ const fmt = (d?: string | null) => d ? format(parseISO(d), 'MMM d, yyyy') : '—
 const complete = (c: BillingClient) => c.status === 'active' && (!!c.auth_30_start || !!c.auth_150_start);
 
 // Long lists are shown ten at a time so the page stays readable.
-const PAGE_SIZE = 10;
+// The two short lists under the dashboard show 7 rows at a time.
+const PAGE_SIZE = 7;
 function Pager({page,setPage,total,label}:{page:number;setPage:(n:number)=>void;total:number;label:string}){
   const pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
   if(total<=PAGE_SIZE) return null;
@@ -101,6 +102,7 @@ export function BillingWorkspace() {
 
   const { loading, refresh: refreshBilling, clients: realClients, deletedClients: realDeleted, cycles: realCycles, updateClient, deleteClient, restoreClient, updateCycle: updateRealCycle } = useBilling();
   const [section,setSection]=useState<Section>('bill');
+  useEffect(()=>{ if(section==='revenue') window.dispatchEvent(new Event(REVENUE_OPENED)); },[section]);
   const [closing,setClosing]=useState<{id:string;name:string}|null>(null);
   // The agency's own boxes are the same every time, so they start folded away.
   const [agencyOpen,setAgencyOpen]=useState(false);
@@ -194,12 +196,16 @@ export function BillingWorkspace() {
     <div className="flex flex-wrap items-center justify-between gap-3">
       {isSuperadmin ? <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
         <StepButton step={1} label="Claims" active={section==='bill'} onClick={()=>setSection('bill')}/>
-        <StepButton step={2} label="Revenue" active={section==='revenue'} onClick={()=>setSection('revenue')}/>
+        <StepButton step={2} label="Revenue" tour="revenue-tab" active={section==='revenue'} onClick={()=>setSection('revenue')}/>
       </div> : <span/>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={()=>window.dispatchEvent(new Event(START_BILLING_TOUR))}>
-          <PlayCircle className="mr-2 h-4 w-4"/>How to bill
-        </Button>
+        {section==='revenue'
+          ? <Button size="sm" onClick={()=>window.dispatchEvent(new Event(START_REVENUE_TOUR))}>
+              <PlayCircle className="mr-2 h-4 w-4"/>How to read revenue
+            </Button>
+          : <Button size="sm" onClick={()=>window.dispatchEvent(new Event(START_BILLING_TOUR))}>
+              <PlayCircle className="mr-2 h-4 w-4"/>How to bill
+            </Button>}
         <Button variant="outline" size="sm" onClick={()=>setAgencyOpen(v=>!v)}>
           <Pencil className="mr-2 h-4 w-4"/>{agencyOpen?'Hide agency details':'Edit agency details'}
         </Button>
@@ -212,10 +218,11 @@ export function BillingWorkspace() {
       <BillingDashboard clients={clients} cycles={cycles} updateCycle={cycleWriter}/>
 
 
-      {extensionClients.length>0 && <ExtensionQueue clients={extensionClients} save={saveClient} openProfile={setProfileId}/>}
       {/* The two short lists side by side on a wide screen; either alone takes the width. */}
-      <div className={`grid items-start gap-4 ${lonPending.length>0 && deletedClients.length>0 ? 'lg:grid-cols-2' : ''}`}>
+      {(extensionClients.length>0 || lonPending.length>0) && <div className={`grid items-start gap-4 ${extensionClients.length>0 && lonPending.length>0 ? 'lg:grid-cols-2' : ''}`}>
+      {extensionClients.length>0 && <ExtensionQueue clients={extensionClients} save={saveClient} openProfile={setProfileId}/>}
       {lonPending.length>0 && <LonQueue clients={lonPending} save={saveClient} openProfile={setProfileId}/>}
+      </div>}
       {deletedClients.length>0 && <Card className="p-4">
         <h3 className="font-semibold">Recently deleted</h3>
         <p className="mt-1 text-sm text-muted-foreground">Deleted clients can be recovered for {RECOVERY_WINDOW_DAYS} days.</p>
@@ -226,7 +233,6 @@ export function BillingWorkspace() {
           </div>)}
         </div>
       </Card>}
-      </div>
     </>}
   </div>;
 }
@@ -242,7 +248,6 @@ function LonQueue({clients,save,openProfile}:{clients:BillingClient[];save:(id:s
   return <Card className="overflow-hidden border-amber-300">
     <div className="border-b bg-amber-50 p-4">
       <h3 className="font-semibold text-amber-900">Add a level of need ({clients.length})</h3>
-      <p className="mt-1 text-sm text-amber-900/80">These clients have an HSP approval start date but no level of need, so their billing cycles cannot be created yet. Choose the level of need and press Save. They join the list above right away.</p>
     </div>
     <div className="divide-y">{rows.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
       <div className="flex items-center gap-2">
@@ -268,28 +273,32 @@ function LonQueue({clients,save,openProfile}:{clients:BillingClient[];save:(id:s
 // the 180-day extension.
 function ExtensionQueue({clients,save,openProfile}:{clients:BillingClient[];save:(id:string,p:Partial<BillingClient>)=>void;openProfile:(id:string)=>void}){
   const [numbers,setNumbers]=useState<Record<string,string>>({});
-  if(!clients.length) return <Card className="p-10 text-center"><h3 className="font-semibold">No extensions are coming up</h3><p className="mt-1 text-sm text-muted-foreground">A client appears here when their 150-day authorization ends within 30 days and the 180-day extension has not been confirmed.</p></Card>;
-  return <Card className="overflow-hidden">
+  const [page,setPage]=useState(0);
+  const pages=Math.max(1,Math.ceil(clients.length/PAGE_SIZE));
+  useEffect(()=>{ if(page>pages-1) setPage(pages-1); },[page,pages]);
+  const rows=clients.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
+  return <Card className="overflow-hidden border-amber-300">
     <div className="border-b bg-amber-50 p-4">
       <h3 className="font-semibold text-amber-900">Confirm a 180-day extension ({clients.length})</h3>
-      <p className="mt-1 text-sm text-amber-900/80">Confirm the 180-day extension before the 150-day authorization ends, so billing continues without a gap. Select ✓ if it was approved or ✗ if it was not. The 180-day start date is worked out for you.</p>
     </div>
-    <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm"><thead className="bg-slate-100 text-left"><tr>{['Client','150-day end date','Time left','180-day start (calculated)','180-day auth number','Confirm'].map(x=><th key={x} className="p-3 font-semibold">{x}</th>)}</tr></thead>
-    <tbody>{clients.map(c=>{
+    <div className="divide-y">{rows.map(c=>{
       const days=daysUntil150End(c)??0;
       const start=projected180Start(c.auth_150_start);
-      return <tr key={c.id} className="border-t">
-        <td className="p-2"><div className="flex items-center gap-2"><ProfileIconButton onClick={()=>openProfile(c.id)}/><b>{c.first_name} {c.last_name}</b></div></td>
-        <td className="p-3">{fmt(c.auth_150_end)}</td>
-        <td className={`p-3 font-medium ${days<0?'text-red-700':days<=14?'text-amber-700':''}`}>{days<0?`${Math.abs(days)} day${Math.abs(days)===1?'':'s'} past`:days===0?'Ends today':`${days} day${days===1?'':'s'} left`}</td>
-        <td className="p-3">{fmt(start)}</td>
-        <td className="p-2"><Input className="h-9 w-40 bg-white" placeholder="Enter auth number" value={numbers[c.id] ?? c.auth_180_number ?? ''} onChange={e=>setNumbers(n=>({...n,[c.id]:e.target.value}))}/></td>
-        <td className="p-2"><div className="flex items-center gap-2">
+      return <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2"><ProfileIconButton onClick={()=>openProfile(c.id)}/><b>{c.first_name} {c.last_name}</b></div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            150-day end {fmt(c.auth_150_end)} · <span className={`font-medium ${days<0?'text-red-700':days<=14?'text-amber-700':''}`}>{days<0?`${Math.abs(days)} day${Math.abs(days)===1?'':'s'} past`:days===0?'Ends today':`${days} day${days===1?'':'s'} left`}</span> · 180-day start {fmt(start)}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Input className="h-9 w-36 bg-white" placeholder="180-day auth number" aria-label={`180-day auth number for ${c.first_name} ${c.last_name}`} value={numbers[c.id] ?? c.auth_180_number ?? ''} onChange={e=>setNumbers(n=>({...n,[c.id]:e.target.value}))}/>
           <Button size="icon" className="h-9 w-9 bg-emerald-600 text-white hover:bg-emerald-700" title="Approved" aria-label={`180-day extension approved for ${c.first_name} ${c.last_name}`} onClick={()=>save(c.id,{auth_180_approved:true,auth_180_number:(numbers[c.id] ?? c.auth_180_number ?? '')||null})}><Check className="h-5 w-5"/></Button>
           <Button size="icon" className="h-9 w-9 bg-red-600 text-white hover:bg-red-700" title="Not approved" aria-label={`180-day extension not approved for ${c.first_name} ${c.last_name}`} onClick={()=>save(c.id,{auth_180_approved:false})}><X className="h-5 w-5"/></Button>
-        </div></td>
-      </tr>;
-    })}</tbody></table></div>
+        </div>
+      </div>;
+    })}</div>
+    <div className="border-t px-3"><Pager page={page} setPage={setPage} total={clients.length} label="clients"/></div>
   </Card>;
 }
 

@@ -1,65 +1,105 @@
-// The billing tour (BILLING_TOUR in src/lib/help/walkthroughs.ts).
+// The billing tours (BILLING_TOUR and REVENUE_TOUR in src/lib/help/walkthroughs.ts).
 //
-// It starts by itself, on whatever page an admin is on, until they finish it
-// once. It waits while they have unsaved work or a window open. The How to
-// bill button on the Billing page starts it again. It has no way out before
-// the end, and only Got it on the last step counts it as done, so a tour left
-// unfinished comes back on the next visit.
+// How to bill starts by itself, on whatever page an admin is on, until they
+// finish it once. How to read revenue starts the first time someone opens
+// Revenue. Both wait while there is unsaved work or a window open, and the
+// buttons on the Billing page start them again. Neither has a way out before
+// the end, and only Got it on the last step counts one as done, so a tour left
+// unfinished comes back.
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { usePreview } from '@/components/ViewAsProvider';
 import { Walkthrough } from '@/components/help/Walkthrough';
-import { BILLING_TOUR } from '@/lib/help/walkthroughs';
+import { BILLING_TOUR, REVENUE_TOUR, type Walkthrough as Walk } from '@/lib/help/walkthroughs';
 import { loadViews, markNotified } from '@/lib/whatsNew';
 import { isBusy } from '@/lib/appUpdate';
 
 export const START_BILLING_TOUR = 'start-billing-tour';
+export const START_REVENUE_TOUR = 'start-revenue-tour';
+/** Sent by the Billing page when Revenue opens. */
+export const REVENUE_OPENED = 'revenue-opened';
+
+/** Starts a tour once nothing is in progress; returns a cancel. */
+function whenFree(start: () => void): () => void {
+  let timer = 0;
+  let stopped = false;
+  const attempt = () => {
+    if (stopped) return;
+    if (isBusy()) timer = window.setTimeout(attempt, 2000);
+    else start();
+  };
+  timer = window.setTimeout(attempt, 1500);
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+  };
+}
 
 export const BillingTour: React.FC = () => {
   const { user } = useAuth();
   const { isAdmin } = useIsAdmin();
   const { previewing } = usePreview();
-  const [running, setRunning] = useState(false);
+  const [running, setRunning] = useState<Walk | null>(null);
   const asked = useRef(false);
-  const finished = useRef(false);
+  const finished = useRef(new Set<string>());
 
   useEffect(() => {
-    const start = () => setRunning(true);
-    window.addEventListener(START_BILLING_TOUR, start);
-    return () => window.removeEventListener(START_BILLING_TOUR, start);
+    const billing = () => setRunning(BILLING_TOUR);
+    const revenue = () => setRunning(REVENUE_TOUR);
+    window.addEventListener(START_BILLING_TOUR, billing);
+    window.addEventListener(START_REVENUE_TOUR, revenue);
+    return () => {
+      window.removeEventListener(START_BILLING_TOUR, billing);
+      window.removeEventListener(START_REVENUE_TOUR, revenue);
+    };
   }, []);
 
-  // Not finished yet: start it as soon as nothing is in progress.
+  // How to bill, not finished yet: start it as soon as nothing is in progress.
   useEffect(() => {
-    if (!user || !isAdmin || previewing || running || asked.current || finished.current) return;
+    if (!user || !isAdmin || previewing || running || asked.current || finished.current.has(BILLING_TOUR.id)) return;
     asked.current = true;
-    let timer = 0;
+    let cancel = () => {};
     let stopped = false;
     void loadViews(user.id).then((views) => {
       if (stopped || views.get(BILLING_TOUR.id)?.notified_at) return;
-      const tryStart = () => {
-        if (stopped) return;
-        if (isBusy()) timer = window.setTimeout(tryStart, 2000);
-        else setRunning(true);
-      };
-      timer = window.setTimeout(tryStart, 1500);
+      cancel = whenFree(() => setRunning(BILLING_TOUR));
     });
     return () => {
       stopped = true;
-      window.clearTimeout(timer);
+      cancel();
       asked.current = false;
     };
   }, [user, isAdmin, previewing, running]);
 
+  // How to read revenue: the first time Revenue opens.
+  useEffect(() => {
+    if (!user || previewing) return;
+    let cancel = () => {};
+    const opened = () => {
+      if (running || finished.current.has(REVENUE_TOUR.id)) return;
+      void loadViews(user.id).then((views) => {
+        if (views.get(REVENUE_TOUR.id)?.notified_at) return;
+        cancel();
+        cancel = whenFree(() => setRunning((r) => r ?? REVENUE_TOUR));
+      });
+    };
+    window.addEventListener(REVENUE_OPENED, opened);
+    return () => {
+      window.removeEventListener(REVENUE_OPENED, opened);
+      cancel();
+    };
+  }, [user, previewing, running]);
+
   if (!running) return null;
   return (
     <Walkthrough
-      walk={BILLING_TOUR}
+      key={running.id}
+      walk={running}
       onEnd={() => {
-        finished.current = true;
-        setRunning(false);
-        if (user) void markNotified(user.id, BILLING_TOUR.id);
+        finished.current.add(running.id);
+        setRunning(null);
+        if (user) void markNotified(user.id, running.id);
       }}
     />
   );

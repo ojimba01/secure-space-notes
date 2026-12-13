@@ -132,7 +132,7 @@ export const BillingDashboard: React.FC<{
         ))}
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden" data-claim-list={view}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
           <h2 className="text-lg font-semibold">{tiles.find((t) => t.key === view)?.label}</h2>
           <div className="relative w-full sm:w-72">

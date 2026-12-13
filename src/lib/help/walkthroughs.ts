@@ -17,6 +17,8 @@ export interface WalkStep {
   route?: string;
   /** The control to circle; null while it is not on screen yet. */
   target: () => Element | null;
+  /** Optional: the elements to ring together (a table column), in place of the target's own outline. */
+  area?: () => Element[];
   /** 'click': moves on when the circled control is pressed. 'next': shows a Next button. */
   advance: 'click' | 'next';
 }
@@ -27,6 +29,8 @@ export interface Walkthrough {
   /** Words people use for it, for matching a question without the assistant. */
   keywords: string[];
   steps: WalkStep[];
+  /** 'admins': only admins see it in the Help guide. */
+  audience?: 'admins';
   /** No way out before the end: no X, and Escape does nothing. */
   required?: boolean;
   /** Each step is read aloud with the browser's own voice. */
@@ -82,10 +86,51 @@ const anyDialog = () => {
  */
 const billTile = (name: string) => byText('button[aria-pressed]', name);
 const inSheet = (selector: string) => first(`[role="dialog"] ${selector}`);
+const claimList = (view: 'bill' | 'waiting' | 'paid') => first(`[data-claim-list="${view}"]`);
+
+/** The Revenue section of Billing, shown the first time someone opens it. */
+export const REVENUE_TOUR: Walkthrough = {
+  id: 'revenue-tour',
+  title: 'How to read revenue',
+  keywords: ['revenue', 'expected', 'collected', 'lost income', 'pending income'],
+  required: true,
+  speak: true,
+  doneLabel: 'Got it',
+  steps: [
+    {
+      say: 'Turn on your sound. [[Revenue]] shows the money you expected and the money you collected.',
+      target: () => first('[data-tour="revenue-tab"]'),
+      advance: 'next',
+    },
+    { say: 'This box shows what you billed this month and what you expected to bill.', target: () => first('[data-revenue="this-month"]'), advance: 'next' },
+    { say: 'This box shows the claims you marked as paid this month.', target: () => first('[data-revenue="collected"]'), advance: 'next' },
+    { say: '[[Waiting on the MCO]] shows the claims you marked as billed that are not paid yet.', target: () => first('[data-revenue="waiting"]'), advance: 'next' },
+    { say: '[[By month]] shows two months back, this month and three months ahead.', target: () => first('[data-revenue="by-month"]'), advance: 'next' },
+    {
+      say: 'The [[Expected]] column shows what you should bill each month.',
+      target: () => first('[data-revenue="by-month"] th[data-col="expected"]'),
+      area: () => Array.from(document.querySelectorAll('[data-revenue="by-month"] [data-col="expected"]')),
+      advance: 'next',
+    },
+    {
+      say: 'The [[Collected]] column shows what was paid each month.',
+      target: () => first('[data-revenue="by-month"] th[data-col="collected"]'),
+      area: () => Array.from(document.querySelectorAll('[data-revenue="by-month"] [data-col="collected"]')),
+      advance: 'next',
+    },
+    { say: 'Press [[Analyze lost and pending income]].', target: () => first('[data-tour="analyze-income"]'), advance: 'click' },
+    { say: '[[Pending income]] is money you can still bill. Bill it before the last day to bill.', target: () => first('[data-revenue="pending-income"]'), advance: 'next' },
+    { say: '[[Lost income]] is money past the last day to bill. It can no longer be billed.', target: () => first('[data-revenue="lost-income"]'), advance: 'next' },
+    { say: 'Press a month to see each member in it.', target: () => first('[data-revenue-section="claimable"] tbody tr') ?? first('[data-revenue-section="claimable"]'), advance: 'next' },
+    { say: 'Press [[Back to current revenue]] to go back.', target: () => first('[data-revenue="back"]'), advance: 'click' },
+    { say: 'To see this tour again, press [[How to read revenue]].', target: () => byText('button', 'How to read revenue'), advance: 'next' },
+  ],
+};
 
 export const BILLING_TOUR: Walkthrough = {
   id: 'billing-tour',
   title: 'How to bill',
+  audience: 'admins',
   keywords: ['bill', 'billing', 'claim', 'availity', 'paid', 'payment', 'denied'],
   required: true,
   speak: true,
@@ -98,21 +143,24 @@ export const BILLING_TOUR: Walkthrough = {
       advance: 'next',
     },
     { say: '[[Billing]] is here in the left menu.', target: () => first('[data-tutorial="billing-nav"]'), advance: 'next' },
+    { say: 'Press [[Bill now]].', route: '/billing', target: () => billTile('Bill now'), advance: 'click' },
     {
-      say: '[[Bill now]] shows you which members to bill next. Members with billing cycles that are about to expire are at the top.',
-      route: '/billing',
-      target: () => billTile('Bill now'),
+      say: 'The list shows the members to bill next. Members with billing cycles that are about to expire are at the top.',
+      target: () => claimList('bill'),
       advance: 'next',
     },
-    { say: '[[Waiting for payment]] shows you the claims you billed that are not paid yet.', target: () => billTile('Waiting for payment'), advance: 'next' },
-    { say: '[[Paid this month]] shows you the claims paid this month.', target: () => billTile('Paid this month'), advance: 'next' },
     { say: 'Press a member’s name to open their [[Billing]] tab.', target: () => first('[data-claim-member]'), advance: 'click' },
     {
       say: 'The top of the tab shows billing details, such as the diagnosis code and the HCPCS code.',
       target: () => first('[data-billing-details]'),
       advance: 'next',
     },
-    { say: 'Each billing period shows [[Not billed]], [[Billed]] or [[Paid]].', target: () => first('[data-billing-periods]'), advance: 'next' },
+    {
+      say: 'The [[Status]] column shows whether each billing period is [[Not billed]], [[Billed]] or [[Paid]].',
+      target: () => first('[data-billing-periods] th[data-col="status"]'),
+      area: () => Array.from(document.querySelectorAll('[data-billing-periods] [data-col="status"]')),
+      advance: 'next',
+    },
     { say: 'Press [[Bill]] to open the claim sheet.', target: () => first('[data-claim-bill]'), advance: 'click' },
     {
       say: 'The claim sheet shows every box in the order Availity asks for it. Eligibility comes first, then the claim.',
@@ -123,26 +171,33 @@ export const BILLING_TOUR: Walkthrough = {
     { say: 'The orange boxes are the ones you need to confirm are correct.', target: () => inSheet('.border-orange-400'), advance: 'next' },
     { say: 'Submit the claim in Availity.', target: () => byText('[role="dialog"] h3', '2. File the claim'), advance: 'next' },
     {
-      say: 'Come back here and press [[Mark as billed]]. The claim moves to [[Waiting for payment]].',
+      say: 'Come back here and press [[Mark as billed]]. The claim moves from the [[Bill now]] list to the [[Waiting for payment]] list.',
       target: () => byText('[role="dialog"] button', 'Mark as billed'),
       advance: 'click',
     },
     {
-      say: 'Open [[Waiting for payment]].',
+      say: 'Press [[Waiting for payment]].',
       route: '/billing',
       target: () => billTile('Waiting for payment'),
       advance: 'click',
     },
     {
-      say: 'When the payment arrives, press [[Paid]].',
-      target: () => byText('table button', 'Paid') ?? billTile('Waiting for payment'),
+      say: 'The list shows the claims you marked as billed. They stay here until you mark them as paid.',
+      target: () => claimList('waiting'),
+      advance: 'next',
+    },
+    {
+      say: 'When the payment arrives, press [[Paid]]. The claim moves to [[Paid this month]].',
+      target: () => byText('table button', 'Paid') ?? claimList('waiting'),
       advance: 'next',
     },
     {
       say: 'If the claim is denied, press [[Denied]]. The claim goes back to [[Bill now]].',
-      target: () => byText('table button', 'Denied') ?? billTile('Bill now'),
+      target: () => byText('table button', 'Denied') ?? claimList('waiting'),
       advance: 'next',
     },
+    { say: 'Press [[Paid this month]].', target: () => billTile('Paid this month'), advance: 'click' },
+    { say: 'The list shows the claims you marked as paid this month.', target: () => claimList('paid'), advance: 'next' },
     { say: 'To see this tour again, press [[How to bill]].', target: () => byText('button', 'How to bill'), advance: 'next' },
   ],
 };

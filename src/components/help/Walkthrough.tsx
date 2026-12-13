@@ -48,6 +48,14 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
   const [inWindow, setInWindow] = useState(false);
   const targetRef = useRef<Element | null>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const [bubbleH, setBubbleH] = useState(170);
+  // Measured after every render, since the text changes its height; it only
+  // sets state when the height really changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const h = bubbleRef.current?.offsetHeight;
+    if (h && Math.abs(h - bubbleH) > 2) setBubbleH(h);
+  });
   const step = walk.steps[index];
   const last = index === walk.steps.length - 1;
 
@@ -96,7 +104,15 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
       }
       setLost(false);
       setInWindow(!!el.closest('[role="dialog"]:not([data-help-ui] *), [role="alertdialog"]') && !el.matches('[role="dialog"]'));
-      const r = el.getBoundingClientRect();
+      // A step can ring a group, such as a table column, instead of one control.
+      const parts = step.area?.() ?? [];
+      const r = parts.length
+        ? parts.map((p) => p.getBoundingClientRect()).reduce((a, b) => {
+            const top = Math.min(a.top, b.top), left = Math.min(a.left, b.left);
+            const right = Math.max(a.right, b.right), bottom = Math.max(a.bottom, b.bottom);
+            return new DOMRect(left, top, right - left, bottom - top);
+          })
+        : el.getBoundingClientRect();
       const offscreen = r.top < 0 || r.bottom > window.innerHeight;
       if (offscreen && !scrolled) {
         scrolled = true;
@@ -190,7 +206,9 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
       ? { left: box.left + box.width - 40, top: box.top + 16 }
       : { left: window.innerWidth - 140, top: window.innerHeight - 200 };
 
-  // The bubble goes below the control, or above it when there is no room.
+  // The bubble goes below the control, or above it when there is no room. Its
+  // real height counts, so long text never covers the control.
+  const gap = bubbleH + 14;
   const bubbleW = Math.min(340, window.innerWidth - 32);
   let bubble = { left: window.innerWidth / 2 - bubbleW / 2, top: window.innerHeight / 2 - 60 };
   if (box) {
@@ -199,14 +217,14 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
     // A whole window: the bubble sits below or above it, inside it only when neither fits.
     const bigLeft = Math.min(window.innerWidth - bubbleW - 16, Math.max(16, box.left + box.width - bubbleW));
     bubble = big
-      ? box.top + box.height + PAD + 170 < window.innerHeight
+      ? box.top + box.height + PAD + gap < window.innerHeight
         ? { left: bigLeft, top: box.top + box.height + PAD + 14 }
-        : box.top - PAD - 170 > 0
-          ? { left: bigLeft, top: box.top - PAD - 170 }
+        : box.top - PAD - gap > 0
+          ? { left: bigLeft, top: box.top - PAD - gap }
           : { left: Math.min(window.innerWidth - bubbleW - 16, box.left + box.width - bubbleW - 16), top: Math.max(16, box.top + 16) }
-      : below + 150 < window.innerHeight
+      : below + bubbleH < window.innerHeight
         ? { left, top: below }
-        : { left, top: Math.max(16, box.top - PAD - 170) };
+        : { left, top: Math.max(16, box.top - PAD - gap) };
   }
 
   return createPortal(

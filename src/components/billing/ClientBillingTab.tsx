@@ -99,7 +99,7 @@ export const ClientBillingTab: React.FC<{ clientId: string }> = ({ clientId }) =
                 <tr>
                   <th className="px-4 py-2">Billing period</th>
                   <th className="px-4 py-2">Last day to bill</th>
-                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2" data-col="status">Status</th>
                   <th className="px-4 py-2">Date billed</th>
                   <th className="px-4 py-2">Payment date</th>
                   <th className="px-4 py-2">Amount</th>
@@ -113,7 +113,7 @@ export const ClientBillingTab: React.FC<{ clientId: string }> = ({ clientId }) =
                       {usDate(cycle.cycle_start)} – {usDate(cycle.cycle_end)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{usDate(lastDayToBill(cycle))}</td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-4 py-2.5" data-col="status">
                       <span className={`rounded px-2 py-0.5 text-xs font-medium ${CLAIM_STATUS_TONE[status]}`}>
                         {CLAIM_STATUS_LABEL[status]}
                       </span>

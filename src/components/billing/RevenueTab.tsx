@@ -207,7 +207,7 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
     return <div className="space-y-4">
       <Card className="p-4">
         <div className="flex flex-wrap items-start gap-3">
-          <Button onClick={() => setView('projection')} className="bg-blue-600 text-white hover:bg-blue-700">
+          <Button data-revenue="back" onClick={() => setView('projection')} className="bg-blue-600 text-white hover:bg-blue-700">
             <Undo2 className="mr-2 h-4 w-4" /> Back to current revenue
           </Button>
           <div>
@@ -220,12 +220,12 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
       </Card>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Card className="p-4">
+        <Card className="p-4" data-revenue="pending-income">
           <div className="text-sm text-muted-foreground">Pending income</div>
           <div className="mt-1 text-2xl font-bold text-amber-700">{formatMoney(recovery.claimableTotal)}</div>
           <div className="mt-1 text-xs text-muted-foreground">{recovery.claimableCount} cycle{recovery.claimableCount === 1 ? '' : 's'} still claimable.</div>
         </Card>
-        <Card className="p-4">
+        <Card className="p-4" data-revenue="lost-income">
           <div className="text-sm text-muted-foreground">Lost income</div>
           <div className="mt-1 text-2xl font-bold text-red-700">{formatMoney(recovery.lostTotal)}</div>
           <div className="mt-1 text-xs text-muted-foreground">{recovery.lostCount} cycle{recovery.lostCount === 1 ? '' : 's'} past the final deadline.</div>
@@ -233,7 +233,7 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
       </div>
 
 
-      {sections.map(section => <Card key={section.id} className="overflow-x-auto">
+      {sections.map(section => <Card key={section.id} className="overflow-x-auto" data-revenue-section={section.id}>
         <div className="p-3 font-semibold">{section.title}</div>
         {section.months.length === 0
           ? <div className="px-3 pb-3 text-sm text-muted-foreground">{section.empty}</div>
@@ -333,26 +333,26 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
 
   return <div className="space-y-4" data-tour="revenue-section">
     <div className="grid gap-3 md:grid-cols-3">
-      <Card className="p-4">
+      <Card className="p-4" data-revenue="this-month">
         <div className="text-sm text-muted-foreground">{monthName(thisMonth)} so far</div>
         <div className="mt-1 text-2xl font-bold tabular-nums">
           {formatMoney(current?.billed ?? 0)} <span className="text-sm font-normal text-muted-foreground">billed</span>
         </div>
         <div className="mt-1 text-xs tabular-nums text-muted-foreground">of {formatMoney(current?.expected ?? 0)} expected this month</div>
       </Card>
-      <Card className="p-4">
+      <Card className="p-4" data-revenue="collected">
         <div className="text-sm text-muted-foreground">Collected in {monthName(thisMonth)}</div>
         <div className="mt-1 text-2xl font-bold tabular-nums text-green-700">{formatMoney(collectedThisMonth)}</div>
         <div className="mt-1 text-xs text-muted-foreground">Claims marked paid this month.</div>
       </Card>
-      <Card className="p-4">
+      <Card className="p-4" data-revenue="waiting">
         <div className="text-sm text-muted-foreground">Waiting on the MCO</div>
         <div className="mt-1 text-2xl font-bold tabular-nums text-amber-700">{formatMoney(waiting)}</div>
         <div className="mt-1 text-xs text-muted-foreground">Filed, not paid yet, all months.</div>
       </Card>
     </div>
 
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden" data-revenue="by-month">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3">
         <h2 className="font-semibold">By month</h2>
         
@@ -362,10 +362,10 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">Month</th>
-              <th className="px-3 py-2 font-medium">Expected</th>
+              <th className="px-3 py-2 font-medium" data-col="expected">Expected</th>
               <th className="px-3 py-2"><span className="sr-only">Billed against expected</span></th>
               <th className="px-3 py-2 font-medium">Billed</th>
-              <th className="px-3 py-2 font-medium">Collected</th>
+              <th className="px-3 py-2 font-medium" data-col="collected">Collected</th>
               <th className="px-3 py-2 font-medium">Pending</th>
             </tr>
           </thead>
@@ -378,7 +378,7 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
                   {monthLabel(r.key)}
                   {r.key === thisMonth && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">This month</span>}
                 </td>
-                <td className="px-3 py-2.5 tabular-nums">{formatMoney(r.expected)}</td>
+                <td className="px-3 py-2.5 tabular-nums" data-col="expected">{formatMoney(r.expected)}</td>
                 <td className="px-3 py-2.5">
                   <div className="h-2 min-w-[120px] overflow-hidden rounded bg-muted" title="Billed against expected">
                     <div className="h-full bg-primary" style={{ width: `${Math.round((100 * r.billed) / max)}%` }} />
@@ -388,7 +388,7 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
                   </div>
                 </td>
                 <td className="px-3 py-2.5 tabular-nums">{future ? dash : formatMoney(r.billed)}</td>
-                <td className="px-3 py-2.5 tabular-nums">{future ? dash : formatMoney(r.collected)}</td>
+                <td className="px-3 py-2.5 tabular-nums" data-col="collected">{future ? dash : formatMoney(r.collected)}</td>
                 <td className={`px-3 py-2.5 tabular-nums ${!future && r.pending > 0 ? 'font-medium text-amber-700' : ''}`}>{future ? dash : formatMoney(r.pending)}</td>
               </tr>;
             })}

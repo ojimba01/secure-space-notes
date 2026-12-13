@@ -14,6 +14,7 @@ import { WALKTHROUGHS, type Walkthrough as Walk } from '@/lib/help/walkthroughs'
 import { askHelp } from '@/lib/help/assistant';
 import { useOnDeviceDictation } from '@/hooks/useOnDeviceDictation';
 import { Walkthrough } from '@/components/help/Walkthrough';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
 
 interface Turn {
   role: 'you' | 'help';
@@ -25,6 +26,8 @@ export const openHelp = () => window.dispatchEvent(new Event('help:open'));
 
 export const HelpCenter: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const { isAdmin } = useIsAdmin();
+  const walks = WALKTHROUGHS.filter((w) => w.audience !== 'admins' || isAdmin);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
@@ -53,9 +56,10 @@ export const HelpCenter: React.FC = () => {
   }, [turns, asking]);
 
   const showMe = useCallback((w: Walk) => {
+    if (w.audience === 'admins' && !isAdmin) return;
     setOpen(false);
     setWalk(w);
-  }, []);
+  }, [isAdmin]);
 
   const ask = async () => {
     const q = question.trim();
@@ -137,7 +141,7 @@ export const HelpCenter: React.FC = () => {
             )}
             {(turns.length === 0 || turns[turns.length - 1]?.walk === null) && (
               <div className="stagger space-y-1.5">
-                {WALKTHROUGHS.map((w) => (
+                {walks.map((w) => (
                   <button
                     key={w.id}
                     type="button"
