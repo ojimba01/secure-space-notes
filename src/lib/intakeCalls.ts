@@ -31,6 +31,24 @@ export interface IntakeCall {
   called_by: string | null;
   called_at: string;
   outcome: CallOutcome;
+  method: ContactMethod;
+  next_follow_up: string | null;
+  notes: string | null;
+}
+
+export type ContactMethod = 'phone' | 'text' | 'email';
+export const CONTACT_METHODS: { value: ContactMethod; label: string }[] = [
+  { value: 'phone', label: 'Phone' },
+  { value: 'text', label: 'Text' },
+  { value: 'email', label: 'Email' },
+];
+export const METHOD_LABEL: Record<ContactMethod, string> = { phone: 'Phone', text: 'Text', email: 'Email' };
+
+/** What a staff member records about one attempt to reach a referral. */
+export interface AttemptDetails {
+  method?: ContactMethod;
+  next_follow_up?: string | null;
+  notes?: string | null;
 }
 
 // Newer than the generated types.
@@ -42,7 +60,7 @@ export async function loadIntakeCalls(clientIds: string[]): Promise<Map<string, 
   const out = new Map<string, IntakeCall[]>();
   for (let i = 0; i < clientIds.length; i += 200) {
     const { data, error } = await calls()
-      .select('id, client_id, called_by, called_at, outcome')
+      .select('id, client_id, called_by, called_at, outcome, method, next_follow_up, notes')
       .in('client_id', clientIds.slice(i, i + 200))
       .order('called_at', { ascending: false });
     if (error) throw new Error(error.message);
@@ -52,8 +70,20 @@ export async function loadIntakeCalls(clientIds: string[]): Promise<Map<string, 
 }
 
 /** Record a call on a client. */
-export async function logIntakeCall(clientId: string, calledBy: string, outcome: CallOutcome): Promise<void> {
-  const { error } = await calls().insert({ client_id: clientId, called_by: calledBy, outcome });
+export async function logIntakeCall(
+  clientId: string,
+  calledBy: string,
+  outcome: CallOutcome,
+  details: AttemptDetails = {},
+): Promise<void> {
+  const { error } = await calls().insert({
+    client_id: clientId,
+    called_by: calledBy,
+    outcome,
+    method: details.method ?? 'phone',
+    next_follow_up: details.next_follow_up || null,
+    notes: details.notes?.trim() || null,
+  });
   if (error) throw new Error(error.message);
 }
 
@@ -87,6 +117,7 @@ export async function addUnreachedClient(
   input: UnreachedClientInput,
   calledBy: string,
   outcome: CallOutcome,
+  details: AttemptDetails = {},
 ): Promise<{ id: string; name: string }> {
   const { data, error } = await supabase
     .from('clients')
@@ -105,7 +136,7 @@ export async function addUnreachedClient(
     .single();
   if (error) throw new Error(error.message);
   const row = data as { id: string; first_name: string; last_name: string };
-  await logIntakeCall(row.id, calledBy, outcome);
+  await logIntakeCall(row.id, calledBy, outcome, details);
   return { id: row.id, name: `${row.first_name} ${row.last_name}` };
 }
 

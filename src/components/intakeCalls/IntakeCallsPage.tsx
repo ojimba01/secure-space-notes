@@ -40,6 +40,7 @@ import {
   loadIntakeList,
   markFormsReviewed,
   markIntakeCallReached,
+  METHOD_LABEL,
   OUTCOME_LABEL,
   sendIntakeToStaff,
   type IntakeListRow,
@@ -81,7 +82,9 @@ export function statusDetail(r: IntakeListRow): string {
     return `Listed ${d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`}`;
   }
   const last = r.calls[0];
-  return `${r.calls.length} ${r.calls.length === 1 ? 'call' : 'calls'} · last ${format(new Date(last.called_at), 'MMM d')} (${OUTCOME_LABEL[last.outcome]})`;
+  const by = last.method && last.method !== 'phone' ? ` by ${METHOD_LABEL[last.method].toLowerCase()}` : '';
+  const next = last.next_follow_up ? ` · follow up ${format(new Date(`${last.next_follow_up}T12:00:00`), 'MMM d')}` : '';
+  return `${r.calls.length} ${r.calls.length === 1 ? 'call' : 'calls'} · last ${format(new Date(last.called_at), 'MMM d')}${by} (${OUTCOME_LABEL[last.outcome]})${next}`;
 }
 
 const FORM_CHIP: Record<PackageForm['state'], { cls: string; label: string }> = {
@@ -260,7 +263,10 @@ export const IntakeCallsPage: React.FC<{
                     <Badge variant="secondary" className={STATUS_CLASS[r.status]} title={INTAKE_STATUS_LABEL[r.status]}>
                       {INTAKE_STATUS_SHORT[r.status]}
                     </Badge>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">{statusDetail(r)}</p>
+                    <p className="mt-1 truncate text-xs text-muted-foreground" title={[statusDetail(r), r.calls[0]?.notes].filter(Boolean).join('\n')}>
+                      {statusDetail(r)}
+                    </p>
+                    {r.calls[0]?.notes && <p className="mt-0.5 line-clamp-2 text-xs">{r.calls[0].notes}</p>}
                   </div>
                   <div className="min-w-0 text-sm">
                     {isAdmin && !inReview ? (

@@ -7,11 +7,14 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
+import { Textarea } from '@/components/ui/textarea';
 import {
+  CONTACT_METHODS,
   NO_ANSWER_OUTCOMES,
   addUnreachedClient,
   logIntakeCall,
   type CallOutcome,
+  type ContactMethod,
 } from '@/lib/intakeCalls';
 
 export type ReportCallFor =
@@ -31,12 +34,18 @@ export const ReportCallDialog: React.FC<Props> = ({ target, onClose, onSaved }) 
   const profileId = useEffectiveProfileId();
   const [values, setValues] = useState(blank);
   const [outcome, setOutcome] = useState<CallOutcome>('no_answer');
+  const [method, setMethod] = useState<ContactMethod>('phone');
+  const [followUp, setFollowUp] = useState('');
+  const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!target) return;
     setValues({ ...blank, ...(target.kind === 'new' ? target.prefill : {}) });
     setOutcome('no_answer');
+    setMethod('phone');
+    setFollowUp('');
+    setNotes('');
   }, [target]);
 
   if (!target) return null;
@@ -49,10 +58,11 @@ export const ReportCallDialog: React.FC<Props> = ({ target, onClose, onSaved }) 
     if (!profileId || !ready) return;
     setSaving(true);
     try {
+      const details = { method, next_follow_up: followUp || null, notes };
       const client =
         target.kind === 'new'
-          ? await addUnreachedClient({ ...values, assigned_employee_id: profileId }, profileId, outcome)
-          : (await logIntakeCall(target.clientId, profileId, outcome), { id: target.clientId, name: target.clientName });
+          ? await addUnreachedClient({ ...values, assigned_employee_id: profileId }, profileId, outcome, details)
+          : (await logIntakeCall(target.clientId, profileId, outcome, details), { id: target.clientId, name: target.clientName });
       toast({ title: 'Call reported', description: `${client.name} is waiting for their intake call.` });
       onSaved(client);
       onClose();
@@ -99,6 +109,26 @@ export const ReportCallDialog: React.FC<Props> = ({ target, onClose, onSaved }) 
         )}
 
         <div className="space-y-1.5">
+          <p className="text-sm font-medium">Contact method</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Contact method">
+            {CONTACT_METHODS.map((m) => (
+              <button
+                key={m.value}
+                type="button"
+                role="radio"
+                aria-checked={method === m.value}
+                onClick={() => setMethod(m.value)}
+                className={`rounded-md border px-3 py-1.5 text-sm transition-colors ${
+                  method === m.value ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
           <p className="text-sm font-medium">What happened?</p>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What happened?">
             {NO_ANSWER_OUTCOMES.map((o) => (
@@ -115,6 +145,21 @@ export const ReportCallDialog: React.FC<Props> = ({ target, onClose, onSaved }) 
                 {o.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor="rc-follow-up" className="text-sm font-medium">
+              Next follow-up
+            </label>
+            <Input id="rc-follow-up" type="date" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <label htmlFor="rc-notes" className="text-sm font-medium">
+              Notes
+            </label>
+            <Textarea id="rc-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
 
