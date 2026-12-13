@@ -131,6 +131,33 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
   }, [walk.speak, found, step]);
   useEffect(() => stopSpeaking, []);
 
+  // A tour that has to be finished takes every press: only the circled control
+  // and the bubble respond, and Escape cannot close a window under it.
+  useEffect(() => {
+    if (!walk.required) return;
+    const inside = (t: EventTarget | null) =>
+      t instanceof Node &&
+      (!!bubbleRef.current?.contains(t) || !!targetRef.current?.contains(t));
+    const block = (e: Event) => {
+      if (inside(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const blockKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    const kinds = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart'];
+    for (const k of kinds) window.addEventListener(k, block, true);
+    window.addEventListener('keydown', blockKey, true);
+    return () => {
+      for (const k of kinds) window.removeEventListener(k, block, true);
+      window.removeEventListener('keydown', blockKey, true);
+    };
+  }, [walk.required]);
+
   // Escape ends it, unless it is one that has to be finished.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
