@@ -21,8 +21,12 @@ function pickVoice(): SpeechSynthesisVoice | null {
 
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
 
+/** The words to say: screen names lose their [[brackets]]. */
+export const spoken = (text: string) => text.replace(/\[\[(.+?)\]\]/g, '$1');
+
 export function speak(text: string): void {
   if (!canSpeak()) return;
+  text = spoken(text);
   const synth = window.speechSynthesis;
   synth.cancel();
   const say = () => {

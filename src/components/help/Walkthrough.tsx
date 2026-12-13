@@ -23,6 +23,21 @@ interface Box {
 
 const PAD = 8;
 
+/** A step's words, with each [[screen name]] in quotes and in colour. */
+const Say: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {text.split(/(\[\[.+?\]\])/).map((part, i) =>
+      part.startsWith('[[') ? (
+        <span key={i} className="whitespace-nowrap font-bold text-primary">
+          “{part.slice(2, -2)}”
+        </span>
+      ) : (
+        part
+      ),
+    )}
+  </>
+);
+
 export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk, onEnd }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -193,7 +208,7 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
         className="absolute transition-all duration-700"
         style={{ left: hand.left, top: hand.top, transitionTimingFunction: 'cubic-bezier(0.34, 1.3, 0.64, 1)' }}
       >
-        <HandIcon className="h-[84px] w-[74px] drop-shadow-[0_6px_10px_rgba(27,53,68,0.25)] [animation:walk-tap_1.4s_ease-in-out_infinite]" />
+        <HandIcon className="h-[72px] w-[48px] origin-top-left drop-shadow-[0_6px_10px_rgba(27,53,68,0.25)] [animation:walk-tap_1.4s_ease-in-out_infinite]" />
       </div>
       {/* The bubble. */}
       <div
@@ -221,7 +236,7 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
           </span>
         </div>
         <p key={index} className="mt-1 animate-rise text-base font-semibold text-foreground">
-          {box ? step.say : lost ? 'I can’t find it on this page.' : 'Looking for it…'}
+          {box ? <Say text={step.say} /> : lost ? 'I can’t find it on this page.' : 'Looking for it…'}
         </p>
         <div className="mt-3 h-1 overflow-hidden rounded-full bg-muted">
           <div

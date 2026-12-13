@@ -7,7 +7,11 @@
 // while the page changes around it.
 
 export interface WalkStep {
-  /** What the bubble says. Short, one action. */
+  /**
+   * What the bubble says. Short, one action. A name on the screen goes in
+   * [[double brackets]]: the bubble shows it in quotes and in colour, so it is
+   * not read as the start of a sentence.
+   */
   say: string;
   /** Page to open first, when the step starts somewhere else. */
   route?: string;
@@ -93,23 +97,23 @@ export const BILLING_TOUR: Walkthrough = {
       target: () => byText('h1', 'Billing'),
       advance: 'next',
     },
-    { say: 'Billing is here in the left menu.', target: () => first('[data-tutorial="billing-nav"]'), advance: 'next' },
+    { say: '[[Billing]] is here in the left menu.', target: () => first('[data-tutorial="billing-nav"]'), advance: 'next' },
     {
-      say: 'Bill now shows you which members to bill next. Members with billing cycles that are about to expire are at the top.',
+      say: '[[Bill now]] shows you which members to bill next. Members with billing cycles that are about to expire are at the top.',
       route: '/billing',
       target: () => billTile('Bill now'),
       advance: 'next',
     },
-    { say: 'Waiting for payment shows you the claims you billed that are not paid yet.', target: () => billTile('Waiting for payment'), advance: 'next' },
-    { say: 'Paid this month shows you the claims paid this month.', target: () => billTile('Paid this month'), advance: 'next' },
-    { say: 'Press a member’s name to open their Billing tab.', target: () => first('[data-claim-member]'), advance: 'click' },
+    { say: '[[Waiting for payment]] shows you the claims you billed that are not paid yet.', target: () => billTile('Waiting for payment'), advance: 'next' },
+    { say: '[[Paid this month]] shows you the claims paid this month.', target: () => billTile('Paid this month'), advance: 'next' },
+    { say: 'Press a member’s name to open their [[Billing]] tab.', target: () => first('[data-claim-member]'), advance: 'click' },
     {
       say: 'The top of the tab shows billing details, such as the diagnosis code and the HCPCS code.',
       target: () => first('[data-billing-details]'),
       advance: 'next',
     },
-    { say: 'Each billing period shows Not billed, Billed or Paid.', target: () => first('[data-billing-periods]'), advance: 'next' },
-    { say: 'Press Bill to open the claim sheet.', target: () => first('[data-claim-bill]'), advance: 'click' },
+    { say: 'Each billing period shows [[Not billed]], [[Billed]] or [[Paid]].', target: () => first('[data-billing-periods]'), advance: 'next' },
+    { say: 'Press [[Bill]] to open the claim sheet.', target: () => first('[data-claim-bill]'), advance: 'click' },
     {
       say: 'The claim sheet shows every box in the order Availity asks for it. Eligibility comes first, then the claim.',
       target: () => dialogTitled(/Claim sheet/),
@@ -119,27 +123,27 @@ export const BILLING_TOUR: Walkthrough = {
     { say: 'The orange boxes are the ones you need to confirm are correct.', target: () => inSheet('.border-orange-400'), advance: 'next' },
     { say: 'Submit the claim in Availity.', target: () => byText('[role="dialog"] h3', '2. File the claim'), advance: 'next' },
     {
-      say: 'Come back here and press Mark as billed. The claim moves to Waiting for payment.',
+      say: 'Come back here and press [[Mark as billed]]. The claim moves to [[Waiting for payment]].',
       target: () => byText('[role="dialog"] button', 'Mark as billed'),
       advance: 'click',
     },
     {
-      say: 'Open Waiting for payment.',
+      say: 'Open [[Waiting for payment]].',
       route: '/billing',
       target: () => billTile('Waiting for payment'),
       advance: 'click',
     },
     {
-      say: 'When the payment arrives, press Paid.',
+      say: 'When the payment arrives, press [[Paid]].',
       target: () => byText('table button', 'Paid') ?? billTile('Waiting for payment'),
       advance: 'next',
     },
     {
-      say: 'If the claim is denied, press Denied. The claim goes back to Bill now.',
+      say: 'If the claim is denied, press [[Denied]]. The claim goes back to [[Bill now]].',
       target: () => byText('table button', 'Denied') ?? billTile('Bill now'),
       advance: 'next',
     },
-    { say: 'To see this tour again, press How to bill.', target: () => byText('button', 'How to bill'), advance: 'next' },
+    { say: 'To see this tour again, press [[How to bill]].', target: () => byText('button', 'How to bill'), advance: 'next' },
   ],
 };
 
