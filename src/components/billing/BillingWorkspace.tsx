@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { Check, ChevronLeft, ChevronRight, Pencil, Undo2, UserRound, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Pencil, PlayCircle, Undo2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useBilling, BillingClient, RECOVERY_WINDOW_DAYS } from '@/hooks/useBilling';
 import { BillingCycle, isCycleResolved, daysToFinalDeadline, normalizeLevel, findPossibleDuplicates, needsExtensionReview, daysUntil150End, projected180Start, todayAgency } from '@/lib/billing';
@@ -15,10 +15,8 @@ import { ClientProfileDialog } from '@/components/billing/ClientProfileDialog';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
 import { RevenueTab } from '@/components/billing/RevenueTab';
 import { ProviderSetup } from '@/components/billing/ProviderSetup';
-import { SubmittedClaims } from '@/components/billing/SubmittedClaims';
-import { AddTouchpointDialog, type TouchpointContext } from '@/components/AddTouchpointDialog';
-import { AvailityPanel } from '@/components/billing/AvailityPanel';
-import { ToBillSections } from '@/components/billing/ToBillSections';
+import { BillingDashboard } from '@/components/billing/BillingDashboard';
+import { START_BILLING_TOUR } from '@/components/help/BillingTour';
 
 
 const fmt = (d?: string | null) => d ? format(parseISO(d), 'MMM d, yyyy') : '—';
@@ -53,7 +51,7 @@ const lonClass = (v: string) => (v === 'Low' ? 'border-emerald-300 bg-emerald-10
 // has closed the money cannot be claimed at all, so it is no longer work: those
 // cycles move to their own list rather than sitting in a queue asking for action.
 /** The four steps of billing, in the order they are done. */
-type Section = 'bill' | 'submitted' | 'revenue' | 'data';
+type Section = 'bill' | 'revenue';
 
 /** How close a cycle is to the last day it can be filed. */
 type Band = 'overdue' | 'week' | 'month' | 'later';
@@ -103,16 +101,9 @@ export function BillingWorkspace() {
 
   const { loading, refresh: refreshBilling, clients: realClients, deletedClients: realDeleted, cycles: realCycles, updateClient, deleteClient, restoreClient, updateCycle: updateRealCycle } = useBilling();
   const [section,setSection]=useState<Section>('bill');
-  // The client whose Availity boxes are open. Null means the list is showing.
-  const [billingClientId,setBillingClientId]=useState<string|null>(null);
-  // A row on To bill asking for its claim fields, on a particular cycle.
-  const [claimRequest,setClaimRequest]=useState<{clientId:string;cycleId:string}|null>(null);
   const [closing,setClosing]=useState<{id:string;name:string}|null>(null);
   // The agency's own boxes are the same every time, so they start folded away.
   const [agencyOpen,setAgencyOpen]=useState(false);
-  // Raised after a cycle is marked billed, to ask about the touchpoint.
-  const [billedPrompt,setBilledPrompt]=useState<TouchpointContext|null>(null);
-  const [touchpointFor,setTouchpointFor]=useState<TouchpointContext|null>(null);
   const [profileId,setProfileId]=useState<string|null>(null);
   const [practice,setPractice]=useState<{ clients: BillingClient[]; cycles: BillingCycle[] }|null>(null);
   const [practiceRevenueView,setPracticeRevenueView]=useState<'projection'|'recovery'>('projection');
@@ -139,56 +130,6 @@ export function BillingWorkspace() {
   // Clients ready for billing except for the level of need. They can be finished
   // here and move straight into the lists above once the level is saved.
   const lonPending=useMemo(()=>clients.filter(c=>c.status==='active'&&(!!c.auth_30_start||!!c.auth_150_start)&&!normalizeLevel(c.level_of_need)),[clients]);
-  // Cycles still waiting to be billed: not approved, not closed, not already
-  // filed. A cycle marked billed leaves this list and shows up in Revenue.
-  const toBillOf=(c:BillingClient)=>(cycleByClient.get(c.id)??[])
-    .filter(x=>!isCycleResolved(x)&&x.billing_status!=='Submitted');
-
-  // Every client with something left to bill, most urgent first. There is one
-  // ordering rather than four filters, because the deadline is the only thing
-  // that decides what to do next.
-  //
-  // A client's expired cycles and their live ones are two rows, not one. The
-  // row used to take the client's most overdue cycle as its deadline, so one
-  // cycle past its window put the whole client under Missed deadlines — and
-  // with them a later cycle days from its own deadline, which then appeared in
-  // no list of work at all and could expire unseen too.
-  const queue=useMemo(()=>eligible
-      .filter(c=>toBillOf(c).length>0)
-      .flatMap(c=>{
-        const open=toBillOf(c);
-        const expired=open.filter(x=>daysToFinalDeadline(x)<0);
-        const live=open.filter(x=>daysToFinalDeadline(x)>=0);
-        return [expired,live].filter(set=>set.length>0).map(set=>{
-          const days=Math.min(...set.map(x=>daysToFinalDeadline(x)));
-          return { client:c, cycles:set, days, band:bandOf(days) };
-        });
-      })
-      .sort((a,b)=>a.days-b.days),
-  [eligible,cycleByClient]);
-
-
-  // The clients to bill now: their soonest cycle passes its six-month filing
-  // deadline within the month, so leaving it loses the money outright.
-  //
-  // A client whose windows have all closed is not one of them. Nothing can be
-  // filed for them, so putting them in a list of work to do only makes the
-  // list longer and the real work harder to find. They are listed separately,
-  // below, where they can still be seen and dealt with.
-  const urgent=useMemo(()=>queue.filter(r=>r.band==='week'||r.band==='month'),[queue]);
-
-  // How much of this month's filing is already done. Counted from the cycles
-  // themselves rather than kept in state, so it survives a reload.
-  const filedToday=useMemo(()=>cycles.filter(c=>c.submitted_date===todayAgency()).length,[cycles]);
-
-  // Marking a cycle billed moves straight on to the next client whose window
-  // closes soonest, so the month can be cleared in one sitting.
-  const advanceToNext=(fromClientId:string)=>{
-    const next=urgent.find(r=>r.client.id!==fromClientId);
-    setBillingClientId(next?.client.id ?? null);
-    if(next) toast.success(`Next: ${next.client.first_name} ${next.client.last_name}`);
-    else toast.success('All claims due this month have been submitted.');
-  };
 
 
 
@@ -205,19 +146,6 @@ export function BillingWorkspace() {
     .then(()=>{toast.success(practice?'Saved to practice data only.':'Saved. Billing has been updated.'); if(!practice) runDuplicateCheck(id);})
     .catch(e=>toast.error(e.message));
 
-  // Billing a cycle is only half the month's work: the touchpoints have to be
-  // entered in NJHMIS too, and the two are easy to separate by accident. So the
-  // question is asked straight after, while the client is still in mind.
-  const handleBilled=(clientId:string)=>{
-    const c=clients.find(x=>x.id===clientId);
-    if(!c) return;
-    setBilledPrompt({
-      clientId,
-      clientName:`${c.first_name} ${c.last_name}`,
-      levelOfNeed:normalizeLevel(c.level_of_need)||null,
-      locked:true,
-    });
-  };
 
 
 
@@ -262,75 +190,27 @@ export function BillingWorkspace() {
       </DialogContent>
     </Dialog>
 
-    {/* Asked straight after a cycle is billed: the NJHMIS entry is the other
-        half of the same month's work, and is easy to forget once the claim is
-        filed. Answering No opens the touchpoint form for this client, which is
-        where the NJHMIS note is written and copied. */}
-    <Dialog open={!!billedPrompt} onOpenChange={(o)=>!o&&setBilledPrompt(null)}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Touchpoints for {billedPrompt?.clientName}</DialogTitle></DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          The cycle is marked as billed. Have this client's touchpoints been entered in NJHMIS for it?
-        </p>
-        <DialogFooter>
-          <Button variant="outline" onClick={()=>{const id=billedPrompt?.clientId;setBilledPrompt(null);if(id)advanceToNext(id);}}>Yes, already entered</Button>
-          <Button onClick={()=>{setTouchpointFor(billedPrompt);setBilledPrompt(null);}}>No, add a touchpoint now</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <AddTouchpointDialog
-      open={!!touchpointFor}
-      onOpenChange={(o)=>!o&&setTouchpointFor(null)}
-      context={touchpointFor}
-      onSaved={()=>{const id=touchpointFor?.clientId;setTouchpointFor(null);if(id)advanceToNext(id);}}
-    />
 
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1" data-tour="sections">
-        <StepButton step={1} label="To bill" active={section==='bill'} onClick={()=>setSection('bill')} tour="section-bill"/>
-        <StepButton step={2} label="Filed claims" active={section==='submitted'} onClick={()=>setSection('submitted')} tour="section-submitted"/>
-        {isSuperadmin && <StepButton step={3} label="Revenue" active={section==='revenue'} onClick={()=>setSection('revenue')} tour="section-revenue"/>}
-      </div>
-    </div>
-
-
-    {section==='revenue' ? <RevenueTab clients={clients} cycles={cycles} viewOverride={practice?practiceRevenueView:undefined} onViewChange={practice?setPracticeRevenueView:undefined}/>
-    : section==='submitted' ? <SubmittedClaims clients={clients} cycles={cycles} updateCycle={cycleWriter}/>
-    : section==='bill' ? <>
-      {/* Filing a claim and the Availity boxes are the same job, so they are one
-          step: the clients whose window closes this month, then the form. */}
-      <div className="flex justify-end">
+      {isSuperadmin ? <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
+        <StepButton step={1} label="Claims" active={section==='bill'} onClick={()=>setSection('bill')}/>
+        <StepButton step={2} label="Revenue" active={section==='revenue'} onClick={()=>setSection('revenue')}/>
+      </div> : <span/>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={()=>window.dispatchEvent(new Event(START_BILLING_TOUR))}>
+          <PlayCircle className="mr-2 h-4 w-4"/>How to bill
+        </Button>
         <Button variant="outline" size="sm" onClick={()=>setAgencyOpen(v=>!v)}>
           <Pencil className="mr-2 h-4 w-4"/>{agencyOpen?'Hide agency details':'Edit agency details'}
         </Button>
       </div>
-      {agencyOpen && <ProviderSetup/>}
+    </div>
+    {agencyOpen && <ProviderSetup/>}
 
-      {(urgent.length>0||filedToday>0) && <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div>
-          <b>{filedToday} submitted today</b>
-          <span className="text-muted-foreground"> · {urgent.length} remaining this month</span>
-        </div>
-        <div className="h-2 w-40 overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full bg-success transition-[width] duration-700" style={{width:`${Math.round((filedToday/Math.max(filedToday+urgent.length,1))*100)}%`}}/>
-        </div>
-      </Card>}
+    {section==='revenue' ? <RevenueTab clients={clients} cycles={cycles} viewOverride={practice?practiceRevenueView:undefined} onViewChange={practice?setPracticeRevenueView:undefined}/>
+    : <>
+      <BillingDashboard clients={clients} cycles={cycles} updateCycle={cycleWriter}/>
 
-      <AvailityPanel
-        clients={clients}
-        cycles={cycles}
-        updateCycle={cycleWriter}
-        initialClientId={billingClientId}
-        onBilled={handleBilled}
-        openRequest={claimRequest}
-      />
-
-      <ToBillSections
-        clients={clients}
-        cycles={cycles}
-        onOpenClaim={(clientId,cycleId)=>setClaimRequest({clientId,cycleId})}
-      />
 
       {extensionClients.length>0 && <ExtensionQueue clients={extensionClients} save={saveClient} openProfile={setProfileId}/>}
       {/* The two short lists side by side on a wide screen; either alone takes the width. */}
@@ -347,8 +227,7 @@ export function BillingWorkspace() {
         </div>
       </Card>}
       </div>
-    </>
-    : null}
+    </>}
   </div>;
 }
 

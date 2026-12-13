@@ -199,6 +199,7 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
       const match = clients.find((c) => c.id === initialClientId);
       if (match) {
         setSelectedClient(match);
+        setSelectedClientTab(initialTab);
         onOpenClientChange?.(match.id);
         onConsumeInitialClient?.();
       }
@@ -518,10 +519,11 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
   if (selectedClient) {
     return (
       <ClientDetails 
+        key={selectedClient.id}
         client={selectedClient} 
         onBack={() => { setSelectedClient(null); onOpenClientChange?.(null); }}
         onUpdate={fetchClients}
-        initialTab={selectedClientTab ?? initialTab}
+        initialTab={selectedClientTab}
       />
     );
   }
@@ -798,7 +800,7 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
               <ClientListCard
                 key={client.id}
                 client={client}
-                onSelect={(c) => { setSelectedClient(c); onOpenClientChange?.(c?.id ?? null); }}
+                onSelect={(c) => { setSelectedClientTab(undefined); setSelectedClient(c); onOpenClientChange?.(c?.id ?? null); }}
                 selectionMode={selectionMode}
                 selected={selectedIds.has(client.id)}
                 onToggleSelect={toggleSelect}

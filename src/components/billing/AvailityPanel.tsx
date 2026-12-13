@@ -34,6 +34,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { BillingClient } from '@/hooks/useBilling';
 import { todayAgency, type BillingCycle } from '@/lib/billing';
+import { isPracticing, PRACTICE_MESSAGE } from '@/lib/practiceMode';
 import { fetchClientAuthorizations, type ClientAuthorization } from '@/lib/authorizations';
 import {
   AGENCY_DIAGNOSIS_CODES,
@@ -73,6 +74,13 @@ interface Props {
    * each time, so pressing the same row twice opens it twice.
    */
   openRequest?: { clientId: string; cycleId?: string | null } | null;
+  /**
+   * The claim sheet: only the window, on the one billing period it was opened
+   * for, eligibility then the claim on one page. No client search, no tabs.
+   */
+  sheet?: boolean;
+  /** Fired when the window closes. */
+  onClose?: () => void;
 }
 
 interface ClientExtras {
@@ -181,7 +189,7 @@ const CopyField: React.FC<AvailityField & { control?: React.ReactNode }> = ({
   );
 };
 
-export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, initialClientId, onBilled, shortlist, openRequest }) => {
+export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, initialClientId, onBilled, shortlist, openRequest, sheet = false, onClose }) => {
   const [query, setQuery] = useState('');
   const [clientId, setClientId] = useState<string | null>(null);
   const [extras, setExtras] = useState<ClientExtras>(NO_EXTRAS);
@@ -543,6 +551,11 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
       }
       await updateCycle(selected.cycle.id, patch);
       if (clientId) onBilled?.(clientId, selected.cycle.id);
+      if (sheet) {
+        toast.success('Marked as billed');
+        closeWindow();
+        return;
+      }
       toast.success(`Cycle ${selected.cycle.cycle_number} marked as billed`, {
         description: 'It moves to Revenue and leaves the list of clients to bill.',
       });
@@ -555,10 +568,22 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
       );
       if (next) setCycleId(next.cycle.id);
     } catch (err: any) {
+      // A walkthrough presses the real button with saving switched off; the
+      // sheet closes so the walkthrough can go on to the next screen.
+      if (sheet && isPracticing()) {
+        toast.message(PRACTICE_MESSAGE);
+        closeWindow();
+        return;
+      }
       toast.error('Could not update the cycle', { description: err.message });
     } finally {
       setMarkingSubmitted(false);
     }
+  };
+
+  const closeWindow = () => {
+    setClientId(null);
+    onClose?.();
   };
 
   const missingProvider = settings
@@ -567,6 +592,7 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
 
   return (
     <div className="space-y-4">
+      {!sheet && (
       <Card className="p-4">
         <div className="space-y-3">
           {!!missingProvider.length && (
@@ -653,21 +679,43 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
           )}
         </div>
       </Card>
+      )}
 
-      <Dialog open={!!client} onOpenChange={(open) => !open && setClientId(null)}>
+      <Dialog open={!!client} onOpenChange={(open) => !open && closeWindow()}>
         <DialogContent className="flex max-h-[94vh] max-w-6xl flex-col gap-0 p-0">
           <DialogHeader className="border-b px-6 py-4">
             <DialogTitle>
-              {client ? `${client.first_name} ${client.last_name}` : ''} — Availity
+              {client ? `${client.first_name} ${client.last_name}` : ''}
+              {sheet ? ' · Claim sheet' : ' — Availity'}
             </DialogTitle>
-            <p className="text-sm text-muted-foreground">
-              Put this beside the Availity page and copy each box across. Nothing is sent to Availity
-              from this app.
-            </p>
+            {!sheet && (
+              <p className="text-sm text-muted-foreground">
+                Put this beside the Availity page and copy each box across. Nothing is sent to Availity
+                from this app.
+              </p>
+            )}
           </DialogHeader>
 
           <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
-        {client && (
+        {client && sheet && (
+          <>
+            <h3 className="text-lg font-semibold">1. Check eligibility</h3>
+            {renderSections(eligibilityFields)}
+            <h3 className="pt-2 text-lg font-semibold">2. File the claim</h3>
+            {selected ? (
+              <>
+                <p className="text-sm">
+                  Billing period {usDate(selected.cycle.cycle_start)} – {usDate(selected.cycle.cycle_end)} · Last day to bill{' '}
+                  {usDate(selected.deadline)}
+                </p>
+                {renderSections(claimFields)}
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">This billing period cannot be billed.</p>
+            )}
+          </>
+        )}
+        {client && !sheet && (
           <>
           {/* One Availity page at a time, chosen by tab, in the order they are
               worked: check the client is covered, then file the claim. */}
@@ -785,13 +833,18 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
           </div>
 
           <DialogFooter className="flex-wrap gap-2 border-t px-6 py-4">
-            <Button variant="ghost" onClick={() => setClientId(null)}>
+            <Button variant="ghost" onClick={closeWindow}>
               Close
             </Button>
             <Button variant="outline" onClick={saveToClient} disabled={savingClient}>
               {savingClient ? 'Saving…' : 'Save to client details'}
             </Button>
-            {page === 'claim' && selected && selected.cycle.billing_status !== 'Submitted' && (
+            {sheet && selected && selected.cycle.billing_status !== 'Submitted' && (
+              <Button onClick={markSubmitted} disabled={markingSubmitted}>
+                {markingSubmitted ? 'Saving…' : 'Mark as billed'}
+              </Button>
+            )}
+            {!sheet && page === 'claim' && selected && selected.cycle.billing_status !== 'Submitted' && (
               <Button onClick={markSubmitted} disabled={markingSubmitted}>
                 {markingSubmitted ? 'Saving…' : `Save and mark cycle ${selected.cycle.cycle_number} as billed`}
               </Button>

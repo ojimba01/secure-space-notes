@@ -7,11 +7,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { Volume2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HandIcon } from '@/components/help/HandIcon';
 import type { Walkthrough as Walk } from '@/lib/help/walkthroughs';
 import { setPractice } from '@/lib/practiceMode';
+import { canSpeak, speak, stopSpeaking } from '@/lib/help/speak';
 
 interface Box {
   top: number;
@@ -108,14 +109,21 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
     return () => document.removeEventListener('click', onPress, true);
   }, [step, next]);
 
-  // Escape ends it.
+  // Each step is read aloud once its control is on screen.
+  const found = !!box;
+  useEffect(() => {
+    if (walk.speak && found) speak(step.say);
+  }, [walk.speak, found, step]);
+  useEffect(() => stopSpeaking, []);
+
+  // Escape ends it, unless it is one that has to be finished.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onEnd();
+      if (e.key === 'Escape' && !walk.required) onEnd();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onEnd]);
+  }, [onEnd, walk.required]);
 
   // An open window treats a press outside it as a reason to close; the bubble's
   // buttons must not count as one.
@@ -199,9 +207,18 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
           <p className="text-xs font-semibold text-primary">
             {walk.title} · Step {index + 1} of {walk.steps.length}
           </p>
-          <button type="button" onClick={onEnd} className="-mr-1 -mt-1 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Exit">
-            <X className="h-4 w-4" />
-          </button>
+          <span className="-mr-1 -mt-1 flex items-center">
+            {walk.speak && canSpeak() && (
+              <button type="button" onClick={() => speak(step.say)} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Play again" title="Play again">
+                <Volume2 className="h-4 w-4" />
+              </button>
+            )}
+            {!walk.required && (
+              <button type="button" onClick={onEnd} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Exit">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </span>
         </div>
         <p key={index} className="mt-1 animate-rise text-base font-semibold text-foreground">
           {box ? step.say : lost ? 'I can’t find it on this page.' : 'Looking for it…'}
@@ -222,7 +239,7 @@ export const Walkthrough: React.FC<{ walk: Walk; onEnd: () => void }> = ({ walk,
           )}
           {(step.advance === 'next' && box) || lost ? (
             <Button size="sm" onClick={next}>
-              {last ? 'Done' : lost ? 'Skip this step' : 'Next'}
+              {last ? walk.doneLabel ?? 'Done' : lost ? 'Skip this step' : 'Next'}
             </Button>
           ) : (
             <span className="text-xs text-muted-foreground">{box ? 'Waiting for you to press it' : ''}</span>

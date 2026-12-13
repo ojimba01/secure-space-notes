@@ -23,6 +23,12 @@ export interface Walkthrough {
   /** Words people use for it, for matching a question without the assistant. */
   keywords: string[];
   steps: WalkStep[];
+  /** No way out before the end: no X, and Escape does nothing. */
+  required?: boolean;
+  /** Each step is read aloud with the browser's own voice. */
+  speak?: boolean;
+  /** The last step's button. */
+  doneLabel?: string;
 }
 
 /** Help's own panel and the walkthrough bubble are never what a step points at. */
@@ -65,7 +71,80 @@ const anyDialog = () => {
   return open[open.length - 1] ?? null;
 };
 
+/**
+ * How to bill: every step, read aloud, with no way out before the end. It
+ * starts by itself the first time an admin opens Billing, and the How to bill
+ * button on the Billing page plays it again (src/components/help/BillingTour.tsx).
+ */
+const billTile = (name: string) => byText('button[aria-pressed]', name);
+const inSheet = (selector: string) => first(`[role="dialog"] ${selector}`);
+
+export const BILLING_TOUR: Walkthrough = {
+  id: 'billing-tour',
+  title: 'How to bill',
+  keywords: ['bill', 'billing', 'claim', 'availity', 'paid', 'payment', 'denied'],
+  required: true,
+  speak: true,
+  doneLabel: 'Got it',
+  steps: [
+    {
+      say: 'Turn on your sound. This tour shows you how to bill, one step at a time.',
+      route: '/billing',
+      target: () => byText('h1', 'Billing'),
+      advance: 'next',
+    },
+    { say: 'Billing is here in the left menu.', target: () => first('[data-tutorial="billing-nav"]'), advance: 'next' },
+    {
+      say: 'Bill now lists the members to bill next. The closest deadline is at the top.',
+      route: '/billing',
+      target: () => billTile('Bill now'),
+      advance: 'next',
+    },
+    { say: 'Waiting for payment lists claims you billed that are not paid yet.', target: () => billTile('Waiting for payment'), advance: 'next' },
+    { say: 'Paid this month lists the claims paid this month.', target: () => billTile('Paid this month'), advance: 'next' },
+    { say: 'Press a member’s name to open their Billing tab.', target: () => first('[data-claim-member]'), advance: 'click' },
+    {
+      say: 'The top of the tab shows the member’s billing details: Member ID, date of birth, AUTH number, diagnosis code and HCPCS code.',
+      target: () => first('[data-billing-details]'),
+      advance: 'next',
+    },
+    { say: 'Each billing period shows Not billed, Billed or Paid.', target: () => first('[data-billing-periods]'), advance: 'next' },
+    { say: 'Press Bill to open the claim sheet.', target: () => first('[data-claim-bill]'), advance: 'click' },
+    {
+      say: 'The claim sheet lists every box in the order Availity asks for it. Eligibility comes first, then the claim.',
+      target: () => dialogTitled(/Claim sheet/),
+      advance: 'next',
+    },
+    { say: 'Press the copy button beside a box, then paste it into Availity.', target: () => inSheet('button[aria-label^="Copy "]'), advance: 'click' },
+    { say: 'Check any orange box before you copy it.', target: () => inSheet('.border-orange-400'), advance: 'next' },
+    { say: 'Submit the claim in Availity.', target: () => byText('[role="dialog"] h3', '2. File the claim'), advance: 'next' },
+    {
+      say: 'Come back here and press Mark as billed. The claim moves to Waiting for payment.',
+      target: () => byText('[role="dialog"] button', 'Mark as billed'),
+      advance: 'click',
+    },
+    {
+      say: 'When the payment arrives, open Waiting for payment.',
+      route: '/billing',
+      target: () => billTile('Waiting for payment'),
+      advance: 'click',
+    },
+    {
+      say: 'Press Paid, enter the payment date, then press Save.',
+      target: () => byText('table button', 'Paid') ?? billTile('Waiting for payment'),
+      advance: 'next',
+    },
+    {
+      say: 'If the claim is denied, press Denied. The claim goes back to Bill now.',
+      target: () => byText('table button', 'Denied') ?? billTile('Bill now'),
+      advance: 'next',
+    },
+    { say: 'To see this tour again, press How to bill.', target: () => byText('button', 'How to bill'), advance: 'next' },
+  ],
+};
+
 export const WALKTHROUGHS: Walkthrough[] = [
+  BILLING_TOUR,
   {
     id: 'start-intake',
     title: 'Start an intake',

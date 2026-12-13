@@ -98,6 +98,7 @@ export const BrandMark: React.FC<{ className?: string }> = ({ className }) => (
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) => {
   const inboxRibbon = useNewRibbon('inbox');
+  const billingRibbon = useNewRibbon('billing-simplified');
   const unreadCount = useUnreadCount();
   const navigate = useNavigate();
   const location = useLocation();
@@ -288,7 +289,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
                   <NavItem icon={MapPin} label="Visit verification" active={onPath('/visits')} onClick={() => handleNavigate('/visits')} />
                 )}
                 {isAdmin && (
-                  <NavItem icon={DollarSign} label="Billing" active={onPath('/billing')} onClick={() => handleNavigate('/billing')} tutorial="billing-nav" />
+                  <NavItem icon={DollarSign} label={<>Billing {billingRibbon && <NewRibbon inline />}</>} active={onPath('/billing')} onClick={() => handleNavigate('/billing')} tutorial="billing-nav" />
                 )}
                 {canViewActivity && (
                   <NavItem icon={Activity} label="Staff activity" active={onPath('/staff-activity')} onClick={() => handleNavigate('/staff-activity')} />

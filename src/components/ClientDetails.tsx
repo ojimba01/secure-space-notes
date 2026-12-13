@@ -24,8 +24,7 @@ import { VisitButton } from '@/components/visits/VisitControls';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
 import { ComplianceCard } from '@/components/ComplianceCard';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
-import { useIsSuperadmin } from '@/hooks/useIsSuperadmin';
-import { ClientBillingTimeline } from '@/components/billing/ClientBillingTimeline';
+import { ClientBillingTab } from '@/components/billing/ClientBillingTab';
 import { ClientFormsDocuments } from '@/components/forms/ClientFormsDocuments';
 import { DocumentIntakeDialog } from '@/components/DocumentIntakeDialog';
 import { HmisDialog } from '@/components/HmisDialog';
@@ -100,7 +99,6 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
   const [isDeleting, setIsDeleting] = useState(false);
   const { isAdmin, loading: adminLoading } = useIsAdmin();
   const { isViewingAs } = useViewAs();
-  const { isSuperadmin } = useIsSuperadmin();
   const [caseManagerName, setCaseManagerName] = useState<string | null>(null);
 
   useEffect(() => {
@@ -189,7 +187,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
     { value: 'forms', label: 'Forms' },
     { value: 'calendar', label: 'Calendar' },
     { value: 'history', label: 'History' },
-    ...(isSuperadmin ? [{ value: 'billing', label: 'Billing' }] : []),
+    ...(isAdmin ? [{ value: 'billing', label: 'Billing' }] : []),
     { value: 'documents', label: 'Suggested updates' },
   ];
 
@@ -432,9 +430,9 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
           <CaseHistory clientId={client.id} />
         </TabsContent>
 
-        {isSuperadmin && (
+        {isAdmin && (
           <TabsContent value="billing">
-            <ClientBillingTimeline clientId={client.id} />
+            <ClientBillingTab clientId={client.id} />
           </TabsContent>
         )}
       </Tabs>

@@ -24,6 +24,7 @@ import { lazy, Suspense } from "react";
 import { PageShell } from "@/components/PageShell";
 import { usePageActivity } from "@/hooks/useStaffActivity";
 import { SupportButton } from "@/components/support/SupportButton";
+import { BillingTour } from '@/components/help/BillingTour';
 import { HelpCenter } from "@/components/help/HelpCenter";
 import { AppUpdate } from "@/components/AppUpdate";
 import { WhatsNew } from "@/components/WhatsNew";
@@ -82,6 +83,7 @@ const App = () => (
             <PageActivityTracker />
             <SupportButton />
             <HelpCenter />
+            <BillingTour />
             <AppUpdate />
             <WhatsNew />
             <ErrorBoundary>

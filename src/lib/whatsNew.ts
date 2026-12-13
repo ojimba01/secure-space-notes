@@ -41,6 +41,12 @@ export interface Feature {
 //   body:  'Your new Inbox shows every comment and change made to your forms. It has been enabled on your account.'
 export const FEATURES: Feature[] = [
   {
+    key: 'billing-simplified',
+    message: 'Billing is now simpler, with a guided tour.',
+    audience: 'admins',
+    announceUntil: '2026-12-31',
+  },
+  {
     key: 'intake-calls-page',
     message: 'Intake calls now has its own page.',
     audience: 'admins',

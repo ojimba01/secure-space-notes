@@ -99,6 +99,10 @@ const Index = () => {
   );
   const [clientsKey, setClientsKey] = useState(0);
   const [initialClientId, setInitialClientId] = useState<string | null>(urlClient);
+  /** The tab to open the client on, when another page asked for one (Billing). */
+  const [initialTab, setInitialTab] = useState<string | undefined>(
+    (location.state as { tab?: string } | null)?.tab,
+  );
   // A view read off the URL is the answer already; the landing default below
   // must not overwrite it on the first render after a refresh.
   const [defaultApplied, setDefaultApplied] = useState(
@@ -112,9 +116,10 @@ const Index = () => {
   // and a specific client with it — the admin dashboard's queues are lists of
   // clients whose only useful action is to open the record.
   useEffect(() => {
-    const state = location.state as { view?: View; clientId?: string } | null;
+    const state = location.state as { view?: View; clientId?: string; tab?: string } | null;
     if (state?.clientId) {
       setInitialClientId(state.clientId);
+      setInitialTab(state.tab);
       setActiveView('clients');
       setDefaultApplied(true);
       return;
@@ -206,6 +211,7 @@ const Index = () => {
               key={clientsKey}
               onOpenClientChange={setOpenClientId}
               initialClientId={initialClientId}
+              initialTab={initialTab}
               onConsumeInitialClient={() => setInitialClientId(null)}
             />
           ) : activeView === 'forms' ? (
