@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
-import { Archive, Check, FileText, FileUp, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
+import { Archive, Check, ChevronLeft, ChevronRight, FileText, FileUp, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -67,15 +67,16 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'review', label: INTAKE_STATUS_SHORT.review },
   { id: 'reviewed', label: INTAKE_STATUS_SHORT.reviewed },
 ];
+/** Admins step through the four stages; Calls to make (the first two together) is for staff. */
+const ADMIN_FILTERS = FILTERS.filter((f) => f.id !== 'calls');
+/** Rows a page inside the admin dashboard. */
+const EMBEDDED_PAGE = 5;
 const inFilter = (r: IntakeListRow, f: Filter) => (f === 'calls' ? r.status === 'not_called' || r.status === 'waiting' : r.status === f);
 
 /** The detail under a client's status. */
 export function statusDetail(r: IntakeListRow): string {
-  if (r.status === 'reviewed') return 'Package reviewed';
-  if (r.status === 'review') {
-    const left = r.forms.filter((f) => f.state === 'not_started' || f.state === 'draft').map((f) => f.short);
-    return left.length ? `Still to complete: ${left.join(', ')}` : 'All forms completed';
-  }
+  // Ready for review and Reviewed: the form chips under the row say it.
+  if (r.status === 'reviewed' || r.status === 'review') return '';
   if (r.intakeStarted) return 'Intake started';
   if (!r.calls.length) {
     const d = daysSince(r.since);
@@ -115,6 +116,7 @@ export const IntakeCallsPage: React.FC<{
   /** A staff member picked in a row's dropdown, not sent yet. */
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [signerName, setSignerName] = useState('');
+  const [page, setPage] = useState(0);
 
   // Admins land on the packages to review, staff on their calls to make.
   const active: Filter = filter ?? (isAdmin ? 'review' : 'calls');
@@ -141,7 +143,14 @@ export const IntakeCallsPage: React.FC<{
 
   const staffName = useMemo(() => new Map(staff.map((s) => [s.id, s.name])), [staff]);
   const count = (f: Filter) => (rows ?? []).filter((r) => inFilter(r, f)).length;
-  const shown = (rows ?? []).filter((r) => inFilter(r, active));
+  const matching = (rows ?? []).filter((r) => inFilter(r, active));
+  const pageSize = embedded ? EMBEDDED_PAGE : matching.length || 1;
+  const pages = Math.max(1, Math.ceil(matching.length / pageSize));
+  const pageNow = Math.min(page, pages - 1);
+  const shown = matching.slice(pageNow * pageSize, (pageNow + 1) * pageSize);
+  const filters = isAdmin ? ADMIN_FILTERS : FILTERS;
+  /** Forms shown on a row: an admin sees the ones they review, staff all four. */
+  const chipsFor = (r: IntakeListRow) => (isAdmin ? r.forms.filter((f) => f.review) : r.forms);
 
   /** The Client Intake for this person: their draft, if one was started, or a new one. */
   const openIntake = (r: IntakeListRow) => {
@@ -178,7 +187,7 @@ export const IntakeCallsPage: React.FC<{
 
   const review = async (forms: PackageForm[]) => {
     if (!profileId) return;
-    const ids = forms.filter((f) => f.state === 'completed' && f.row).map((f) => String(f.row!.id));
+    const ids = forms.filter((f) => f.review && f.state === 'completed' && f.row).map((f) => String(f.row!.id));
     try {
       await markFormsReviewed(ids, profileId);
       load();
@@ -205,27 +214,36 @@ export const IntakeCallsPage: React.FC<{
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            role="tab"
-            aria-selected={active === f.id}
-            onClick={() => setFilter(f.id)}
-            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] transition-all active:scale-[0.97] ${
-              active === f.id ? 'border-primary bg-accent font-semibold text-primary' : 'border-input bg-card font-medium text-foreground hover:border-primary/40'
-            }`}
-          >
-            {f.label} <span className={`text-xs font-semibold tabular-nums ${active === f.id ? 'text-primary' : 'text-muted-foreground'}`}>{count(f.id)}</span>
-          </button>
+      {/* The stages and the list are one box: the stages are steps of the same list. */}
+      <div className="overflow-hidden rounded-xl border border-border bg-card" data-tutorial="intake-stages">
+      <div className="flex flex-wrap items-stretch border-b border-border bg-muted/40" role="tablist" aria-label="Status">
+        {filters.map((f, i) => (
+          <React.Fragment key={f.id}>
+            {i > 0 && <ChevronRight className="my-auto h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active === f.id}
+              data-intake-tab={f.id}
+              onClick={() => {
+                setFilter(f.id);
+                setPage(0);
+              }}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-[13px] transition-colors ${
+                active === f.id ? 'border-primary bg-card font-semibold text-primary' : 'border-transparent font-medium text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {f.label}
+              <span className={`rounded-full px-1.5 text-xs font-semibold tabular-nums ${active === f.id ? 'bg-accent text-primary' : 'bg-muted text-muted-foreground'}`}>{count(f.id)}</span>
+            </button>
+          </React.Fragment>
         ))}
       </div>
 
       {rows === null ? (
         <p className="text-sm text-muted-foreground">Loading.</p>
       ) : shown.length === 0 ? (
-        <p className="rounded-lg border bg-background p-6 text-center text-sm text-muted-foreground">
+        <p className="p-6 text-center text-sm text-muted-foreground">
           {active === 'review'
             ? 'No packages to review.'
             : active === 'reviewed'
@@ -233,19 +251,19 @@ export const IntakeCallsPage: React.FC<{
               : 'No intake calls to make.'}
         </p>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div data-intake-list={active}>
           {/* Every row shares these four columns, so status, case manager and
               buttons line up whatever the name or the buttons are. */}
           <div className={`hidden border-b border-border bg-muted/50 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:gap-4 ${ROW_COLUMNS}`}>
             <span>Client</span>
-            <span>Status</span>
+            <span>{active === 'review' || active === 'reviewed' ? 'Forms' : 'Status'}</span>
             <span>Case manager</span>
             <span className="text-right">Actions</span>
           </div>
           <div className="stagger divide-y divide-border/70">
           {shown.map((r) => {
             const inReview = r.status === 'review' || r.status === 'reviewed';
-            const toReview = r.forms.filter((f) => f.state === 'completed');
+            const toReview = chipsFor(r).filter((f) => f.state === 'completed');
             return (
               <div key={r.clientId} className="space-y-3 px-5 py-3.5 transition-colors hover:bg-muted/30">
                 <div className={`grid gap-3 md:items-center md:gap-4 ${ROW_COLUMNS}`}>
@@ -260,12 +278,44 @@ export const IntakeCallsPage: React.FC<{
                     )}
                   </div>
                   <div className="min-w-0">
-                    <Badge variant="secondary" className={STATUS_CLASS[r.status]} title={INTAKE_STATUS_LABEL[r.status]}>
-                      {INTAKE_STATUS_SHORT[r.status]}
-                    </Badge>
-                    <p className="mt-1 truncate text-xs text-muted-foreground" title={[statusDetail(r), r.calls[0]?.notes].filter(Boolean).join('\n')}>
-                      {statusDetail(r)}
-                    </p>
+                    {active === 'calls' && (
+                      <Badge variant="secondary" className={STATUS_CLASS[r.status]} title={INTAKE_STATUS_LABEL[r.status]}>
+                        {INTAKE_STATUS_SHORT[r.status]}
+                      </Badge>
+                    )}
+                    {inReview && (
+                      <div className="flex flex-wrap gap-1.5">
+                    {chipsFor(r).map((f) => {
+                      const chip = FORM_CHIP[f.state];
+                      return (
+                        <button
+                          key={f.type}
+                          type="button"
+                          data-form-chip={f.short}
+                          disabled={!f.row || !!f.row.form_data}
+                          onClick={() => setOpening(f)}
+                          title={f.row ? `Open the ${f.type}` : `${f.type}: not started`}
+                          className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm transition-colors enabled:hover:shadow-sm disabled:cursor-default ${chip.cls}`}
+                        >
+                          {f.state === 'reviewed' && <Check className="h-3.5 w-3.5" />}
+                          <span className="font-medium">{f.short}</span>
+                          <span className="text-xs opacity-80">{chip.label}</span>
+                          {f.openComments > 0 && (
+                            <span className="flex items-center gap-0.5 rounded-full bg-red-600 px-1.5 text-xs text-white" title="Comments to fix">
+                              <MessageSquare className="h-3 w-3" />
+                              {f.openComments}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                    )}
+                    {statusDetail(r) && (
+                      <p className="mt-1 truncate text-xs text-muted-foreground" title={[statusDetail(r), r.calls[0]?.notes].filter(Boolean).join('\n')}>
+                        {statusDetail(r)}
+                      </p>
+                    )}
                     {r.calls[0]?.notes && <p className="mt-0.5 line-clamp-2 text-xs">{r.calls[0].notes}</p>}
                   </div>
                   <div className="min-w-0 text-sm">
@@ -346,39 +396,28 @@ export const IntakeCallsPage: React.FC<{
                   </div>
                 </div>
 
-                {inReview && (
-                  <div className="flex flex-wrap gap-2">
-                    {r.forms.map((f) => {
-                      const chip = FORM_CHIP[f.state];
-                      return (
-                        <button
-                          key={f.type}
-                          type="button"
-                          disabled={!f.row || !!f.row.form_data}
-                          onClick={() => setOpening(f)}
-                          title={f.row ? `Open the ${f.type}` : `${f.type}: not started`}
-                          className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm transition-colors enabled:hover:shadow-sm disabled:cursor-default ${chip.cls}`}
-                        >
-                          {f.state === 'reviewed' && <Check className="h-3.5 w-3.5" />}
-                          <span className="font-medium">{f.short}</span>
-                          <span className="text-xs opacity-80">{chip.label}</span>
-                          {f.openComments > 0 && (
-                            <span className="flex items-center gap-0.5 rounded-full bg-red-600 px-1.5 text-xs text-white" title="Comments to fix">
-                              <MessageSquare className="h-3 w-3" />
-                              {f.openComments}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             );
           })}
           </div>
         </div>
       )}
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-2 text-sm text-muted-foreground">
+          <span>
+            {pageNow * pageSize + 1}–{Math.min(matching.length, (pageNow + 1) * pageSize)} of {matching.length}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={pageNow === 0} onClick={() => setPage(pageNow - 1)} aria-label="Previous page">
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button size="sm" variant="outline" disabled={pageNow >= pages - 1} onClick={() => setPage(pageNow + 1)} aria-label="Next page">
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+      </div>
 
       <ReportCallDialog target={reportFor} onClose={() => setReportFor(null)} onSaved={load} />
       <CloseCaseDialog

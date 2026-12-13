@@ -7,6 +7,7 @@
 //    (src/lib/changeDescriptions.ts);
 //  - the clients those point at, for names.
 import { PageShell } from '@/components/PageShell';
+import { StaffList } from '@/components/admin/StaffList';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import {
@@ -468,6 +469,9 @@ export default function StaffActivity() {
             setFilter={setFilter}
           />
         )}
+
+        {/* Who is active, moved here from the admin dashboard. */}
+        {!person && <StaffList />}
 
         <p className="text-xs text-muted-foreground">
           Active time counts only while the app is open on screen and in use. After two minutes without

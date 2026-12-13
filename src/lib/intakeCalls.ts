@@ -176,6 +176,9 @@ export const PACKAGE_FORMS = [
   { type: 'Housing Stabilization Plan (HSP)', short: 'HSP' },
 ] as const;
 
+/** The package forms an admin reviews. Staff still complete all four. */
+export const ADMIN_REVIEW_FORMS: ReadonlySet<string> = new Set(['Client Intake', 'Housing Stabilization Plan (HSP)']);
+
 export type PackageFormState = 'not_started' | 'draft' | 'completed' | 'reviewed';
 
 /** The newest form of one type in a member's package, as the form window opens it. */
@@ -185,6 +188,8 @@ export interface PackageForm {
   state: PackageFormState;
   /** Comments not yet marked done. */
   openComments: number;
+  /** An admin reviews this form (ADMIN_REVIEW_FORMS). */
+  review: boolean;
   /** The form's row, to open it; null when not started. */
   row: Record<string, unknown> | null;
 }
@@ -271,7 +276,8 @@ export async function loadIntakeList(): Promise<IntakeListRow[]> {
   for (const c of clients) {
     const packageForms: PackageForm[] = PACKAGE_FORMS.map((p) => {
       const f = newest.get(`${c.id}|${p.type}`);
-      if (!f) return { type: p.type, short: p.short, state: 'not_started', openComments: 0, row: null };
+      const review = ADMIN_REVIEW_FORMS.has(p.type);
+      if (!f) return { type: p.type, short: p.short, state: 'not_started', openComments: 0, review, row: null };
       const reviewed = reviewedAt.get(f.id);
       // Reviewed, unless it was completed again since.
       const state: PackageFormState = OPEN_FORM.has(f.status)
@@ -279,13 +285,15 @@ export async function loadIntakeList(): Promise<IntakeListRow[]> {
         : reviewed && (!f.signed_at || f.signed_at <= reviewed)
           ? 'reviewed'
           : 'completed';
-      return { type: p.type, short: p.short, state, openComments: openComments.get(f.id) ?? 0, row: f as unknown as Record<string, unknown> };
+      return { type: p.type, short: p.short, state, openComments: openComments.get(f.id) ?? 0, review, row: f as unknown as Record<string, unknown> };
     });
     const intake = newest.get(`${c.id}|Client Intake`);
     const doneAt = intake && !OPEN_FORM.has(intake.status) ? intake.signed_at ?? intake.updated_at : null;
-    const allReviewed = packageForms.every((f) => f.state === 'reviewed');
+    // Reviewed once the forms an admin reviews are all reviewed.
+    const reviewForms = packageForms.filter((f) => f.review);
+    const allReviewed = reviewForms.every((f) => f.state === 'reviewed');
     if (allReviewed) {
-      const last = packageForms.map((f) => reviewedAt.get(String(f.row?.id)) ?? '').sort().pop() ?? '';
+      const last = reviewForms.map((f) => reviewedAt.get(String(f.row?.id)) ?? '').sort().pop() ?? '';
       if (last && daysSince(last) > REVIEWED_SHOWN_DAYS) continue;
     }
     const all = calls.get(c.id) ?? [];

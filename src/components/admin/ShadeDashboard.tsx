@@ -122,16 +122,68 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
       )}
       {/* Intake calls across the top: from referral to reviewed package. */}
       <IntakeCallsPage embedded onOpenClient={onOpenClient} />
-      {/* Forms to review beside the two short lists; the wide Touchpoints table below. */}
-      {/* Both columns stretch to the same height, so neither leaves a gap. */}
-      <div className="grid items-stretch gap-4 lg:grid-cols-3">
-      <div className="flex flex-col lg:col-span-2 [&>*]:flex-1">
-        <FormsToReview onOpenClient={onOpenClient} />
-      </div>
-      <div className="flex flex-col gap-4 [&>*:last-child]:flex-1">
+      {/* The three short lists side by side, so every part of the dashboard
+          shows without a long scroll; the Touchpoints table below them. */}
+      <div className="grid items-stretch gap-4 lg:grid-cols-3 [&>*]:h-full">
+        <div data-dashboard="forms"><FormsToReview onOpenClient={onOpenClient} /></div>
 
+      {/* ---------------------------------------------------- HSP --------- */}
+      <Card data-dashboard="hsps">
+        <CardHeader>
+          <CardTitle data-tutorial="hsp-panel" className="text-lg">HSPs</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm">
+            {hsp?.overdue.length ?? 0} overdue. {hsp?.dueSoon.length ?? 0} due within 5 days.{' '}
+            {hsp?.submittedLate.length ?? 0} submitted late. Due on day 25.
+          </p>
+
+          {(hsp?.unknownDate ?? 0) > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {hsp?.unknownDate} submitted before dates were recorded.
+            </p>
+          )}
+
+          {hspRows.length > 0 && (
+            <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border">
+              {hspRows.slice(hspPage * PAGE, hspPage * PAGE + PAGE).map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => onOpenClient(r.id)}
+                  className="group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/50"
+                >
+                  <span className="truncate">{r.clientName}</span>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      r.daysLate > 0 ? 'bg-danger/10 text-danger' : 'bg-attention-soft text-attention'
+                    }`}
+                  >
+                    {r.daysLate > 0
+                      ? `${r.daysLate} day${r.daysLate === 1 ? '' : 's'} over`
+                      : `Due ${new Date(`${r.dueDate}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' })}`}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {hspRows.length > PAGE && (
+            <div className="flex items-center gap-2 text-sm">
+              <Button variant="outline" size="sm" disabled={hspPage === 0} onClick={() => setHspPage((p) => Math.max(0, p - 1))}>
+                Back
+              </Button>
+              <Button variant="outline" size="sm" disabled={(hspPage + 1) * PAGE >= hspRows.length} onClick={() => setHspPage((p) => p + 1)}>
+                Next
+              </Button>
+              <span className="text-muted-foreground">
+                {hspPage * PAGE + 1}–{Math.min((hspPage + 1) * PAGE, hspRows.length)} of {hspRows.length}
+              </span>
+            </div>
+          )}
+        </CardContent>
+      </Card>
       {/* ------------------------------------------------ claims ---------- */}
-      <Card>
+      <Card data-dashboard="claims">
         <CardHeader>
           <CardTitle data-tutorial="urgent-claims" className="text-lg">Urgent claims</CardTitle>
         </CardHeader>
@@ -207,66 +259,10 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
         </CardContent>
       </Card>
 
-      {/* ---------------------------------------------------- HSP --------- */}
-      <Card>
-        <CardHeader>
-          <CardTitle data-tutorial="hsp-panel" className="text-lg">HSPs</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm">
-            {hsp?.overdue.length ?? 0} overdue. {hsp?.dueSoon.length ?? 0} due within 5 days.{' '}
-            {hsp?.submittedLate.length ?? 0} submitted late. Due on day 25.
-          </p>
-
-          {(hsp?.unknownDate ?? 0) > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {hsp?.unknownDate} submitted before dates were recorded.
-            </p>
-          )}
-
-          {hspRows.length > 0 && (
-            <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border">
-              {hspRows.slice(hspPage * PAGE, hspPage * PAGE + PAGE).map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => onOpenClient(r.id)}
-                  className="group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/50"
-                >
-                  <span className="truncate">{r.clientName}</span>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      r.daysLate > 0 ? 'bg-danger/10 text-danger' : 'bg-attention-soft text-attention'
-                    }`}
-                  >
-                    {r.daysLate > 0
-                      ? `${r.daysLate} day${r.daysLate === 1 ? '' : 's'} over`
-                      : `Due ${new Date(`${r.dueDate}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' })}`}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {hspRows.length > PAGE && (
-            <div className="flex items-center gap-2 text-sm">
-              <Button variant="outline" size="sm" disabled={hspPage === 0} onClick={() => setHspPage((p) => Math.max(0, p - 1))}>
-                Back
-              </Button>
-              <Button variant="outline" size="sm" disabled={(hspPage + 1) * PAGE >= hspRows.length} onClick={() => setHspPage((p) => p + 1)}>
-                Next
-              </Button>
-              <span className="text-muted-foreground">
-                {hspPage * PAGE + 1}–{Math.min((hspPage + 1) * PAGE, hspRows.length)} of {hspRows.length}
-              </span>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      </div>
       </div>
 
       {/* -------------------------------------------- touchpoints --------- */}
-      <Card>
+      <Card data-dashboard="touchpoints">
         <CardHeader>
           <CardTitle data-tutorial="staff-touchpoints" className="text-lg">Touchpoints</CardTitle>
         </CardHeader>

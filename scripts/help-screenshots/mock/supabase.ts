@@ -19,6 +19,16 @@ const db: Tables = seed();
 // for the rest of the tab.
 if (params.get('reminders') === '0') sessionStorage.setItem('helpShotsNoReminders', '1');
 if (sessionStorage.getItem('helpShotsNoReminders') === '1') db.touchpoint_reminders = [];
+// The admin tours start by themselves and would cover every screenshot, so
+// they count as finished unless the tab was opened with ?tours=1.
+if (params.get('tours')) sessionStorage.setItem('helpShotsTours', params.get('tours')!);
+if (sessionStorage.getItem('helpShotsTours') !== '1') {
+  for (const feature of ['dashboard-tour', 'billing-tour', 'revenue-tour', 'billing-simplified']) {
+    for (const user_id of ['u-admin', 'u-staff']) {
+      db.feature_views.push({ user_id, feature, notified_at: new Date().toISOString(), first_seen_at: new Date().toISOString() });
+    }
+  }
+}
 (window as any).__helpDb = db;
 const log = (m: string) => console.debug('[mock]', m);
 

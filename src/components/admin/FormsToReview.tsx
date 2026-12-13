@@ -15,10 +15,13 @@ import { UhcMoveInDialog, type UhcExistingForm } from '@/components/forms/UhcMov
 import type { FormRow } from '@/components/forms/FormsHub';
 
 const INTAKE = 'Client Intake';
+const HSP = 'Housing Stabilization Plan (HSP)';
 const DAYS = 30;
-const PAGE = 6;
+const PAGE = 5;
 
-type Filter = 'intakes' | 'all';
+/** Admins review the Client Intake and the HSP only. */
+type Filter = 'intakes' | 'hsps';
+const TYPE_OF: Record<Filter, string> = { intakes: INTAKE, hsps: HSP };
 
 interface Submitted {
   id: string;
@@ -61,6 +64,7 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
       )
       .in('status', ['submitted', 'approved'])
       .in('source', ['created_in_app', 'manual_upload'])
+      .in('form_type', [INTAKE, HSP])
       .gte('signed_at', since)
       .order('signed_at', { ascending: false });
     if (error) {
@@ -106,10 +110,11 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
   }, [profileId]);
 
   const shown = useMemo(
-    () => (rows ?? []).filter((f) => filter === 'all' || f.form_type === INTAKE),
+    () => (rows ?? []).filter((f) => f.form_type === TYPE_OF[filter]),
     [rows, filter],
   );
   const intakes = (rows ?? []).filter((f) => f.form_type === INTAKE).length;
+  const hsps = (rows ?? []).filter((f) => f.form_type === HSP).length;
 
   const markReviewed = async (ids: string[]) => {
     if (!ids.length) return;
@@ -127,7 +132,7 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
   const pageRows = shown.slice(page * PAGE, page * PAGE + PAGE);
 
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader className="space-y-3 pb-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-lg">Forms to review</CardTitle>
@@ -146,7 +151,7 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
           {(
             [
               ['intakes', `Intakes (${intakes})`],
-              ['all', `All forms (${rows?.length ?? 0})`],
+              ['hsps', `HSPs (${hsps})`],
             ] as [Filter, string][]
           ).map(([key, label]) => (
             <button
@@ -168,7 +173,7 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
           <p className="text-sm text-muted-foreground">Loading.</p>
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {filter === 'intakes' ? 'No new intakes to review.' : 'No new forms to review.'}
+            {filter === 'intakes' ? 'No new intakes to review.' : 'No new HSPs to review.'}
           </p>
         ) : (
           <div className="divide-y rounded-md border">
@@ -184,24 +189,24 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
                     {f.clients ? `${f.clients.first_name} ${f.clients.last_name}` : 'Client'}
                   </button>
                   <p className="truncate text-xs text-muted-foreground">
-                    {filter === 'all' ? `${f.form_type} · ` : ''}
                     {staff[f.employee_id] ?? 'Staff'}
                     {f.signed_at ? ` · ${formatDistanceToNow(new Date(f.signed_at), { addSuffix: true })}` : ''}
                   </p>
                 </div>
                 {(!!f.file_path || !!f.form_data) && (
-                  <Button size="sm" onClick={() => setOpening(f)}>
+                  <Button size="sm" className="shrink-0" onClick={() => setOpening(f)}>
                     Open
                   </Button>
                 )}
                 <Button
                   size="sm"
                   variant="outline"
+                  className="h-9 w-9 shrink-0 p-0"
                   title="Mark reviewed"
+                  aria-label={`Mark reviewed: ${f.clients ? `${f.clients.first_name} ${f.clients.last_name}` : 'form'}`}
                   onClick={() => void markReviewed([f.id])}
                 >
                   <Check className="h-4 w-4" />
-                  Reviewed
                 </Button>
               </div>
             ))}

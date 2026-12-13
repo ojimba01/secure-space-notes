@@ -1,0 +1,298 @@
+// The staff list: who is active, and (superadmins) who is an admin. Shown on
+// Staff activity.
+import { useState, useEffect } from 'react';
+import { useAuth } from '@/components/AuthProvider';
+import { supabase } from '@/integrations/supabase/client';
+import { visibleProfiles } from '@/lib/testAccounts';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/hooks/use-toast';
+import { UserX, UserCheck } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { Input } from '@/components/ui/input';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { useIsSuperadmin } from '@/hooks/useIsSuperadmin';
+import { Label } from '@/components/ui/label';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog';
+
+interface Employee {
+  id: string;
+  email: string;
+  first_name?: string;
+  last_name?: string;
+  phone?: string | null;
+  created_at: string;
+  active: boolean;
+  user_roles: Array<{ role: string }>;
+}
+
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : 'An unexpected error occurred';
+
+export const StaffList = () => {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const { isAdmin } = useIsAdmin();
+  const { isSuperadmin } = useIsSuperadmin();
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [showActiveOnly, setShowActiveOnly] = useState(true);
+  const [pendingDeactivation, setPendingDeactivation] = useState<Employee | null>(null);
+  const [confirmText, setConfirmText] = useState('');
+
+  useEffect(() => {
+    if (user && isAdmin) fetchEmployees();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, isAdmin]);
+
+  const fetchEmployees = async () => {
+    try {
+      // Fetch profiles
+      const { data: profilesData, error: profilesError } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (profilesError) throw profilesError;
+
+      // Fetch user roles separately
+      const { data: rolesData, error: rolesError } = await supabase
+        .from('user_roles')
+        .select('user_id, role');
+
+      if (rolesError) throw rolesError;
+
+      // Combine the data
+      const employeesWithRoles = (profilesData || []).map(profile => {
+        const roles = (rolesData || [])
+          .filter(r => r.user_id === profile.user_id)
+          .map(r => ({ role: r.role }));
+        
+        return {
+          ...profile,
+          user_roles: roles,
+        };
+      });
+
+      // Defense-in-depth: never list hidden super-admin accounts
+      // ...and the test account, unless it has been turned on in Advanced tools.
+      const visibleEmployees = visibleProfiles(employeesWithRoles).filter(
+        (e) => !e.user_roles?.some((r) => r.role === 'superadmin'),
+      );
+
+      setEmployees(visibleEmployees);
+    } catch (error) {
+      toast({
+        title: "Could not load staff list.",
+        description: getErrorMessage(error),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleToggleUserStatus = async (employee: Employee) => {
+    try {
+      const functionName = employee.active ? 'deactivate_user' : 'activate_user';
+      const { error } = await supabase.rpc(functionName, { 
+        _profile_id: employee.id 
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: employee.active ? "Staff account deactivated" : "Staff account activated",
+        description: `${employee.first_name} ${employee.last_name} has been ${employee.active ? 'deactivated' : 'activated'}.`,
+      });
+
+      fetchEmployees();
+    } catch (error) {
+      toast({
+        title: "Error updating user status",
+        description: getErrorMessage(error),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleStatusSwitch = (employee: Employee) => {
+    if (employee.active) {
+      // Deactivating is destructive — require typed confirmation
+      setConfirmText('');
+      setPendingDeactivation(employee);
+    } else {
+      handleToggleUserStatus(employee);
+    }
+  };
+
+  const confirmDeactivation = async () => {
+    if (!pendingDeactivation) return;
+    await handleToggleUserStatus(pendingDeactivation);
+    setPendingDeactivation(null);
+    setConfirmText('');
+  };
+
+  const handleToggleAdmin = async (employee: Employee) => {
+    const makeAdmin = !employee.user_roles?.some((r) => r.role === 'admin');
+    try {
+      const { error } = await supabase.rpc('set_employee_admin', {
+        _profile_id: employee.id,
+        _make_admin: makeAdmin,
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: makeAdmin ? 'Admin granted' : 'Admin removed',
+        description: `${employee.first_name} ${employee.last_name} is ${makeAdmin ? 'now an admin' : 'no longer an admin'}.`,
+      });
+
+      fetchEmployees();
+    } catch (error) {
+      toast({
+        title: 'Error updating admin role',
+        description: getErrorMessage(error),
+        variant: 'destructive',
+      });
+    }
+  };
+
+
+
+  if (!isAdmin) return null;
+
+  return (
+    <>
+  <Card>
+    <CardHeader className="flex flex-row items-center justify-between">
+      <CardTitle>{showActiveOnly ? 'Active staff' : 'All staff'}</CardTitle>
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-muted-foreground">Show active only</span>
+        <Switch checked={showActiveOnly} onCheckedChange={setShowActiveOnly} />
+      </div>
+    </CardHeader>
+    <CardContent>
+      <div className="grid gap-3 xl:grid-cols-2">
+        {(showActiveOnly ? employees.filter((e) => e.active) : employees).map((employee) => (
+          <div key={employee.id} className="flex flex-col gap-3 p-4 border rounded-lg">
+            <div className="flex-1">
+              <div className="flex items-center gap-2">
+                <p className="font-medium">
+                  {employee.first_name} {employee.last_name}
+                </p>
+                {!employee.active && (
+                  <Badge variant="destructive" className="text-xs">
+                    <UserX className="h-3 w-3 mr-1" />
+                    Inactive
+                  </Badge>
+                )}
+                {employee.active && (
+                  <Badge variant="outline" className="text-xs">
+                    <UserCheck className="h-3 w-3 mr-1" />
+                    Active
+                  </Badge>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {employee.email}
+                {employee.phone ? ` · ${employee.phone}` : ''}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Joined: {new Date(employee.created_at).toLocaleDateString()}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-2">
+                {employee.user_roles?.map((ur) => (
+                  <Badge key={ur.role} variant={ur.role === 'admin' ? 'default' : 'secondary'}>
+                    {ur.role}
+                  </Badge>
+                ))}
+              </div>
+              {isSuperadmin && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Admin</span>
+                  <Switch
+                    checked={employee.user_roles?.some((r) => r.role === 'admin')}
+                    onCheckedChange={() => handleToggleAdmin(employee)}
+                  />
+                </div>
+              )}
+              {isSuperadmin && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">
+                    {employee.active ? 'Active' : 'Inactive'}
+                  </span>
+                  <Switch
+                    checked={employee.active}
+                    onCheckedChange={() => handleStatusSwitch(employee)}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+        {(showActiveOnly ? employees.filter((e) => e.active) : employees).length === 0 && (
+          <p className="text-center text-muted-foreground py-8 xl:col-span-2">No staff found</p>
+        )}
+      </div>
+    </CardContent>
+  </Card>
+  <AlertDialog
+    open={!!pendingDeactivation}
+    onOpenChange={(open) => {
+      if (!open) {
+        setPendingDeactivation(null);
+        setConfirmText('');
+      }
+    }}
+  >
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Deactivate account?</AlertDialogTitle>
+        <AlertDialogDescription>
+          You are about to deactivate{' '}
+          <span className="font-semibold">
+            {pendingDeactivation?.first_name} {pendingDeactivation?.last_name}
+          </span>
+          . All clients currently assigned to them will become unassigned and
+          will need to be reassigned. This preserves their records but removes
+          their access. Type <span className="font-semibold">Confirm</span> to
+          proceed.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <div className="space-y-2 py-2">
+        <Label htmlFor="confirm-deactivate">Type "Confirm"</Label>
+        <Input
+          id="confirm-deactivate"
+          value={confirmText}
+          onChange={(e) => setConfirmText(e.target.value)}
+          placeholder="Confirm"
+          autoComplete="off"
+        />
+      </div>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogAction
+          disabled={confirmText !== 'Confirm'}
+          onClick={(e) => {
+            e.preventDefault();
+            confirmDeactivation();
+          }}
+          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+        >
+          Deactivate account
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+    </>
+  );
+};

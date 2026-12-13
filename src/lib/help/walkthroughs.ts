@@ -88,6 +88,80 @@ const billTile = (name: string) => byText('button[aria-pressed]', name);
 const inSheet = (selector: string) => first(`[role="dialog"] ${selector}`);
 const claimList = (view: 'bill' | 'waiting' | 'paid') => first(`[data-claim-list="${view}"]`);
 
+/** The admin dashboard, shown to admins before How to bill. */
+export const DASHBOARD_TOUR: Walkthrough = {
+  id: 'dashboard-tour',
+  title: 'How to use the dashboard',
+  audience: 'admins',
+  keywords: ['admin dashboard', 'intake calls', 'review', 'hsp', 'forms to review', 'touchpoints'],
+  required: true,
+  speak: true,
+  doneLabel: 'Got it',
+  steps: [
+    {
+      say: 'Turn on your sound. The [[Admin dashboard]] is the first place to check each day.',
+      route: '/admin',
+      target: () => byText('h1', 'Admin dashboard'),
+      advance: 'next',
+    },
+    {
+      say: '[[Intake calls]] follows each new member from the first call to a reviewed intake. Each tab is one step.',
+      target: () => first('[data-tutorial="intake-stages"] [role="tablist"]'),
+      advance: 'next',
+    },
+    { say: 'Press [[Not called yet]].', target: () => first('[data-intake-tab="not_called"]'), advance: 'click' },
+    {
+      say: 'The list shows new members nobody has called yet. Choose a staff member for each one, then press [[Send to staff]].',
+      target: () => first('[data-tutorial="intake-stages"]'),
+      advance: 'next',
+    },
+    { say: 'Press [[Waiting on client]].', target: () => first('[data-intake-tab="waiting"]'), advance: 'click' },
+    {
+      say: 'The list shows members a staff member called who did not answer, with each call and the next follow-up.',
+      target: () => first('[data-tutorial="intake-stages"]'),
+      advance: 'next',
+    },
+    { say: 'Press [[Ready for review]].', target: () => first('[data-intake-tab="review"]'), advance: 'click' },
+    {
+      say: 'When a staff member completes an intake, the member moves to this list.',
+      target: () => first('[data-tutorial="intake-stages"]'),
+      advance: 'next',
+    },
+    {
+      say: 'Press [[Intake]] or [[HSP]] to open the form and check it.',
+      target: () => first('[data-intake-list="review"] [data-form-chip="Intake"]') ?? first('[data-tutorial="intake-stages"]'),
+      advance: 'next',
+    },
+    {
+      say: 'When both forms are correct, press [[Mark reviewed]]. The member moves to [[Reviewed]].',
+      target: () => byText('[data-intake-list="review"] button', 'Mark reviewed') ?? first('[data-intake-tab="reviewed"]'),
+      advance: 'next',
+    },
+    { say: '[[Add client]] adds a new member to [[Not called yet]].', target: () => byText('button', 'Add client'), advance: 'next' },
+    {
+      say: '[[Forms to review]] lists each Intake and HSP that staff completed in the last 30 days.',
+      target: () => first('[data-dashboard="forms"]'),
+      advance: 'next',
+    },
+    { say: '[[HSPs]] lists the HSPs that are overdue or due within 5 days.', target: () => first('[data-dashboard="hsps"]'), advance: 'next' },
+    {
+      say: '[[Urgent claims]] lists the billing periods that are past or close to the last day to bill.',
+      target: () => first('[data-dashboard="claims"]'),
+      advance: 'next',
+    },
+    {
+      say: '[[Touchpoints]] shows each case manager, their clients, and how many clients are behind on visits.',
+      target: () => first('[data-dashboard="touchpoints"]'),
+      advance: 'next',
+    },
+    {
+      say: 'To see this tour again, press [[How to use the dashboard]].',
+      target: () => byText('button', 'How to use the dashboard'),
+      advance: 'next',
+    },
+  ],
+};
+
 /** The Revenue section of Billing, shown the first time someone opens it. */
 export const REVENUE_TOUR: Walkthrough = {
   id: 'revenue-tour',
@@ -203,6 +277,7 @@ export const BILLING_TOUR: Walkthrough = {
 };
 
 export const WALKTHROUGHS: Walkthrough[] = [
+  DASHBOARD_TOUR,
   BILLING_TOUR,
   {
     id: 'start-intake',
