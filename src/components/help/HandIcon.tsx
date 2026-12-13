@@ -1,17 +1,23 @@
-// The walkthrough's cartoon glove: white, dark outline, pointing up.
+// The walkthrough's cartoon glove: white, dark outline, index finger pointing
+// up, the other fingers curled and the thumb tucked across the palm.
 import React from 'react';
 
+const INK = '#1b3544';
+
 export const HandIcon: React.FC<{ className?: string; style?: React.CSSProperties }> = ({ className, style }) => (
-  <svg viewBox="0 0 96 110" fill="none" aria-hidden className={className} style={style}>
-    <path
-      d="M30 8c5 0 9 4 9 9v34l4-3c4-3 10-1 12 3l2 4 4-2c5-2 10 0 12 5l1 3 3-1c5-1 10 2 11 7l2 14c2 14-6 27-20 30l-12 2c-12 2-24-4-30-15L13 70c-3-5 0-11 6-12 3-1 6 1 8 3l-6-1V17c0-5 4-9 9-9Z"
-      fill="#ffffff"
-      stroke="#1b3544"
-      strokeWidth="4"
-      strokeLinejoin="round"
-    />
-    <path d="M39 51v14M57 56v12M74 63v9" stroke="#1b3544" strokeWidth="3.5" strokeLinecap="round" />
-    <path d="M27 92c6 6 14 9 22 8" stroke="#1b3544" strokeWidth="3" strokeLinecap="round" opacity=".25" />
-    <path d="M22 98l-6 8h44l-4-9" fill="#155780" stroke="#1b3544" strokeWidth="4" strokeLinejoin="round" />
+  <svg viewBox="0 0 100 118" fill="none" aria-hidden className={className} style={style}>
+    <g stroke={INK} strokeWidth="4" strokeLinejoin="round">
+      <rect x="25" y="97" width="54" height="17" rx="5" fill="#155780" />
+      <path d="M20 72 Q20 62 30 62 H74 Q86 62 86 74 V82 Q86 100 66 100 H40 Q20 100 20 84 Z" fill="#ffffff" />
+      <rect x="25" y="4" width="17" height="80" rx="8.5" fill="#ffffff" />
+      <rect x="41" y="44" width="16" height="40" rx="8" fill="#ffffff" />
+      <rect x="56" y="47" width="16" height="37" rx="8" fill="#ffffff" />
+      <rect x="70" y="52" width="16" height="32" rx="8" fill="#ffffff" />
+    </g>
+    {/* The palm in front of the finger bottoms, and its outline again. */}
+    <path d="M22 70 H84 V82 Q84 98 66 98 H40 Q22 98 22 84 Z" fill="#ffffff" />
+    <path d="M86 70 V82 Q86 100 66 100 H40 Q20 100 20 84 V70" stroke={INK} strokeWidth="4" />
+    <rect x="12" y="72" width="36" height="16" rx="8" transform="rotate(-12 30 80)" fill="#ffffff" stroke={INK} strokeWidth="4" />
+    <path d="M30 14 V44" stroke={INK} strokeWidth="3" strokeLinecap="round" opacity=".15" />
   </svg>
 );

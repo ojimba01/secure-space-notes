@@ -15,7 +15,6 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { BillingClient } from '@/hooks/useBilling';
 import { daysToFinalDeadline, todayAgency, type BillingCycle } from '@/lib/billing';
 import { usDate } from '@/lib/availity';
@@ -32,43 +31,12 @@ interface Row {
   client: BillingClient;
 }
 
-/** Paid asks for the day the payment came in; today unless changed. */
-export const PaidButton: React.FC<{ disabled?: boolean; onSave: (date: string) => void }> = ({ disabled, onSave }) => {
-  const [open, setOpen] = useState(false);
-  const [date, setDate] = useState(todayAgency());
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (o) setDate(todayAgency());
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button size="sm" disabled={disabled} className="bg-green-700 text-white hover:bg-green-800">
-          Paid
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-60 space-y-2">
-        <label htmlFor="paid-date" className="block text-sm font-medium">
-          Payment date
-        </label>
-        <Input id="paid-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <Button
-          size="sm"
-          className="w-full"
-          disabled={!date}
-          onClick={() => {
-            setOpen(false);
-            onSave(date);
-          }}
-        >
-          Save
-        </Button>
-      </PopoverContent>
-    </Popover>
-  );
-};
+/** Paid records today as the payment date. */
+export const PaidButton: React.FC<{ disabled?: boolean; onSave: (date: string) => void }> = ({ disabled, onSave }) => (
+  <Button size="sm" disabled={disabled} className="bg-green-700 text-white hover:bg-green-800" onClick={() => onSave(todayAgency())}>
+    Paid
+  </Button>
+);
 
 /** Writes a claim change and says what happened. */
 export function useClaimWriter(updateCycle: (id: string, patch: Partial<BillingCycle>) => Promise<void>) {
