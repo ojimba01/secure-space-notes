@@ -48,7 +48,7 @@ export const FIELD_RULES: FieldRule[] = [
   // Client information
   call('full_name', 'text', /full name/i, { pick: /^([A-Z][a-z'’-]+(?: [A-Z][a-z'’-]+)+)/ }),
   call('birth_date', 'date', /date of birth|birthday/i),
-  never('ssn', 'Never spoken into stored text. Staff type it from the card.'),
+  never('ssn', 'Staff type it from the card. A spoken SSN is removed from the transcript (redact.ts).'),
   call('client_phone', 'phone', /phone number/i),
   call('gender', 'choice', /\bgender\b/i),
   call('marital_status', 'choice', /marital status|married/i),
