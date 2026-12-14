@@ -134,4 +134,13 @@ test('practice text never says the app submits claims or sends to NJHMIS', () =>
   assert.doesNotMatch(text, /app (submits|sends) (the )?claim/i);
   assert.match(text, /Nothing is sent to NJHMIS/);
   assert.match(text, /does not submit/);
+  assert.match(text, /does not file anything in NJHMIS/);
+});
+
+test('lessons say a phone contact is not the in-person visit, and to check orange boxes', () => {
+  const text = JSON.stringify(m.MODULES.map((x) => x.steps));
+  assert.match(text, /do not count as the in-person visit/);
+  assert.match(text, /does not count as the in-person visit/);
+  assert.match(text, /An orange box is missing or not confirmed/);
+  assert.doesNotMatch(text, /Copy each box into Availity/);
 });

@@ -646,7 +646,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
         </Dialog>
 
         <DialogFooter className="items-center gap-2 sm:gap-3">
-          <p className="mr-auto text-sm font-medium text-foreground">Nothing is sent to NJHMIS.</p>
+          <p className="mr-auto text-sm font-medium text-foreground">Saving a contact does not file anything in NJHMIS.</p>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleSave} disabled={!canSave}>
             {saving ? 'Saving…' : 'Save contact'}

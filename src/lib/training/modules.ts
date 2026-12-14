@@ -125,10 +125,11 @@ const recordContact: TrainingModule = {
       kind: 'instruction',
       title: 'Start visit and Record contact',
       points: [
-        'Every client needs one in-person visit each 30-day cycle. Phone calls, emails and video are recorded too.',
+        'Every client needs one in-person visit each 30-day cycle.',
+        'Record phone calls, emails and video too. They do not count as the in-person visit, so the client still needs one that cycle.',
         'Start visit and End visit record the time and place of a visit while you are with the client.',
         'Record contact saves what happened: the date, the contact method, the duration, who made the contact and the note. Every touchpoint needs Record contact.',
-        'Nothing is sent to NJHMIS. The contact goes into your weekly HMIS case log, which you download and file yourself.',
+        'Saving a contact does not file anything in NJHMIS. The contact goes into your weekly HMIS case log, which you download and file yourself.',
       ],
     },
     {
@@ -152,9 +153,16 @@ const recordContact: TrainingModule = {
         { id: 'note', critical: true, improve: 'Build a note before you save.', test: (c) => !!contactFor(c, PRACTICE.casey)?.notes },
         { id: 'by', improve: 'Record the contact as your own.', test: (c) => contactFor(c, PRACTICE.casey)?.employee_id === c.traineeProfileId },
         { id: 'f2f', improve: 'Face-to-Face is No for a phone call.', test: (c) => njhmisFor(c, contactFor(c, PRACTICE.casey)?.id)?.face_to_face === false },
-        { id: 'done', improve: 'Record it from the scheduled touchpoint, so it is marked done.', test: (c) => eventStatus(c, 'practice-event-casey') === 'completed' },
+        { id: 'done', improve: 'Record it from the scheduled phone call, so the call is marked done.', test: (c) => eventStatus(c, 'practice-event-casey') === 'completed' },
       ],
       passScore: 1,
+    },
+    {
+      kind: 'question',
+      question: 'You saved Casey’s phone call. Does Casey still need an in-person visit this cycle?',
+      options: ['No, the call counts as this cycle’s touchpoint', 'Yes, a phone call does not count as the in-person visit', 'Only if the call was shorter than 15 minutes'],
+      correct: 1,
+      explain: 'Every client needs one in-person visit each 30-day cycle. A phone call is recorded, but the visit is still owed.',
     },
     {
       kind: 'question',
@@ -271,7 +279,9 @@ const billing: TrainingModule = {
       points: [
         'Bill now lists every claim due within 28 days of its last day to bill. A claim can be filed until 6 months after its cycle ends.',
         'Check the claim. The member ID, dates of service, level of need and authorization number come from the client record. Fix any orange box first.',
-        'Copy each box into Availity and submit the claim there. The app does not send claims.',
+        'Before you copy a box, check it against its source: the client record, the authorization letter or the Payer list in Availity.',
+        'An orange box is missing or not confirmed. Fix it or check it before you copy anything from the claim.',
+        'Copy only the boxes you checked into Availity, and submit the claim there. The app does not send claims.',
         'Come back and select Mark as billed. It records that you submitted the claim in Availity. It does not submit it.',
         'When the health plan answers, open Waiting for payment and select Paid or Denied. A denied claim inside its filing window goes back to Bill now.',
       ],
@@ -279,17 +289,18 @@ const billing: TrainingModule = {
     {
       kind: 'practice',
       title: 'Practice: bill Jordan Sample’s claim',
-      task: 'Bill Jordan Sample’s claim, then record that the health plan denied it. In practice you never open Availity: the claim window has an “I submitted it in Availity (practice)” button instead.',
+      task: 'Bill Jordan Sample’s claim, then record that the health plan denied it. In practice you never open Availity: the claim window has an “Pretend I submitted it in Availity” button instead.',
       hints: [
         'In Billing, find Jordan Sample under Bill now and open the claim.',
         'The member ID is missing. Enter A12345678 and select Save to client details.',
+        'The Payer box is orange. Check it against the Payer list in Availity before you copy it.',
         'Select the copy buttons to see what you would paste into Availity.',
-        'Select “I submitted it in Availity (practice)” at the bottom of the claim window. It stands in for submitting in Availity.',
+        'Select “Pretend I submitted it in Availity” at the bottom of the claim window. It stands in for submitting in Availity.',
         'Select Mark as billed.',
         'Open Waiting for payment and select Denied on Jordan Sample’s claim.',
       ],
       screen: 'billing',
-      marks: [{ id: 'availity', label: 'I submitted it in Availity (practice)', until: claimFiled }],
+      marks: [{ id: 'availity', label: 'Pretend I submitted it in Availity', until: claimFiled }],
       checks: [
         { id: 'member-id', critical: true, improve: 'Fill in the missing member ID before billing.', test: (c) => !!rows(c.db, 'clients').find((r) => r.id === PRACTICE.jordan)?.member_id },
         { id: 'submitted-first', critical: true, improve: 'Submit the claim in Availity before you select Mark as billed.', test: (c) => !!c.marks.availity },
@@ -297,6 +308,13 @@ const billing: TrainingModule = {
         { id: 'back-in-window', improve: 'A denied claim inside its window goes back to Bill now.', test: (c) => !!claim(c) && daysToFinalDeadline(claim(c)) >= 0 },
       ],
       passScore: 1,
+    },
+    {
+      kind: 'question',
+      question: 'The Payer box is orange. What do you do before you copy it into Availity?',
+      options: ['Copy it as shown', 'Check it against the Payer list in Availity and correct it if it differs', 'Leave the Payer box empty in Availity'],
+      correct: 1,
+      explain: 'An orange box is missing or not confirmed. Check it against its source before you copy it.',
     },
     {
       kind: 'question',
@@ -311,7 +329,7 @@ const billing: TrainingModule = {
       task: 'Bill Jordan Sample’s claim from the start, then record that the health plan paid it.',
       hints: [],
       screen: 'billing',
-      marks: [{ id: 'availity', label: 'I submitted it in Availity (practice)', until: claimFiled }],
+      marks: [{ id: 'availity', label: 'Pretend I submitted it in Availity', until: claimFiled }],
       checks: [
         { id: 'member-id', critical: true, improve: 'Fill in the missing member ID before billing.', test: (c) => !!rows(c.db, 'clients').find((r) => r.id === PRACTICE.jordan)?.member_id },
         { id: 'availity', critical: true, improve: 'Submit the claim in Availity (in practice, the practice button) before Mark as billed.', test: (c) => !!c.marks.availity },

@@ -271,12 +271,18 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
             {exercise.marks?.map((m) => (
               <Button
                 key={m.id}
-                variant={marks[m.id] ? 'secondary' : 'outline'}
-                className="w-full justify-start"
+                variant="outline"
+                className="w-full justify-start border-2 border-dashed border-violet-500 bg-violet-50 text-violet-900 hover:bg-violet-100"
                 disabled={!!marks[m.id] || (!!m.until && !!sandboxTables() && m.until(sandboxTables()!))}
                 onClick={() => setMarks((x) => ({ ...x, [m.id]: new Date().toISOString() }))}
               >
-                {marks[m.id] ? <CheckCircle2 className="mr-1.5 h-4 w-4 text-emerald-600" /> : null}
+                {marks[m.id] ? (
+                  <CheckCircle2 className="mr-1.5 h-4 w-4 text-emerald-600" />
+                ) : (
+                  <span className="mr-2 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                    Training only
+                  </span>
+                )}
                 {m.label}
               </Button>
             ))}
