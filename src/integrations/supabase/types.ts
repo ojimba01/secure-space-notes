@@ -434,6 +434,27 @@ export type Database = {
           },
         ]
       }
+      client_drafts: {
+        Row: {
+          call_answered: boolean
+          form_values: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          call_answered?: boolean
+          form_values?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          call_answered?: boolean
+          form_values?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       client_authorizations: {
         Row: {
           authorization_number: string | null

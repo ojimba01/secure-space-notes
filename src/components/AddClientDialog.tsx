@@ -30,6 +30,7 @@ import {
   type DocumentReading,
 } from '@/lib/documentIntake';
 import { assertEnteredDates } from '@/lib/dateSanity';
+import { deleteClientDraft, loadClientDraft, saveClientDraft } from '@/lib/clientDrafts';
 
 const LON_OPTIONS = ['Low Level', 'High Level'] as const;
 
@@ -126,6 +127,9 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   const [reading, setReading] = useState('');
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** A saved draft of this form is open (src/lib/clientDrafts.ts). */
+  const [hasDraft, setHasDraft] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -133,8 +137,48 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       setStep('how');
       setCallAnswered(true);
       setReadings([]);
+      setHasDraft(false);
+      // A saved draft opens straight on the form, as it was left.
+      if (user?.id) {
+        void loadClientDraft(user.id).then((draft) => {
+          if (!draft) return;
+          form.reset({ ...form.formState.defaultValues, ...draft.values });
+          setCallAnswered(draft.callAnswered);
+          setHasDraft(true);
+          setStep('form');
+        });
+      }
     }
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id]);
+
+  /** Keep what is entered, whatever it is, without adding the client. */
+  const saveDraft = async () => {
+    if (!user?.id) return;
+    setSavingDraft(true);
+    try {
+      await saveClientDraft(user.id, form.getValues(), callAnswered);
+      toast({ title: 'Draft saved' });
+      onOpenChange(false);
+    } catch (err) {
+      toast({ title: 'Could not save the draft', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const deleteDraft = async () => {
+    if (!user?.id) return;
+    try {
+      await deleteClientDraft(user.id);
+      setHasDraft(false);
+      form.reset();
+      setStep('how');
+      toast({ title: 'Draft deleted' });
+    } catch (err) {
+      toast({ title: 'Could not delete the draft', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    }
+  };
 
   /**
    * Read what was dropped in and put it into the form.
@@ -396,6 +440,10 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       }
 
 
+
+      // The client exists now, so the draft it was saved as goes.
+      if (user?.id) await deleteClientDraft(user.id).catch(() => {});
+      setHasDraft(false);
 
       toast({
         title: 'Client added',
@@ -850,9 +898,17 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
               />
             )}
 
-            <div className="flex justify-end gap-2 pt-4">
+            <div className="flex flex-wrap justify-end gap-2 pt-4">
+              {hasDraft && (
+                <Button type="button" variant="ghost" className="mr-auto text-destructive" disabled={isSubmitting || savingDraft} onClick={() => void deleteDraft()}>
+                  Delete draft
+                </Button>
+              )}
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
+              </Button>
+              <Button type="button" variant="outline" disabled={isSubmitting || savingDraft} onClick={() => void saveDraft()}>
+                {savingDraft ? 'Saving...' : 'Save draft'}
               </Button>
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? 'Adding...' : 'Add Client'}
