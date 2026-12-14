@@ -76,6 +76,14 @@ authorization is what advances it.
 
 **Empty state:** `Adjust your filters or search to see results`
 
+**Add New Client** first asks `How are you adding this client?` with
+**Upload referral form** and **I called the client**. The upload step reads:
+
+| When | Words |
+|---|---|
+| Nothing dropped yet | `Drop this client's intake documents here and the form fills itself.` |
+| After the first document | `Drop another intake document here.` |
+
 ---
 
 ## A client's record

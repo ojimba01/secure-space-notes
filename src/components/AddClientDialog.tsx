@@ -526,8 +526,8 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                   <FileUp className="h-6 w-6 text-muted-foreground" />
                   <p className="text-sm font-medium">
                     {readings.length
-                      ? 'Drop another document here.'
-                      : "Drop this client's documents here and the form fills itself."}
+                      ? 'Drop another intake document here.'
+                      : "Drop this client's intake documents here and the form fills itself."}
                   </p>
                   <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
                     Choose files
