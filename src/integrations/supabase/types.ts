@@ -437,18 +437,21 @@ export type Database = {
       client_drafts: {
         Row: {
           call_answered: boolean
+          documents: Json
           form_values: Json
           updated_at: string
           user_id: string
         }
         Insert: {
           call_answered?: boolean
+          documents?: Json
           form_values?: Json
           updated_at?: string
           user_id?: string
         }
         Update: {
           call_answered?: boolean
+          documents?: Json
           form_values?: Json
           updated_at?: string
           user_id?: string

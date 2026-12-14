@@ -144,8 +144,10 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
           if (!draft) return;
           form.reset({ ...form.formState.defaultValues, ...draft.values });
           setCallAnswered(draft.callAnswered);
+          setReadings(draft.readings);
           setHasDraft(true);
-          setStep('form');
+          // Documents only: back to them, to drop in more or go on to the form.
+          setStep(Object.keys(draft.values).length ? 'form' : 'documents');
         });
       }
     }
@@ -157,7 +159,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
     if (!user?.id) return;
     setSavingDraft(true);
     try {
-      await saveClientDraft(user.id, form.getValues(), callAnswered);
+      await saveClientDraft(user.id, form.getValues(), callAnswered, readings);
       toast({ title: 'Draft saved' });
       onOpenChange(false);
     } catch (err) {
@@ -173,6 +175,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       await deleteClientDraft(user.id);
       setHasDraft(false);
       form.reset();
+      setReadings([]);
       setStep('how');
       toast({ title: 'Draft deleted' });
     } catch (err) {
@@ -635,6 +638,11 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
               >
                 {readings.length ? 'Enter remaining info manually' : 'Enter manually'}
               </Button>
+              {readings.length > 0 && (
+                <Button type="button" variant="outline" disabled={!!reading || savingDraft} onClick={() => void saveDraft()}>
+                  {savingDraft ? 'Saving...' : 'Save draft'}
+                </Button>
+              )}
               {unreadPictures > 0 && (
                 <span className="text-xs text-muted-foreground">
                   Read {unreadPictures === 1 ? 'the picture' : `all ${unreadPictures} pictures`}{' '}
