@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AccountDialog } from '@/components/AccountDialog';
 import { ModuleRunner } from '@/components/training/ModuleRunner';
 import { TrainingCompletion } from '@/components/training/TrainingCompletion';
+import { TrainingLockPanel } from '@/components/training/TrainingLockPanel';
 import { MODULES, PROGRAM, type TrainingModule } from '@/lib/training/modules';
 import { isPassed, loadMyModules, loadProgress, TrainingNotInstalled, type ModuleProgress } from '@/lib/training/progress';
 import { useMyTrainee, useTrainingLock } from '@/hooks/useTrainingStatus';
@@ -122,15 +123,26 @@ export default function Training() {
         ) : loading || !me ? (
           <p className="text-sm text-slate-600">Loading…</p>
         ) : shown.length === 0 ? (
-          <Card>
-            <CardContent className="space-y-3 p-5 text-sm">
-              <p>No training is assigned to you.</p>
-              {lock === 'locked' && <p>Client records stay closed until an admin assigns your training and you pass it.</p>}
-              {isSuperadmin && (
+          isSuperadmin ? (
+            <Card>
+              <CardContent className="space-y-3 p-5 text-sm">
+                <p>Superadmins have no required training.</p>
                 <Button variant="outline" size="sm" onClick={() => setTryAll(true)}>Try every module</Button>
-              )}
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card role="status">
+              <CardContent className="space-y-3 p-5">
+                <h2 className="text-lg font-semibold">Training has not been assigned</h2>
+                {lock !== 'open' && (
+                  <p className="text-sm">Client records stay closed until an admin assigns your training and you pass it.</p>
+                )}
+                <Button size="sm" onClick={contactSupport}>
+                  <LifeBuoy className="mr-1.5 h-4 w-4" /> Contact support
+                </Button>
+              </CardContent>
+            </Card>
+          )
         ) : (
           <div className="space-y-3">
             {shown.map((m) => {
@@ -165,6 +177,15 @@ export default function Training() {
             })}
           </div>
         )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Training lock</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <TrainingLockPanel canSwitch={isSuperadmin} />
+          </CardContent>
+        </Card>
 
         {isAdmin && (
           <Card>

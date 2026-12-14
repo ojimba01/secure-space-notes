@@ -69,7 +69,12 @@ const PracticeScreen: React.FC<{ screen: Screen }> = ({ screen }) => {
   return <BillingWorkspace />;
 };
 
-/** Read text aloud with the browser's own voice. Nothing leaves the device. */
+/**
+ * Read aloud: the browser's own text-to-speech reads the task and the records.
+ * Nothing leaves the device. Answers are always given with buttons, and every
+ * word read aloud is also on screen, so audio is never needed.
+ */
+const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 function speak(text: string) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
@@ -317,13 +322,13 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                   <h2 className="text-xl font-semibold">{review.title}</h2>
                   <p className="mt-1 text-[15px] font-medium">{review.task}</p>
                 </div>
-                <Button
+                {canSpeak && <Button
                   variant="outline"
                   size="sm"
                   onClick={() => speak([review.task, ...reviewContent.sources.flatMap((s) => [s.title, ...s.lines])].join('. '))}
                 >
-                  <Volume2 className="mr-1.5 h-4 w-4" /> Listen
-                </Button>
+                  <Volume2 className="mr-1.5 h-4 w-4" aria-hidden /> Read aloud
+                </Button>}
               </div>
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 {reviewContent.sources.length > 0 && (

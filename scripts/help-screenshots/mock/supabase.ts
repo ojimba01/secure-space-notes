@@ -94,8 +94,8 @@ const rpcs: Record<string, (args: any) => any> = {
 
 // Training runs against a real copy of the training SQL in the dev server
 // (../trainingServer.mjs), shared by every tab, as devices share the database.
-const TRAINING_TABLES = new Set(['training_progress', 'training_settings', 'training_responsibilities', 'training_attempts', 'training_modules']);
-const TRAINING_RPCS = new Set(['start_training_exercise', 'submit_training_exercise', 'save_training_position', 'training_cleared', 'training_assigned_modules']);
+const TRAINING_TABLES = new Set(['training_lock_log', 'training_progress', 'training_settings', 'training_responsibilities', 'training_attempts', 'training_modules']);
+const TRAINING_RPCS = new Set(['set_training_lock', 'approve_training_scoring', 'start_training_exercise', 'submit_training_exercise', 'save_training_position', 'training_cleared', 'training_assigned_modules']);
 const training = async (route: string, payload: Record<string, unknown>) => {
   try {
     const res = await fetch(`/__training/${route}`, { method: 'POST', body: JSON.stringify({ user: who.user, ...payload }) });

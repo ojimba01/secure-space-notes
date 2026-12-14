@@ -63,6 +63,11 @@ export function useMyTrainee(): { trainee: Trainee; person: Person } | null {
   return me;
 }
 
+async function isSuperadmin(userId: string): Promise<boolean> {
+  const { data } = await supabase.from('user_roles').select('role').eq('user_id', userId);
+  return (data ?? []).some((r) => r.role === 'superadmin');
+}
+
 /** 'checking' until known; 'locked' sends the person to training only. */
 export function useTrainingLock(): 'checking' | 'open' | 'locked' {
   const { user } = useAuth();
@@ -85,8 +90,10 @@ export function useTrainingLock(): 'checking' | 'open' | 'locked' {
         next = (await loadCleared(user.id)) ? 'open' : 'locked';
       } catch (e) {
         // No training installed means no lock anywhere, the database included.
-        // Any other failure never counts as passed.
-        next = e instanceof TrainingNotInstalled ? 'open' : 'locked';
+        // Any other failure never counts as passed, except for superadmins,
+        // whom the database always clears, so they can reach the lock switch
+        // during a training outage.
+        next = e instanceof TrainingNotInstalled || (await isSuperadmin(user.id)) ? 'open' : 'locked';
       }
       if (live) {
         setState(next);

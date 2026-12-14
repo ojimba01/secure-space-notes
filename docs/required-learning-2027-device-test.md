@@ -1,5 +1,9 @@
 # 2027 Required Learning: real phone and screen reader check
 
+**Release blocker.** The training lock stays off until this check passes on a
+real iPhone with VoiceOver and a real Android phone with TalkBack. Automated
+checks and a phone-sized browser do not replace it.
+
 About 10 minutes per phone, after the Training page is published with the lock
 off. Use a test account set to Casework only. Practice uses made-up records;
 nothing you do is saved to a client.
@@ -30,3 +34,13 @@ Repeat steps 1 to 8 in Chrome, with swipe right and double-tap.
 | Practice done by touch | | |
 | NJHMIS statement visible | | |
 | Resume opens the same step | | |
+
+## Also check on each phone
+
+- Read aloud on a QA review step speaks the task and the records, and the same text is on screen.
+- Training lock card: VoiceOver and TalkBack read "Training lock off" (or on).
+- An account set to No training: the screen reads "Training has not been assigned" and Contact support opens the support form.
+
+## Result
+
+Record the phone, its system version, the screen reader, the date, who tested, and pass or fail for each step. Send it to the owner before the lock is turned on.

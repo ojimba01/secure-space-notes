@@ -15,4 +15,6 @@ await setup({ reset: true, lock_enabled: false }); run('billing.mjs');
 run('failures.mjs'); run('calendar-visit.mjs'); run('hsp.mjs'); run('unlocked.mjs');
 // Phone sizes, screen reader checks and the zero-module account (lock on).
 run('phone-a11y.mjs');
+// Zero modules, the lock switch and a training outage (sets up its own state).
+run('zero-and-lock.mjs');
 await setup({ reset: true, lock_enabled: false });

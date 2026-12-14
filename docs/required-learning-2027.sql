@@ -11,7 +11,12 @@
 --     every table that holds client information returns nothing and accepts
 --     nothing for a person who has not passed every assigned module. Skipping
 --     the browser's lock does not open a single client row.
---   * The lock is off until a superadmin switches it on in training_settings.
+--   * The lock is off until a superadmin switches it on with set_training_lock,
+--     which needs a reason, logs who and when, and refuses to switch it on
+--     until every active module's passing score is approved.
+--   * With the lock off, training_cleared answers before it reads any other
+--     training table, so switching the lock off recovers from a training
+--     outage.
 
 -- ---------------------------------------------------------------------------
 -- Settings: one row. Only superadmins change it.
@@ -20,7 +25,22 @@ create table if not exists public.training_settings (
   program text not null default 'required-learning-2027',
   effective_date date not null default date '2027-01-01',
   lock_enabled boolean not null default false,
+  lock_changed_by uuid,
+  lock_changed_at timestamptz,
+  lock_reason text,
   updated_at timestamptz not null default now()
+);
+alter table public.training_settings add column if not exists lock_changed_by uuid;
+alter table public.training_settings add column if not exists lock_changed_at timestamptz;
+alter table public.training_settings add column if not exists lock_reason text;
+
+-- Every change to the lock: who, when, which way and why. Never edited.
+create table if not exists public.training_lock_log (
+  id uuid primary key default gen_random_uuid(),
+  changed_at timestamptz not null default now(),
+  changed_by uuid not null,
+  lock_enabled boolean not null,
+  reason text not null check (length(btrim(reason)) >= 10)
 );
 insert into public.training_settings (id) values (true) on conflict (id) do nothing;
 
@@ -33,8 +53,13 @@ create table if not exists public.training_modules (
   prerequisites text[] not null default '{}',
   graded_steps integer[] not null,
   active boolean not null default true,
+  -- Passing scores are proposed until the owner records an approval here.
+  scoring_approved_by text,
+  scoring_approved_at timestamptz,
   primary key (module_id, version)
 );
+alter table public.training_modules add column if not exists scoring_approved_by text;
+alter table public.training_modules add column if not exists scoring_approved_at timestamptz;
 
 -- Fictional scenarios with their answer keys. No one signed in can read this
 -- table; start_training_exercise hands out only the scenario column.
@@ -85,6 +110,7 @@ create table if not exists public.training_progress (
 );
 
 alter table public.training_settings enable row level security;
+alter table public.training_lock_log enable row level security;
 alter table public.training_modules enable row level security;
 alter table public.training_scenarios enable row level security;
 alter table public.training_responsibilities enable row level security;
@@ -94,10 +120,11 @@ alter table public.training_progress enable row level security;
 drop policy if exists "read training settings" on public.training_settings;
 create policy "read training settings" on public.training_settings
   for select to authenticated using (true);
+-- No one changes settings directly; set_training_lock does it and logs it.
 drop policy if exists "superadmins change training settings" on public.training_settings;
-create policy "superadmins change training settings" on public.training_settings
-  for update to authenticated using (public.is_superadmin(auth.uid()))
-  with check (public.is_superadmin(auth.uid()));
+drop policy if exists "admins read the lock log" on public.training_lock_log;
+create policy "admins read the lock log" on public.training_lock_log
+  for select to authenticated using (public.is_admin(auth.uid()));
 
 drop policy if exists "read training modules" on public.training_modules;
 create policy "read training modules" on public.training_modules
@@ -159,17 +186,75 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 create or replace function public.training_cleared(_user_id uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select
-    not s.lock_enabled
-    or (now() at time zone 'America/New_York')::date < s.effective_date
-    or public.is_superadmin(_user_id)
-    -- An account with no assigned modules is not cleared: having nothing to
-    -- pass must never open client records. Superadmins are the only exemption.
-    or (exists (select 1 from public.training_assigned_modules(_user_id))
-        and not exists (select 1 from public.training_assigned_modules(_user_id) a where a.passed_at is null))
-  from public.training_settings s
-$$;
+returns boolean language plpgsql stable security definer set search_path = public as $$
+declare
+  s public.training_settings%rowtype;
+begin
+  -- In this order, so that with the lock off nothing else is read: switching
+  -- the lock off recovers from any fault in the other training tables.
+  select * into s from public.training_settings where id;
+  if s.id is null or not s.lock_enabled
+     or (now() at time zone 'America/New_York')::date < s.effective_date then
+    return true;
+  end if;
+  if public.is_superadmin(_user_id) then
+    return true;
+  end if;
+  -- An account with no assigned modules is not cleared: having nothing to
+  -- pass must never open client records. Superadmins are the only exemption.
+  return exists (select 1 from public.training_assigned_modules(_user_id))
+     and not exists (select 1 from public.training_assigned_modules(_user_id) a where a.passed_at is null);
+end $$;
+
+-- The only way to switch the lock. Superadmins only, with a reason of at
+-- least 10 characters. Switching it on also needs every active module's
+-- passing score approved. Each change is logged.
+create or replace function public.set_training_lock(_enabled boolean, _reason text)
+returns public.training_settings language plpgsql volatile security definer set search_path = public as $$
+declare
+  why text := btrim(coalesce(_reason, ''));
+  unapproved text;
+  result public.training_settings;
+begin
+  if auth.uid() is null or not public.is_superadmin(auth.uid()) then
+    raise exception 'Only a superadmin can change the training lock.' using errcode = '42501';
+  end if;
+  if length(why) < 10 then
+    raise exception 'Enter a reason of at least 10 characters.' using errcode = '22023';
+  end if;
+  if _enabled then
+    select string_agg(title, ', ' order by title) into unapproved
+      from public.training_modules where active and scoring_approved_at is null;
+    if unapproved is not null then
+      raise exception 'Passing scores are not approved for: %', unapproved using errcode = '22023';
+    end if;
+  end if;
+  update public.training_settings
+     set lock_enabled = _enabled, lock_changed_by = auth.uid(), lock_changed_at = now(),
+         lock_reason = why, updated_at = now()
+   where id
+  returning * into result;
+  insert into public.training_lock_log (changed_by, lock_enabled, reason) values (auth.uid(), _enabled, why);
+  return result;
+end $$;
+
+-- Record the owner's approval of a module's passing score.
+create or replace function public.approve_training_scoring(_module_id text, _version integer, _approved_by text)
+returns void language plpgsql volatile security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.is_superadmin(auth.uid()) then
+    raise exception 'Only a superadmin can approve passing scores.' using errcode = '42501';
+  end if;
+  if length(btrim(coalesce(_approved_by, ''))) = 0 then
+    raise exception 'Enter who approved the passing score.' using errcode = '22023';
+  end if;
+  update public.training_modules
+     set scoring_approved_by = btrim(_approved_by), scoring_approved_at = now()
+   where module_id = _module_id and version = _version;
+  if not found then
+    raise exception 'No such module.' using errcode = '22023';
+  end if;
+end $$;
 
 -- For server functions that read or change client information.
 create or replace function public.require_training_cleared()
@@ -398,6 +483,10 @@ grant execute on function public.submit_training_exercise(uuid, jsonb) to authen
 grant execute on function public.save_training_position(text, integer) to authenticated;
 grant execute on function public.training_assigned_modules(uuid) to authenticated;
 grant execute on function public.training_cleared(uuid) to authenticated, service_role;
+revoke all on function public.set_training_lock(boolean, text) from public, anon;
+grant execute on function public.set_training_lock(boolean, text) to authenticated;
+revoke all on function public.approve_training_scoring(text, integer, text) from public, anon;
+grant execute on function public.approve_training_scoring(text, integer, text) to authenticated;
 grant execute on function public.require_training_cleared() to authenticated;
 
 -- ---------------------------------------------------------------------------

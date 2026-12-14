@@ -84,14 +84,18 @@ Dana Testcase, age 41. Her 30-day authorization started 12/01/2026, so her HSP i
 | At least one member action and one SCM action | 1 | Yes |
 | Member and SCM actions are different | 1 | Yes |
 
-Passing: 8 of 9 points and no critical miss. A failed attempt shows each missed
+Proposed passing score, pending Shade's approval: 8 of 9 points and no critical miss. A failed attempt shows each missed
 check with what to improve, and the next attempt uses a different fictional
 member.
 
 ## Senior Case Manager QA review (Anie)
 
-Format: short instruction, fictional cases read aloud with the source text on
-screen, then a scored review. Every spoken answer has an equal typed answer.
+Format: short instruction, fictional cases with the source text on screen,
+then a scored review. Answers are given with buttons. A Read aloud button uses
+the device's text-to-speech to read the task and the records; every word it
+reads is also on screen, so audio is never needed. Read aloud is an
+accessibility option. It is not the interactive voice-learning feature, which
+is not built: there are no spoken answers and no speech grading.
 Scoring judges what the answer says, never speech or accent.
 
 ### Lessons
@@ -137,7 +141,7 @@ a primary care doctor. Has a car.
 Anie must:
 
 1. Mark each of the 10 items Needs correction or Correct.
-2. Answer "What in the record supports that finding?" for each, by choosing or saying the source.
+2. Answer "What in the record supports that finding?" for each, by choosing the source.
 3. Write one correction request to a case manager, answering "What would you ask the case manager to verify?"
 4. Rebuild item 6 as a specific goal with distinct member and SCM actions, using only intake facts.
 5. Choose the follow-up for item 5.
@@ -175,7 +179,7 @@ visit has Start and End times." Failing choices: "Mark the visit as not done,"
 | Rebuilt goal | 4 (intake facts only, date, member action, different SCM action) | Any fact not in the intake fails |
 | Follow-up for item 5 | 1 | Choosing "not done" fails |
 
-Passing: 19 of 23 points and no critical miss. After a failed attempt, Anie
+Proposed passing score, pending Shade's approval: 19 of 23 points and no critical miss. After a failed attempt, Anie
 sees each missed part with what to improve and gets a new pair of fictional
 records with different names, dates and errors. Clicking through, waiting or
 repeating the same answers never counts.

@@ -49,10 +49,13 @@ export class TrainingNotInstalled extends Error {
 
 const db = supabase as any;
 
-/** A missing table or function reads as an error naming it. */
+/**
+ * A missing table or function. Any other error, such as a training outage,
+ * is not this, so it never opens the app.
+ */
 const notInstalled = (error: any) =>
   !!error && (error.code === 'PGRST202' || error.code === '42P01' || error.code === '42883' ||
-    /training_\w+|does not exist|schema cache|Could not find the function/i.test(String(error.message ?? '')));
+    /does not exist|schema cache|Could not find the function/i.test(String(error.message ?? '')));
 
 function fail(error: any): never {
   if (notInstalled(error)) throw new TrainingNotInstalled();
@@ -81,10 +84,41 @@ export async function loadCleared(userId: string): Promise<boolean> {
   return data === true;
 }
 
-export async function loadSettings(): Promise<{ lock_enabled: boolean; effective_date: string } | null> {
-  const { data, error } = await db.from('training_settings').select('lock_enabled, effective_date').maybeSingle();
+export interface LockSettings {
+  lock_enabled: boolean;
+  effective_date: string;
+  lock_changed_by: string | null;
+  lock_changed_at: string | null;
+  lock_reason: string | null;
+}
+
+export async function loadSettings(): Promise<LockSettings | null> {
+  const { data, error } = await db
+    .from('training_settings')
+    .select('lock_enabled, effective_date, lock_changed_by, lock_changed_at, lock_reason')
+    .maybeSingle();
   if (error) fail(error);
   return data ?? null;
+}
+
+export interface LockChange {
+  changed_at: string;
+  changed_by: string;
+  lock_enabled: boolean;
+  reason: string;
+}
+
+/** Admins only; others get an empty list from the database. */
+export async function loadLockLog(): Promise<LockChange[]> {
+  const { data, error } = await db.from('training_lock_log').select('changed_at, changed_by, lock_enabled, reason');
+  if (error) fail(error);
+  return ((data ?? []) as LockChange[]).sort((a, b) => b.changed_at.localeCompare(a.changed_at));
+}
+
+/** Superadmins only. The database needs a reason and logs the change. */
+export async function setLock(enabled: boolean, reason: string): Promise<void> {
+  const { error } = await db.rpc('set_training_lock', { _enabled: enabled, _reason: reason });
+  if (error) fail(error);
 }
 
 export async function startExercise(moduleId: string, step: number): Promise<Attempt> {
