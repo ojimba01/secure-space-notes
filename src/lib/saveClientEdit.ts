@@ -9,6 +9,7 @@ import { syncAuthorizationsFromLegacyColumns, resyncDerivedSchedules } from '@/l
 import { regenerateClientCycles } from '@/lib/billingSync';
 import { authorizationDatePatch, authorizationNumberPatch, clearedAuthorizations } from '@/lib/clientAuthorizationDates';
 import { hspDueDateFor } from '@/lib/billing';
+import { assertEnteredDates } from '@/lib/dateSanity';
 
 export interface ClientEditValues {
   first_name: string;
@@ -90,6 +91,7 @@ export async function saveClientEdit(
     }
   }
   const datePatch = authorizationDatePatch(client, data);
+  assertEnteredDates({ ...(datePatch as Record<string, unknown>), intake_date: (data as { intake_date?: string | null }).intake_date ?? null });
   const cleared = clearedAuthorizations(client, data);
   if (cleared.length) await refuseIfBilled(client.id, cleared);
   const numberPatch = authorizationNumberPatch(client, data);

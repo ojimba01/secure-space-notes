@@ -64,6 +64,7 @@ import {
   type Kind,
   type WbClient,
 } from './columns';
+import { enteredDateProblem } from '@/lib/dateSanity';
 
 type Sheet = 'master' | 'pending' | 'approved' | 'closed' | 'tracker' | 'second';
 
@@ -526,6 +527,11 @@ export const BillingWorkbook: React.FC<Props> = ({ cycles, onChanged }) => {
     } else if (col.field) {
       (patch as Record<string, unknown>)[col.field] = raw.trim() === '' ? null : raw.trim();
     } else {
+      return;
+    }
+    const dateProblem = enteredDateProblem(patch as Record<string, unknown>);
+    if (dateProblem) {
+      toast.error(dateProblem);
       return;
     }
     setSaving(true);

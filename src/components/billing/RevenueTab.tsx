@@ -15,6 +15,7 @@ import {
   toDate,
   daysBetween,
   finalDeadlineFor } from '@/lib/billing';
+import { cycleDateProblem } from '@/lib/claims';
 
 /** Two months back, this month, and three ahead. */
 const MONTHS_BACK = 2;
@@ -158,6 +159,9 @@ export function RevenueTab({ clients, cycles, viewOverride, onViewChange }: {
     const claimable: RecoveryItem[] = [];
     for (const cycle of cycles) {
       if (cycle.billing_status === 'Submitted') continue;
+      // An impossible date is a record to correct (Billing, Dates to correct),
+      // not money lost or still claimable.
+      if (cycleDateProblem(cycle, today)) continue;
       if (daysBetween(cycle.cycle_end, today) <= 0) continue; // cycle still running
       const client = clientById.get(cycle.client_id);
       const amount = cycle.billed_amount ?? rateForLevel(client?.level_of_need) ?? RATE_LOW;

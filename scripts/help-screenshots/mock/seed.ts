@@ -129,6 +129,14 @@ export function seed(): Tables {
     }
   });
 
+  // One period typed with a two-digit year (12/22/26 saved as 0026), for
+  // Billing's Dates to correct, and one never billed past its last day to
+  // bill, for Missed deadlines.
+  cycles.push(
+    { id: 'y-bad-year', client_id: 'c-1', cycle_number: 7, phase: '150-Day', cycle_start: '0026-12-22', cycle_end: '0027-01-20', final_deadline: '0027-07-20', billed_amount: 320, paid_amount: 0, billing_status: 'Not Billed', payment_status: 'Unpaid', claim_number: null, submitted_date: null, paid_date: null, is_auto_generated: true, is_active: true, notes: null, approval_state: null },
+    { id: 'y-missed', client_id: 'c-2', cycle_number: 8, phase: '150-Day', cycle_start: day(-260), cycle_end: day(-231), final_deadline: day(-48), billed_amount: 320, paid_amount: 0, billing_status: 'Not Billed', payment_status: 'Unpaid', claim_number: null, submitted_date: null, paid_date: null, is_auto_generated: true, is_active: true, notes: null, approval_state: null },
+  );
+
   const contacts = [
     { client: 'c-1', d: -3, m: 'in_person', t: 'housing_application', n: 'Met at the library. Reviewed two listings and booked a viewing for Friday.' },
     { client: 'c-2', d: -5, m: 'phone', t: 'general_checkin', n: 'Checked in by phone. Income documents are ready for the voucher application.' },

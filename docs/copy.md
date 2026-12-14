@@ -235,6 +235,33 @@ Empty: "Nothing has happened to this case yet."
 
 ---
 
+## Billing
+
+**Tiles:** Bill now · Waiting for payment · Paid this month. Under them, two
+smaller lists: **Missed deadlines ({n})** and **Dates to correct ({n})**.
+
+**Claim statuses** (`src/lib/claims.ts`): In progress · Not billed · Billed ·
+Paid · Past deadline · Settled · Date needs correcting.
+
+| List | What is in it | The one action |
+|---|---|---|
+| Missed deadlines | Ended, never billed, last day to bill has passed | **Record submission**, for a claim that was submitted but never recorded. Tooltip: "Use only if the claim was submitted and the submission was not recorded". Never "Bill": these claims cannot be filed now. |
+| Dates to correct | A period with a date before 2000 or more than 2 years ahead | **Open authorizations** |
+
+Empty states: `No missed deadlines.` · `No dates to correct.`
+
+**Record submission messages:** `Enter the date the claim was submitted.` ·
+`The submission date cannot be in the future.` · `The submission date is
+before the billing period started.` · on success `Submission recorded. The
+claim is in Waiting for payment.`
+
+**A typed date with an impossible year** is refused everywhere a date is saved
+(`src/lib/dateSanity.ts`):
+`{field} has the year 0026 (12/22/0026). Enter the full year, such as 2026.`
+and, for a year more than 3 years ahead, `{field} has the year {yyyy} ({date}). Check the year.`
+
+---
+
 ## Team touchpoints
 
 The admin view. Two tabs: **All cases** ("Every case manager") and **My cases**

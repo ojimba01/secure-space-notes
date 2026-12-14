@@ -11,6 +11,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { regenerateClientCycles } from '@/lib/billingSync';
 import { regenerateTouchpointsForClient } from '@/lib/touchpoints';
+import { assertEnteredDates } from '@/lib/dateSanity';
 
 export const AUTHORIZATION_TYPES = [
   'initial_30',
@@ -182,6 +183,7 @@ export async function recordAuthorization(
   input: RecordAuthorizationInput,
 ): Promise<RecordAuthorizationResult> {
   const end = input.endDate || defaultEndDate(input.type, input.startDate);
+  assertEnteredDates({ start_date: input.startDate, end_date: end });
 
   const { data: existing, error: seqError } = await supabase
     .from('client_authorizations')
@@ -270,6 +272,7 @@ export async function updateAuthorization(
   input: UpdateAuthorizationInput,
 ): Promise<{ mirrored: boolean }> {
   const end = input.endDate || defaultEndDate(input.type, input.startDate);
+  assertEnteredDates({ start_date: input.startDate, end_date: end });
 
   const { error } = await supabase
     .from('client_authorizations')

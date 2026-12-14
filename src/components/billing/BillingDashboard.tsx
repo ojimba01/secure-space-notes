@@ -6,10 +6,16 @@
 //   Paid this month      paid in the current month
 //
 // A member's name opens their Billing tab, where the same periods are listed
-// with the member's billing details. Bill opens the claim sheet. Periods past
-// their last day to bill are left out: nothing can be done about them.
+// with the member's billing details. Bill opens the claim sheet.
+//
+// Two smaller lists sit under the tiles:
+//   Missed deadlines   ended, never billed, and the last day to bill has
+//                      passed. Only for finding a submission that was made
+//                      but never recorded: these claims cannot be filed now.
+//   Dates to correct   a period with an impossible date (src/lib/dateSanity.ts),
+//                      kept visible until its authorization is fixed.
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -18,10 +24,12 @@ import { Input } from '@/components/ui/input';
 import type { BillingClient } from '@/hooks/useBilling';
 import { daysToFinalDeadline, todayAgency, type BillingCycle } from '@/lib/billing';
 import { usDate } from '@/lib/availity';
-import { claimStatus, deniedPatch, lastDayToBill, paidPatch, unpaidPatch } from '@/lib/claims';
+import { claimStatus, cycleDateProblem, deniedPatch, lastDayToBill, paidPatch, unpaidPatch } from '@/lib/claims';
+import { DATE_FIELD_LABEL, enteredDateProblem } from '@/lib/dateSanity';
 import { ClaimSheet, type ClaimRequest } from '@/components/billing/ClaimSheet';
 
-type View = 'bill' | 'waiting' | 'paid';
+type View = 'bill' | 'waiting' | 'paid' | 'missed' | 'dates';
+export type BillingListView = View;
 
 const PAGE = 10;
 const money = (n: number) => `$${n.toLocaleString('en-US')}`;
@@ -66,7 +74,13 @@ export const BillingDashboard: React.FC<{
   updateCycle: (id: string, patch: Partial<BillingCycle>) => Promise<void>;
 }> = ({ clients, cycles, updateCycle }) => {
   const navigate = useNavigate();
-  const [view, setView] = useState<View>('bill');
+  const location = useLocation();
+  const askedView = (location.state as { billingView?: View } | null)?.billingView;
+  const [view, setView] = useState<View>(askedView ?? 'bill');
+  useEffect(() => {
+    if (askedView) setView(askedView);
+  }, [askedView]);
+  const [recording, setRecording] = useState<{ id: string; date: string } | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [sheet, setSheet] = useState<ClaimRequest | null>(null);
@@ -76,7 +90,7 @@ export const BillingDashboard: React.FC<{
 
   const lists = useMemo(() => {
     const byId = new Map(clients.map((c) => [c.id, c]));
-    const out: Record<View, Row[]> = { bill: [], waiting: [], paid: [] };
+    const out: Record<View, Row[]> = { bill: [], waiting: [], paid: [], missed: [], dates: [] };
     for (const cycle of cycles) {
       const client = byId.get(cycle.client_id);
       if (!client || client.deleted_at) continue;
@@ -84,7 +98,12 @@ export const BillingDashboard: React.FC<{
       if (status === 'not_billed' && client.status === 'active') out.bill.push({ cycle, client });
       else if (status === 'billed') out.waiting.push({ cycle, client });
       else if (status === 'paid' && (cycle.paid_date ?? '').startsWith(month)) out.paid.push({ cycle, client });
+      else if (status === 'missed' && client.status === 'active') out.missed.push({ cycle, client });
+      else if (status === 'date_error' && client.status === 'active') out.dates.push({ cycle, client });
     }
+    // The most recent misses first: those are the likeliest to be found.
+    out.missed.sort((a, b) => lastDayToBill(b.cycle).localeCompare(lastDayToBill(a.cycle)));
+    out.dates.sort((a, b) => a.client.last_name.localeCompare(b.client.last_name) || (a.cycle.cycle_number ?? 0) - (b.cycle.cycle_number ?? 0));
     out.bill.sort((a, b) => lastDayToBill(a.cycle).localeCompare(lastDayToBill(b.cycle)));
     out.waiting.sort((a, b) => (a.cycle.submitted_date ?? '').localeCompare(b.cycle.submitted_date ?? ''));
     out.paid.sort((a, b) => (b.cycle.paid_date ?? '').localeCompare(a.cycle.paid_date ?? ''));
@@ -108,6 +127,34 @@ export const BillingDashboard: React.FC<{
   ];
 
   const openMember = (id: string) => navigate('/', { state: { view: 'clients', clientId: id, tab: 'billing' } });
+  const openAuthorizations = (id: string) => navigate('/', { state: { view: 'clients', clientId: id, tab: 'authorizations' } });
+
+  /** A claim that was submitted but never recorded: record it as billed. */
+  const recordSubmission = async (cycle: BillingCycle, date: string) => {
+    const problem =
+      !date ? 'Enter the date the claim was submitted.'
+      : enteredDateProblem({ submitted_date: date })
+      ?? (date > today ? 'The submission date cannot be in the future.'
+      : date < cycle.cycle_start ? 'The submission date is before the billing period started.'
+      : null);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    try {
+      await updateCycle(cycle.id, { billing_status: 'Submitted', submitted_date: date });
+      setRecording(null);
+      toast.success('Submission recorded. The claim is in Waiting for payment.');
+    } catch (err) {
+      toast.error('Could not save', { description: (err as { message?: string } | null)?.message ?? String(err) });
+    }
+  };
+
+  const extraLists: { key: View; label: string }[] = [
+    { key: 'missed', label: 'Missed deadlines' },
+    { key: 'dates', label: 'Dates to correct' },
+  ];
+  const listTitle = view === 'missed' ? 'Missed deadlines' : view === 'dates' ? 'Dates to correct' : tiles.find((t) => t.key === view)?.label;
 
   return (
     <div className="space-y-4">
@@ -132,9 +179,24 @@ export const BillingDashboard: React.FC<{
         ))}
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {extraLists.map((l) => (
+          <Button
+            key={l.key}
+            size="sm"
+            variant={view === l.key ? 'default' : 'outline'}
+            aria-pressed={view === l.key}
+            data-billing-list={l.key}
+            onClick={() => setView(l.key)}
+          >
+            {l.label} ({lists[l.key].length})
+          </Button>
+        ))}
+      </div>
+
       <Card className="overflow-hidden" data-claim-list={view}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-          <h2 className="text-lg font-semibold">{tiles.find((t) => t.key === view)?.label}</h2>
+          <h2 className="text-lg font-semibold">{listTitle}</h2>
           <div className="relative w-full sm:w-72">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input className="pl-9" placeholder="Search name or member ID" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -143,7 +205,11 @@ export const BillingDashboard: React.FC<{
 
         {shown.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted-foreground">
-            {view === 'bill' ? 'Nothing to bill.' : view === 'waiting' ? 'No claims are waiting for payment.' : 'No payments this month.'}
+            {view === 'bill' ? 'Nothing to bill.'
+              : view === 'waiting' ? 'No claims are waiting for payment.'
+              : view === 'missed' ? 'No missed deadlines.'
+              : view === 'dates' ? 'No dates to correct.'
+              : 'No payments this month.'}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -154,7 +220,9 @@ export const BillingDashboard: React.FC<{
                   <th className="px-4 py-2">MCO</th>
                   <th className="px-4 py-2">Billing period</th>
                   <th className="px-4 py-2">
-                    {view === 'bill' ? 'Last day to bill' : view === 'waiting' ? 'Date billed' : 'Payment date'}
+                    {view === 'bill' || view === 'missed' ? 'Last day to bill'
+                      : view === 'dates' ? 'Date to correct'
+                      : view === 'waiting' ? 'Date billed' : 'Payment date'}
                   </th>
                   <th className="px-4 py-2">Amount</th>
                   <th className="px-4 py-2" />
@@ -192,6 +260,22 @@ export const BillingDashboard: React.FC<{
                               {days === 0 ? 'Today' : `${days} days left`}
                             </span>
                           </>
+                        ) : view === 'missed' ? (
+                          <>
+                            {usDate(lastDayToBill(cycle))}
+                            <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-800">
+                              {Math.abs(days)} days past
+                            </span>
+                          </>
+                        ) : view === 'dates' ? (
+                          (() => {
+                            const problem = cycleDateProblem(cycle, today);
+                            return problem ? (
+                              <span className="rounded bg-orange-100 px-1.5 py-0.5 text-xs font-medium text-orange-900">
+                                {DATE_FIELD_LABEL[problem.field]} {usDate(problem.value)}
+                              </span>
+                            ) : null;
+                          })()
                         ) : view === 'waiting' ? (
                           usDate(cycle.submitted_date ?? '')
                         ) : (
@@ -218,6 +302,36 @@ export const BillingDashboard: React.FC<{
                               Denied
                             </Button>
                           </span>
+                        )}
+                        {view === 'missed' && (
+                          recording?.id === cycle.id ? (
+                            <span className="inline-flex items-center gap-2">
+                              <Input
+                                type="date"
+                                aria-label="Date submitted"
+                                className="h-8 w-[150px]"
+                                max={today}
+                                value={recording.date}
+                                onChange={(e) => setRecording({ id: cycle.id, date: e.target.value })}
+                              />
+                              <Button size="sm" onClick={() => void recordSubmission(cycle, recording.date)}>Save</Button>
+                              <Button size="sm" variant="ghost" onClick={() => setRecording(null)}>Cancel</Button>
+                            </span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              title="Use only if the claim was submitted and the submission was not recorded"
+                              onClick={() => setRecording({ id: cycle.id, date: '' })}
+                            >
+                              Record submission
+                            </Button>
+                          )
+                        )}
+                        {view === 'dates' && (
+                          <Button size="sm" variant="outline" onClick={() => openAuthorizations(client.id)}>
+                            Open authorizations
+                          </Button>
                         )}
                         {view === 'paid' && (
                           <Button size="sm" variant="ghost" disabled={claims.busy === cycle.id} onClick={() => claims.undoPaid(cycle)}>

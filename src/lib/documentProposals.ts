@@ -18,6 +18,7 @@ import {
   resyncDerivedSchedules,
   syncAuthorizationsFromLegacyColumns,
 } from '@/lib/authorizations';
+import { assertEnteredDates } from '@/lib/dateSanity';
 
 /** A field the reader pulls off a document and the record also holds. */
 export interface FieldSpec {
@@ -144,6 +145,7 @@ export async function applyFieldProposals(
   const patch: Record<string, string> = {};
   for (const p of accepted) patch[p.column] = p.updated;
 
+  assertEnteredDates(patch);
   const { error } = await supabase.from('clients').update(patch).eq('id', clientId);
   if (error) throw new Error(error.message);
 

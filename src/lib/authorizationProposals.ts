@@ -4,6 +4,7 @@ import {
   resyncDerivedSchedules,
   syncAuthorizationsFromLegacyColumns,
 } from '@/lib/authorizations';
+import { assertEnteredDates } from '@/lib/dateSanity';
 
 /**
  * What the approval letters say about a client's authorizations.
@@ -146,6 +147,7 @@ export async function applyAuthorizationProposals(
     if (p.number) patch[`${p.prefix}_number`] = p.number;
   }
 
+  assertEnteredDates(patch);
   const { error } = await supabase.from('clients').update(patch).eq('id', clientId);
   if (error) throw new Error(error.message);
 

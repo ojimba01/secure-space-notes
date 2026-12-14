@@ -13,6 +13,7 @@ import {
   resyncDerivedSchedules,
   syncAuthorizationsFromLegacyColumns,
 } from '@/lib/authorizations';
+import { enteredDateProblem } from '@/lib/dateSanity';
 
 interface ClientRow {
   id: string;
@@ -108,6 +109,8 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
 
   const save = async () => {
     if (!clientId) return;
+    const dateProblem = enteredDateProblem({ auth_30_start: form.auth_30_start || null });
+    if (dateProblem) { toast.error(dateProblem); return; }
     setSaving(true);
     const { error } = await supabase
       .from('clients')

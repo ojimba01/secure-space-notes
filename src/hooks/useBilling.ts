@@ -6,6 +6,7 @@ import {
   syncAuthorizationsFromLegacyColumns,
   touchesAuthorizationData,
 } from '@/lib/authorizations';
+import { assertEnteredDates } from '@/lib/dateSanity';
 
 export interface BillingClient {
   id: string; first_name: string; last_name: string; insurance: string | null;
@@ -71,6 +72,7 @@ export function useBilling() {
 
   const updateClient = async (id: string, patch: Partial<BillingClient>) => {
     const { id: _id, assigned_staff_name: _staff, ...databasePatch } = patch;
+    assertEnteredDates(databasePatch as Record<string, unknown>);
     const { error } = await supabase.from('clients').update(databasePatch as never).eq('id', id);
     if (error) throw error;
 

@@ -29,6 +29,7 @@ import {
   readDroppedDocuments,
   type DocumentReading,
 } from '@/lib/documentIntake';
+import { assertEnteredDates } from '@/lib/dateSanity';
 
 const LON_OPTIONS = ['Low Level', 'High Level'] as const;
 
@@ -329,6 +330,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       };
 
 
+      assertEnteredDates(clientData as Record<string, unknown>);
       const { data: inserted, error } = await supabase
         .from('clients')
         .insert([clientData])
