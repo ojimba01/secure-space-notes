@@ -46,7 +46,12 @@ export const NotificationBell: React.FC<{ className?: string }> = ({ className }
       window.dispatchEvent(new Event('notifications-changed'));
       void load();
     });
-    // The message in full, with its form, in the Inbox.
+    // A call reminder opens the client to call; anything else opens the
+    // message in full, with its form, in the Inbox.
+    if (n.kind === 'call_reminder' && n.client_id) {
+      navigate('/', { state: { view: 'clients', clientId: n.client_id } });
+      return;
+    }
     navigate('/', { state: { view: 'inbox', notificationId: n.id } });
   };
 

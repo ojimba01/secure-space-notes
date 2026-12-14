@@ -280,7 +280,9 @@ turns it back on. Errors: `Could not send the reminder` with
 
 The case manager's notification: `{Admin} asked you to call {client} again`,
 body `Last attempt {Mon d}.` (or `No attempt recorded yet.`), with the phone
-icon, in the bell and the Inbox.
+icon, in the bell and the Inbox. Pressing it in the bell marks it read and
+opens the client's record. In the Inbox it shows the message with
+**Open client**, which opens the client's record.
 
 **Claims to submit before deadline ({n})**, with `See all in Billing`. Each row:
 `{Last, First} · cycle {n} · {$} · deadline {MM/dd/yyyy}`, a badge
