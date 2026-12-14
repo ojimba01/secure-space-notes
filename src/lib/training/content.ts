@@ -6,9 +6,11 @@ import type { ReviewContent, ReviewField, ReviewSource, TrainingModule } from '.
 const keepRevise = [
   { id: 'keep', label: 'Keep' },
   { id: 'revise', label: 'Revise' },
+  { id: 'verify', label: 'Verify or remove' },
 ];
 const correctRevise = [
-  { id: 'correct', label: 'Correct' },
+  { id: 'correct', label: 'No issue' },
+  { id: 'verify', label: 'Ask to verify' },
   { id: 'revise', label: 'Needs correction' },
 ];
 
@@ -31,6 +33,7 @@ const DANA_INTAKE: ReviewSource = {
 const AVERY_INTAKE: ReviewSource = {
   title: 'Intake: Avery Madeup',
   lines: [
+    'Intake and HSP dated 12/14/2026.',
     'Lives with her sister. The sister’s lease ends 01/31/2027, and the sister is moving out of state.',
     'Works 20 hours a week at $15 an hour, about $1,300 a month.',
     'Wants a 1-bedroom in Camden County.',
@@ -53,6 +56,7 @@ const AVERY_DRAFT: ReviewSource = {
 const JAMIE_INTAKE: ReviewSource = {
   title: 'Intake: Jamie Notreal',
   lines: [
+    'Intake and HSP dated 12/14/2026.',
     'Lives alone in a rented room. The owner is selling, and the notice to vacate takes effect 02/28/2027.',
     'Income is SSDI, $1,040 a month.',
     'Wants a studio in Newark.',
@@ -80,10 +84,18 @@ const ACTIONS = [
   { id: 'search-together', label: 'The member and the SCM search for housing' },
 ];
 
+const TARGET_REASONS = [
+  { id: 'follow-up-time', label: 'Leaves time to tour and apply, and at least a week before the deadline to follow up' },
+  { id: 'deadline-day', label: 'It is the day the current housing ends' },
+  { id: 'soonest', label: 'It is the soonest date listed' },
+  { id: 'no-deadline', label: 'The member has no housing deadline' },
+];
+
 function rebuildFields(facts: { id: string; label: string }[], targets: { id: string; label: string }[], who: string): ReviewField[] {
   return [
     { path: 'rebuilt.facts', label: 'Facts the rebuilt housing goal uses', options: facts, multi: true, ask: 'Rebuild the housing goal' },
     { path: 'rebuilt.target', label: 'Target date', options: targets },
+    { path: 'rebuilt.target_reason', label: 'Why this date', options: TARGET_REASONS },
     { path: 'rebuilt.member_action', label: `What ${who} will do`, options: ACTIONS },
     { path: 'rebuilt.scm_action', label: 'What the SCM will do', options: ACTIONS },
   ];
@@ -101,10 +113,12 @@ const AVERY_FACTS = [
   { id: 'children', label: 'Two children in the household' },
 ];
 const AVERY_TARGETS = [
+  { id: '2026-12-18', label: '12/18/2026' },
+  { id: '2027-01-10', label: '01/10/2027' },
   { id: '2027-01-17', label: '01/17/2027' },
   { id: '2027-01-24', label: '01/24/2027' },
+  { id: '2027-01-31', label: '01/31/2027' },
   { id: '2027-03-01', label: '03/01/2027' },
-  { id: '2027-06-30', label: '06/30/2027' },
 ];
 const JAMIE_FACTS = [
   { id: 'notice-date', label: 'Notice to vacate takes effect 02/28/2027' },
@@ -118,10 +132,12 @@ const JAMIE_FACTS = [
   { id: 'car', label: 'Has a car' },
 ];
 const JAMIE_TARGETS = [
+  { id: '2026-12-18', label: '12/18/2026' },
+  { id: '2027-01-24', label: '01/24/2027' },
   { id: '2027-02-07', label: '02/07/2027' },
   { id: '2027-02-14', label: '02/14/2027' },
+  { id: '2027-02-28', label: '02/28/2027' },
   { id: '2027-03-15', label: '03/15/2027' },
-  { id: '2027-06-30', label: '06/30/2027' },
 ];
 
 const HSP_DEMO: Record<string, ReviewContent> = {
@@ -130,6 +146,7 @@ const HSP_DEMO: Record<string, ReviewContent> = {
     fields: [
       { path: 'draft.housing', label: 'Housing goal', options: keepRevise, ask: 'Keep or revise each part of the draft' },
       { path: 'draft.electric', label: 'Income goal: $600 electric balance', options: keepRevise },
+      { path: 'draft.electric-plan', label: 'Payment plan: $100 a month from January', options: keepRevise },
       { path: 'draft.income', label: 'Income: $1,300 a month', options: keepRevise },
       { path: 'draft.health', label: 'Health goal', options: keepRevise },
       { path: 'draft.eviction', label: 'Background: eviction history', options: keepRevise },
@@ -141,6 +158,7 @@ const HSP_DEMO: Record<string, ReviewContent> = {
     fields: [
       { path: 'draft.housing', label: 'Housing goal', options: keepRevise, ask: 'Keep or revise each part of the draft' },
       { path: 'draft.arrears', label: 'Income goal: $900 rent owed', options: keepRevise },
+      { path: 'draft.arrears-plan', label: 'Payment plan: $300 from each SSDI payment', options: keepRevise },
       { path: 'draft.income', label: 'Income: $1,040 a month', options: keepRevise },
       { path: 'draft.health', label: 'Health goal', options: keepRevise },
       { path: 'draft.children', label: 'Family: children’s school', options: keepRevise },
@@ -167,6 +185,9 @@ export const HSP_MODULE: TrainingModule = {
         'Each action says who does it. The member’s actions and the SCM’s actions are different.',
         'A goal appears once. Repeating a goal in another section does not cover that section.',
         'Use only facts in the intake. Never add a diagnosis, history or household member that the intake does not show.',
+        'A fact the intake does not show is unsupported, not proven false. Ask the case manager to verify it, or remove it from the plan.',
+        'A balance in the intake is supported. A monthly payment amount is a commitment: confirm with the member that they can pay it.',
+        'Set the housing target date before the deadline, with time to tour and apply and at least a week to follow up.',
         'Cover the risk of losing housing, such as a voucher or lease that ends soon.',
       ],
     },
@@ -235,7 +256,7 @@ export const HSP_MODULE: TrainingModule = {
     {
       kind: 'review',
       title: 'Show the skill',
-      task: 'Review the draft HSP against the intake. Mark each part Keep or Revise, then rebuild the housing goal with a member action and a different SCM action.',
+      task: 'Review the draft HSP against the intake. Mark each part Keep, Revise, or Verify or remove. Then rebuild the housing goal with its facts, a target date and the reason for it, a member action and a different SCM action.',
       content: HSP_DEMO,
     },
   ],
@@ -250,13 +271,19 @@ const KINDS = [
   { id: 'not_individualized', label: 'Not individualized' },
   { id: 'not_a_finding', label: 'Not a finding' },
 ];
+const GOAL_REVIEW = [
+  { id: 'generic', label: 'Generic' },
+  { id: 'repeated', label: 'Repeated' },
+  { id: 'confirm', label: 'Needs confirmation' },
+  { id: 'fine', label: 'Fine' },
+];
 const AGREE = [
   { id: 'agrees', label: 'Agrees' },
   { id: 'disagrees', label: 'Disagrees' },
 ];
 const FOLLOW = [
+  { id: 'ask-then-record', label: 'Ask the case manager what happened; if the visit took place, ask them to record the contact with the actual date' },
   { id: 'ask-record', label: 'Ask the case manager to record the contact' },
-  { id: 'ask-whether', label: 'Ask the case manager whether the visit took place' },
   { id: 'schedule', label: 'Schedule the visit this cycle' },
   { id: 'mark-not-done', label: 'Mark the visit as not done' },
 ];
@@ -285,8 +312,9 @@ function finalFields(items: string[], issues: { id: string; label: string }[], r
       path: 'request.verify',
       label: 'Ask them to',
       options: [
-        { id: 'check-own-record', label: 'Check their own record of the visit and correct the note or the contact so they match' },
-        { id: 'record-with-date', label: 'Record the contact with the date the visit happened' },
+        { id: 'check-own-record', label: 'Tell you what happened at the visit, then correct the note or the contact to match' },
+        { id: 'record-with-date', label: 'Tell you whether the visit took place and, if it did, record the contact with the actual date' },
+        { id: 'confirm-who', label: 'Confirm who met the member, then correct the record if needed' },
         { id: 'change-to-in-person', label: 'Change the note to say in person for the time in the record' },
         { id: 'confirm-not-done', label: 'Confirm that the visit was not done' },
       ],
@@ -357,6 +385,9 @@ export const QA_MODULE: TrainingModule = {
       points: [
         'Compare the record with its note: the date, the contact method, the duration and who made the contact.',
         'The note supports only what it says. Do not add what you think happened.',
+        'Start visit and End visit times show when the buttons were pressed. They do not prove that the visit took place or who met the member.',
+        'A calendar coverage entry shows who was assigned. It does not prove who made the contact.',
+        'When the contact, the note, the calendar and the visit times disagree, ask the case manager to verify. Do not decide which one is right.',
       ],
     },
     {
@@ -381,6 +412,8 @@ export const QA_MODULE: TrainingModule = {
       points: [
         'Look for generic or repeated goals, missing housing or financial context, and actions that do not say what the member and the SCM will each do.',
         'Compare every fact in the plan with the intake.',
+        'A fact the intake does not show is unsupported, not proven false: ask to verify it or remove it. Never approve it.',
+        'A balance in the intake is supported. A payment amount needs the member’s confirmation that they can pay it.',
       ],
     },
     {
@@ -391,9 +424,10 @@ export const QA_MODULE: TrainingModule = {
         hsp: {
           sources: [AVERY_INTAKE, AVERY_DRAFT],
           fields: [
-            { path: 'answers.goal-1', label: 'Housing goal', options: [{ id: 'generic', label: 'Generic' }, { id: 'repeated', label: 'Repeated' }, { id: 'fine', label: 'Fine' }] },
-            { path: 'answers.goal-2', label: 'Income goal: $600 electric balance', options: [{ id: 'generic', label: 'Generic' }, { id: 'repeated', label: 'Repeated' }, { id: 'fine', label: 'Fine' }] },
-            { path: 'answers.goal-3', label: 'Health goal', options: [{ id: 'generic', label: 'Generic' }, { id: 'repeated', label: 'Repeated' }, { id: 'fine', label: 'Fine' }] },
+            { path: 'answers.goal-1', label: 'Housing goal', options: GOAL_REVIEW },
+            { path: 'answers.goal-2', label: 'Income goal: $600 electric balance, $100 a month from January', options: GOAL_REVIEW },
+            { path: 'answers.background', label: 'Background: eviction history', options: [{ id: 'supported', label: 'Supported by the intake' }, { id: 'verify', label: 'Not in the intake: verify or remove' }] },
+            { path: 'answers.goal-3', label: 'Health goal', options: GOAL_REVIEW },
             { path: 'answers.missing-context', label: 'Housing context the plan leaves out', options: [{ id: 'lease-end', label: 'The lease end date' }, { id: 'income', label: 'The income' }, { id: 'none', label: 'Nothing' }] },
             { path: 'answers.action-1', label: 'The housing action', options: [{ id: 'shared', label: 'Does not say who does what' }, { id: 'distinct', label: 'Says who does what' }] },
           ],
@@ -404,8 +438,9 @@ export const QA_MODULE: TrainingModule = {
       kind: 'instruction',
       title: '4. Check follow-through',
       points: [
-        'A missing record is not proof that the work was not done.',
-        'Work done but not recorded needs a record. Work confirmed not done needs the work.',
+        'A missing record is not proof that the work was not done, and visit times are not proof that it was.',
+        'Ask the case manager what happened first. If they confirm the visit took place, ask them to record the contact with the actual date.',
+        'Work the case manager confirms was not done needs the work.',
       ],
     },
     {
@@ -445,7 +480,7 @@ export const QA_MODULE: TrainingModule = {
               options: [
                 { id: 'vague', label: '“The note is wrong. Fix it.”' },
                 { id: 'supplies-answer', label: '“Change the note to say in person for 45 minutes.”' },
-                { id: 'specific', label: '“Morgan Fiction, 11/18/2026: the contact record says In person, 45 minutes, with Start visit 10:02 and End visit 10:47. The note says by phone for 30 minutes. Please check your own record of the visit and correct the note or the contact so they match.”' },
+                { id: 'specific', label: '“Morgan Fiction, 11/18/2026: the contact record says In person, 45 minutes, with Start visit 10:02 and End visit 10:47. The note says by phone for 30 minutes. Please tell me what happened at the visit, then correct the note or the contact so they match.”' },
                 { id: 'says-not-done', label: '“You did not do the 12/10 visit.”' },
               ],
             },
@@ -493,7 +528,7 @@ export const QA_MODULE: TrainingModule = {
               '12/10 scheduled visit',
               'HSP housing goal',
               'HSP health goal',
-              'HSP income goal: $600 electric balance',
+              'HSP income goal: $600 electric balance, $100 a month',
               'HSP income: $1,300 a month',
               'HSP background: eviction history',
             ],
@@ -523,12 +558,12 @@ export const QA_MODULE: TrainingModule = {
               '12/03 scheduled visit',
               'HSP housing goal',
               'HSP health goal',
-              'HSP income goal: $900 rent owed',
+              'HSP income goal: $900 rent owed, $300 a month',
               'HSP income: $1,040 a month',
               'HSP family: children’s school',
             ],
             [
-              { id: 'made-by', label: 'The record names Avery Sample, but Lee Example started the visit' },
+              { id: 'made-by', label: 'The record names Avery Sample, but Lee Example started the visit and there is no coverage entry' },
               { id: 'duration', label: 'The note’s duration does not match the contact record' },
               { id: 'missing-contact', label: 'The 12/03 visit has no contact record' },
             ],

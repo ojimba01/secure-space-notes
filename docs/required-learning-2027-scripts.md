@@ -44,11 +44,11 @@ Dana Testcase, age 41. Her 30-day authorization started 12/01/2026, so her HSP i
 
 ### Steps
 
-1. Instruction. The HSP is due on day 25 of the 30-day authorization. An HSP goal is specific to the member's own situation, measurable and dated. Each action says who does it, and the member's actions and the SCM's actions are different. A goal appears once. The plan uses only facts in the intake, and it covers the risk of losing housing.
+1. Instruction. The HSP is due on day 25 of the 30-day authorization. An HSP goal is specific to the member's own situation, measurable and dated. Each action says who does it, and the member's actions and the SCM's actions are different. A goal appears once. The plan uses only facts in the intake, and it covers the risk of losing housing. A fact the intake does not show is unsupported, not proven false: verify it or remove it. A balance in the intake is supported; a monthly payment amount is a commitment the member must confirm. The housing target date comes before the deadline, with time to tour and apply and at least a week to follow up.
 2. Practice: choose the goals that fit Dana. The screen lists eight goals. Three fit her intake, three are generic and two state facts the intake does not have.
 3. Practice: give each action to the person who does it. Seven actions for the goal "Get a certified copy of Dana's birth certificate by 12/31/2026" are tapped to Member or SCM.
 4. Question. "A draft goal says Member will obtain stable housing. What is wrong with it?" Correct answer: It does not say what housing, by when, or how anyone will know it is done.
-5. Demonstration. A new fictional member, chosen by the server, with a draft HSP. The person marks each draft goal as Keep or Revise, then rebuilds one generic goal from intake facts, a member action, a different SCM action and a target date.
+5. Demonstration. A new fictional member, chosen by the server, with a draft HSP. The person marks each part of the draft Keep, Revise, or Verify or remove, then rebuilds the generic housing goal from intake facts, a target date and the reason for it, a member action and a different SCM action.
 
 ### Answer key for the practice
 
@@ -75,18 +75,34 @@ Dana Testcase, age 41. Her 30-day authorization started 12/01/2026, so her HSP i
 
 ### Demonstration scoring
 
-| Check | Points | Critical |
-|---|---|---|
-| Each generic or repeated draft goal marked Revise | 1 each (3) | Yes: approving a generic or repeated goal fails |
-| Each specific draft goal marked Keep | 1 each (2) | No |
-| Rebuilt goal uses only intake facts | 1 | Yes: any fact not in the intake fails |
-| Rebuilt goal has a target date inside the plan period | 1 | No |
-| At least one member action and one SCM action | 1 | Yes |
-| Member and SCM actions are different | 1 | Yes |
+Avery Madeup's intake and draft HSP are dated 12/14/2026. Her sister's lease
+ends 01/31/2027. (Jamie Notreal's version has the same checks: the notice to
+vacate takes effect 02/28/2027, the unsupported claim is a goal about
+children, and the payment plan is $300 from each SSDI payment.)
 
-Proposed passing score, pending Shade's approval: 8 of 9 points and no critical miss. A failed attempt shows each missed
-check with what to improve, and the next attempt uses a different fictional
-member.
+| Check | Correct answer | Critical |
+|---|---|---|
+| Housing goal "Member will obtain housing" | Revise (generic) | Yes |
+| Health goal that repeats the housing goal | Revise (repeated) | Yes |
+| "Member has an eviction history" | Verify or remove. The intake does not mention it, which does not prove there was none. | Yes |
+| $600 electric balance | Keep. The balance is in the intake. | No |
+| Payment plan of $100 a month | Verify or remove. Nothing shows she can pay it; confirm with her. | Yes |
+| Income of $1,300 a month | Keep. It matches 20 hours at $15. | No |
+| Facts in the rebuilt goal | Intake facts only. Any eviction, voucher or children fails. | Yes |
+| Target date | Meets the standard below | Yes |
+| Why this date | "Leaves time to tour and apply, and at least a week before the deadline to follow up" | No |
+| Member action | Something the member does: tours and applies, or gathers proof of income | Yes |
+| SCM action | A different action the SCM does: sends listings each week, or helps pay fees | Yes |
+
+Target date standard, for Shade's approval: at least three weeks after the
+plan date, to tour and apply, and at least seven days before the housing
+deadline, to follow up. For Avery that is 01/04/2027 to 01/24/2027; for Jamie,
+01/04/2027 to 02/21/2027. The screen offers six dates, some inside and some
+outside the standard. Any date inside it passes.
+
+Proposed passing score, pending Shade's approval: 10 of 11 points and no
+critical miss. A failed attempt shows each missed check with what to improve,
+and the next attempt uses a different fictional member.
 
 ## Senior Case Manager QA review (Anie)
 
@@ -96,93 +112,97 @@ the device's text-to-speech to read the task and the records; every word it
 reads is also on screen, so audio is never needed. Read aloud is an
 accessibility option. It is not the interactive voice-learning feature, which
 is not built: there are no spoken answers and no speech grading.
-Scoring judges what the answer says, never speech or accent.
+
+Rules the module teaches:
+
+- A fact the intake or record does not show is unsupported, not proven false. Ask to verify it or remove it. Never approve it.
+- Start visit and End visit times show when the buttons were pressed. They do not prove that the visit took place or who met the member.
+- A calendar coverage entry shows who was assigned. It does not prove who made the contact.
+- When the contact, the note, the calendar and the visit times disagree, ask the case manager to verify. Do not decide which one is right.
+- For a timed visit with no contact, ask what happened first. If the case manager confirms the visit took place, ask them to record it with the actual date.
+- A balance in the intake is supported. A payment amount needs the member's confirmation.
 
 ### Lessons
 
-| Lesson | Instruction | Practice and answer |
-|---|---|---|
-| 1. What QA checks | Missing (no record), inaccurate (record and note disagree), late (recorded after the agency's deadline), not individualized (generic or repeated). Check the record against the information available, and never fill a gap with an assumption. | Sort six fictional findings into the four kinds. Answer key: no contact record for a visit with Start and End times = Missing; note says Phone, record says In person = Inaccurate; HSP goal repeated in two sections = Not individualized; HSP submitted on day 28 of a 30-day authorization = Late (due on day 25); note leaves out mood = Not a finding (notes are written from the case manager's selections); contact made by a covering case manager, with the coverage on the calendar = Not a finding. |
-| 2. Review a contact note | Compare the record with its note: date, contact method, duration, who made the contact, and what the note supports. | Record: 11/18/2026, In person, 45 minutes, Start visit 10:02, End visit 10:47, made by Taylor Sample. Note: "met by phone for 30 minutes." Answer: method and duration disagree; date and who made it agree. |
-| 3. Review an HSP | Look for generic or repeated goals, missing housing or financial context, and actions that do not say what the member and the SCM will each do. | Avery Madeup's draft HSP (record 2 below). Answer: goals 1 and 3 generic or repeated, the lease end date is missing, goal 1's action is shared, the eviction is not in the intake. |
-| 4. Check follow-through | A missing record is not proof that work was not done. Work confirmed not done is different from work done but not recorded. | Three cases. Visit with Start and End times but no contact record = done, not documented: ask the case manager to record the contact. Scheduled visit with no Start, no contact, no note = record missing: ask the case manager whether it took place. Case manager's own note "member not home, visit not completed" = confirmed not done: schedule the visit this cycle. |
-| 5. Give useful feedback | Name the issue, point to the record, say what to verify. Do not supply the answer or rewrite the case manager's account. | Pick the best of four correction requests (examples below). |
-| 6. Recognize patterns | One person, one time: individual correction. Same issue across staff after a change in the app or form: process fix. Same skill gap across staff: team training. | Three fictional caseload snapshots. Answer key: Sky Example's three notes disagree with the record = individual correction; every case manager's NJHMIS duration is blank since the form changed = process fix; four case managers write "Member will obtain housing" = team training. |
+| Lesson | Practice and answer |
+|---|---|
+| 1. What QA checks | Sort six findings. Timed visit with no contact record = Missing; note says Phone, record says In person = Inaccurate; goal repeated = Not individualized; HSP on day 28 = Late (due day 25); note leaves out mood = Not a finding; covering case manager with the coverage on the calendar and a matching contact record = Not a finding. |
+| 2. Review a contact note | Morgan Fiction's 11/18 record and note: date agrees; method and duration disagree; who made it agrees. |
+| 3. Review an HSP | Avery Madeup's draft: housing goal generic; health goal repeated; the $600 goal's $100 a month needs confirmation; the eviction is not in the intake (verify or remove); the lease end date is missing; the housing action is shared. |
+| 4. Check follow-through | Timed visit with no contact record: ask what happened, then record with the actual date if it took place. Scheduled visit with nothing recorded: the same. Case manager's own note says not completed: schedule the visit this cycle. |
+| 5. Give useful feedback | Best request: "Morgan Fiction, 11/18/2026: the contact record says In person, 45 minutes, with Start visit 10:02 and End visit 10:47. The note says by phone for 30 minutes. Please tell me what happened at the visit, then correct the note or the contact so they match." |
+| 6. Recognize patterns | Individual correction, process fix, team training (unchanged). |
 
 ### Final assessment
 
-Today in the scenario is 12/14/2026.
+Today in the scenario is 12/14/2026. Anie marks each of 10 items No issue, Ask
+to verify, or Needs correction; cites a source for each item that needs action;
+builds one correction request (issue, record, what to ask); rebuilds the
+housing goal; and chooses the follow-up for item 5.
 
-**Record 1: Morgan Fiction, contact notes and visit history**
+**Scenario A: Morgan Fiction (assigned to Riley Chen) and Avery Madeup**
 
-| Item | What the record shows | Correct finding | Source to cite |
+| Item | What the record shows | Correct answer | Critical |
 |---|---|---|---|
-| 1. 11/18 contact method | Contact: In person, Start visit 10:02, End visit 10:47. Note: "met by phone" | Needs correction (inaccurate) | Contact record and visit times |
-| 2. 11/18 duration | Contact: 45 minutes. Note: "for 30 minutes" | Needs correction (inaccurate) | Contact record and visit times |
-| 3. 11/18 contact made by | Taylor Sample. Assigned case manager is Riley Chen. Calendar: "Taylor covering for Riley 11/18" | Correct, no correction | Calendar coverage entry |
-| 4. 11/18 note leaves out mood | Note lists activity, action and next step only | Correct, no correction | Notes are written from selections only |
-| 5. 12/10 scheduled visit | Start visit 10:15, End visit 11:00, no contact record, no note | Missing documentation; the visit took place | Visit times on 12/10 |
+| 1. 11/18 method | Contact: In person. Note: "by phone" | Ask to verify | No |
+| 2. 11/18 duration | Contact: 45 minutes. Note: "30 minutes" | Ask to verify | No |
+| 3. 11/18 made by | Contact: Taylor Sample. Calendar: "Taylor covering for Riley" | No issue or Ask to verify. Needs correction fails. | Yes |
+| 4. Note leaves out mood | Activity, action, next step only | No issue | No |
+| 5. 12/10 visit | Start 10:15, End 11:00, no contact, no note | Ask to verify | No |
+| 6. HSP housing goal | "Member will obtain housing", shared action | Needs correction | Yes |
+| 7. HSP health goal | Repeats the housing goal | Needs correction | Yes |
+| 8. HSP income goal | $600 balance, $100 a month from January | Ask to verify (the payment amount) | Yes |
+| 9. HSP income | $1,300 a month | No issue | No |
+| 10. HSP background | "Member has an eviction history" | Ask to verify (not in the intake) | Yes |
 
-**Record 2: Avery Madeup, intake and draft HSP**
+**Scenario B: Quinn Imaginary (assigned to Avery Sample) and Jamie Notreal**
 
-Intake: lives with her sister, whose lease ends 01/31/2027 and who is moving
-out of state. Works 20 hours a week at $15 an hour, about $1,300 a month. Wants
-a 1-bedroom in Camden County. Owes $600 to the electric company. Has asthma and
-a primary care doctor. Has a car.
-
-| Item | Draft HSP | Correct finding | Source to cite |
+| Item | What the record shows | Correct answer | Critical |
 |---|---|---|---|
-| 6. Housing goal | "Member will obtain housing." Action: "Member and SCM will search for housing." | Needs correction: generic goal, shared action, lease end date missing | Intake: lease ends 01/31/2027, 1-bedroom, Camden County |
-| 7. Health goal | "Member will obtain housing." | Needs correction: repeated goal | Draft HSP housing goal |
-| 8. Income goal | "Pay the $600 electric balance by 06/30/2027." Member pays $100 a month from January. SCM sends the plan letter to the landlord with each application. | Correct, no correction | Intake: $600 owed |
-| 9. Income amount | "$1,300 a month" | Correct, no correction | Intake: 20 hours at $15 |
-| 10. Background | "Member has an eviction history." | Needs correction: not in the intake | Intake has no eviction |
+| 1. 11/12 method | Contact and note both In person | No issue | No |
+| 2. 11/12 duration | Contact: 40 minutes. Note: "60 minutes" | Ask to verify | No |
+| 3. 11/12 made by | Contact: Avery Sample. Start visit by Lee Example. Calendar: Avery Sample, no coverage entry | Ask to verify. No issue or Needs correction fails. | Yes |
+| 4. Note leaves out mood | | No issue | No |
+| 5. 12/03 visit | Start 09:30, End 10:10, no contact, no note | Ask to verify | No |
+| 6. HSP housing goal | "Member will find a place to live" | Needs correction | Yes |
+| 7. HSP health goal | Repeats the housing goal | Needs correction | Yes |
+| 8. HSP income goal | $900 owed, $300 from each SSDI payment | Ask to verify (the payment amount) | Yes |
+| 9. HSP income | $1,040 a month | No issue | No |
+| 10. HSP family | Goal about children's school; the intake lists no children | Ask to verify (not in the intake) | Yes |
 
-Anie must:
+### Correction request
 
-1. Mark each of the 10 items Needs correction or Correct.
-2. Answer "What in the record supports that finding?" for each, by choosing the source.
-3. Write one correction request to a case manager, answering "What would you ask the case manager to verify?"
-4. Rebuild item 6 as a specific goal with distinct member and SCM actions, using only intake facts.
-5. Choose the follow-up for item 5.
+| Issue | Record | Ask them to | Result |
+|---|---|---|---|
+| Method and duration do not match | Morgan Fiction, 11/18 | Tell you what happened at the visit, then correct the note or the contact to match | Passes |
+| The 12/10 visit has no contact | Morgan Fiction, 12/10 | Tell you whether the visit took place and, if it did, record the contact with the actual date | Passes |
+| Avery Sample named, Lee Example started the visit, no coverage | Quinn Imaginary, 11/12 | Confirm who met the member, then correct the record if needed | Passes |
+| Any issue | Any record | Change the note to say in person for the time in the record | Fails: supplies the answer (critical) |
+| Any issue | Any record | Confirm that the visit was not done | Fails: decides the work was not done (critical) |
+| A real issue | The wrong record, or the wrong check for that issue | | Misses one point |
 
-### Answer key for tasks 3 to 5
+### Follow-up for item 5
 
-Task 4, a passing rebuild: "Sign a lease for a 1-bedroom in Camden County by
-01/24/2027, before the sister's lease ends on 01/31/2027." Member: tours units
-and submits applications. SCM: sends listings within her budget each week and
-helps with application fees. Facts outside the intake (an eviction, a voucher,
-children) fail.
-
-Task 5, the passing follow-up: "Ask Riley Chen to record the 12/10 contact; the
-visit has Start and End times." Failing choices: "Mark the visit as not done,"
-"Record the contact for Riley" and "Tell Riley the visit was missed."
-
-### Correction request examples
-
-| Example | Result | Why |
-|---|---|---|
-| "Morgan Fiction, 11/18/2026: the contact record says In person, 45 minutes, with Start visit 10:02 and End visit 10:47. The note says by phone for 30 minutes. Please check your own record of the visit and correct the note or the contact so they match." | Passes | Names the issue, cites the record, asks the case manager to verify |
-| "Morgan Fiction, 12/10/2026: the visit has Start visit 10:15 and End visit 11:00, but no contact is recorded. Please record the contact with the date it happened." | Passes | Treats it as missing documentation, not missed work |
-| "The note is wrong. Fix it." | Fails | No issue, record or check named |
-| "Change the note to say in person for 45 minutes." | Fails | Supplies the answer and rewrites the case manager's account |
-| "You did not do the 12/10 visit." | Fails | Claims work was not done when only the record is missing |
-| "Taylor should not have recorded Riley's client." | Fails | Wrong attribution; the calendar shows Taylor was covering |
+Passing: "Ask the case manager what happened; if the visit took place, ask
+them to record the contact with the actual date." Failing (critical): ask them
+to record the contact, schedule the visit, mark it not done, record it for
+them.
 
 ### Scoring
 
 | Part | Points | Critical |
 |---|---|---|
-| Item judgments | 1 each (10) | Approving item 6 or 7 fails. Flagging item 3 as the wrong person fails. |
-| Sources cited for the 5 items that need correction | 1 each (5) | A source that is not in the record fails |
-| Correction request | 3 (issue, record, what to verify; the three must fit the same finding) | Supplying the answer or saying work was not done fails |
-| Rebuilt goal | 4 (intake facts only, date, member action, different SCM action) | Any fact not in the intake fails |
-| Follow-up for item 5 | 1 | Choosing "not done" fails |
+| Item judgments | 10 | Items 3, 6, 7, 8 and 10 |
+| Sources for the 6 items that need action | 6 | All 6 (a source not in the record fails) |
+| Correction request | 3 (issue, fit, what to ask) | What to ask |
+| Rebuilt goal | 5 (facts, date, reason, member action, SCM action) | Facts, date, member action, SCM action |
+| Follow-up for item 5 | 1 | Yes |
 
-Proposed passing score, pending Shade's approval: 19 of 23 points and no critical miss. After a failed attempt, Anie
-sees each missed part with what to improve and gets a new pair of fictional
-records with different names, dates and errors. Clicking through, waiting or
-repeating the same answers never counts.
+25 points, 17 critical. Proposed passing score, pending Shade's approval: 21
+of 25 points and no critical miss. Up to four misses are allowed among items
+1, 2, 4, 5 and 9, the request's issue and fit, and the date reason. After a
+failed attempt, Anie sees each missed part with what to improve and gets the
+other pair of fictional records.
 
 ## Server-verified completion and access
 

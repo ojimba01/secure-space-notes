@@ -283,6 +283,7 @@ end $$;
 --   "is": true | false       "present": true
 --   "contains": value / "excludes": value (for lists)
 --   "date_is": days before today, or "last_tuesday" (agency time zone)
+--   "date_between": ["first", "last"] (a chosen date, both ends included)
 -- with "points" (default 1), "critical" (a miss fails the exercise) and
 -- "improve" (what the person sees after a miss).
 create or replace function public.training_value(_doc jsonb, _path text)
@@ -319,6 +320,9 @@ begin
        and exists (select 1 from jsonb_array_elements(_check->'matches_one') e where v @> e);
   elsif _check ? 'excludes' then
     return v is not null and jsonb_typeof(v) = 'array' and not (v @> jsonb_build_array(_check->'excludes'));
+  elsif _check ? 'date_between' then
+    if v is null or jsonb_typeof(v) <> 'string' then return false; end if;
+    return (v #>> '{}')::date between (_check->'date_between'->>0)::date and (_check->'date_between'->>1)::date;
   elsif _check ? 'date_is' then
     expected := _check->'date_is';
     if jsonb_typeof(expected) = 'object' and expected ? 'scenario' then

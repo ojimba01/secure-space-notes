@@ -81,23 +81,23 @@ const contact = (s, extra = {}) => ({
 });
 
 const DEMO_HSP = {
-  avery: { draft: { housing: 'revise', health: 'revise', eviction: 'revise', electric: 'keep', income: 'keep' },
-    rebuilt: { facts: ['lease-ends', 'one-bedroom', 'camden'], target: '2027-01-24', member_action: 'tour-apply', scm_action: 'send-listings' } },
-  jamie: { draft: { housing: 'revise', health: 'revise', children: 'revise', arrears: 'keep', income: 'keep' },
-    rebuilt: { facts: ['notice-date', 'studio', 'newark'], target: '2027-02-14', member_action: 'tour-apply', scm_action: 'send-listings' } },
+  avery: { draft: { housing: 'revise', health: 'revise', eviction: 'verify', electric: 'keep', 'electric-plan': 'verify', income: 'keep' },
+    rebuilt: { facts: ['lease-ends', 'one-bedroom', 'camden'], target: '2027-01-24', target_reason: 'follow-up-time', member_action: 'tour-apply', scm_action: 'send-listings' } },
+  jamie: { draft: { housing: 'revise', health: 'revise', children: 'verify', arrears: 'keep', 'arrears-plan': 'verify', income: 'keep' },
+    rebuilt: { facts: ['notice-date', 'studio', 'newark'], target: '2027-02-14', target_reason: 'follow-up-time', member_action: 'tour-apply', scm_action: 'send-listings' } },
 };
 const FINAL_QA = {
   'morgan-avery': {
-    items: { 1: 'revise', 2: 'revise', 3: 'correct', 4: 'correct', 5: 'revise', 6: 'revise', 7: 'revise', 8: 'correct', 9: 'correct', 10: 'revise' },
-    sources: { 1: 'contact-record', 2: 'visit-times', 5: 'visit-times', 6: 'intake-housing', 10: 'intake-housing' },
+    items: { 1: 'verify', 2: 'verify', 3: 'correct', 4: 'correct', 5: 'verify', 6: 'revise', 7: 'revise', 8: 'verify', 9: 'correct', 10: 'verify' },
+    sources: { 1: 'contact-record', 2: 'note-text', 5: 'visit-times', 6: 'intake-housing', 8: 'intake-income', 10: 'intake-housing' },
     request: { issue: 'method-duration', record: 'morgan-1118', verify: 'check-own-record' },
-    rebuilt: DEMO_HSP.avery.rebuilt, followup: 'ask-record',
+    rebuilt: DEMO_HSP.avery.rebuilt, followup: 'ask-then-record',
   },
   'quinn-jamie': {
-    items: { 1: 'correct', 2: 'revise', 3: 'revise', 4: 'correct', 5: 'revise', 6: 'revise', 7: 'revise', 8: 'correct', 9: 'correct', 10: 'revise' },
-    sources: { 2: 'contact-record', 3: 'calendar', 5: 'visit-times', 6: 'intake-housing', 10: 'intake-housing' },
-    request: { issue: 'made-by', record: 'quinn-1112', verify: 'check-own-record' },
-    rebuilt: DEMO_HSP.jamie.rebuilt, followup: 'ask-record',
+    items: { 1: 'correct', 2: 'verify', 3: 'verify', 4: 'correct', 5: 'verify', 6: 'revise', 7: 'revise', 8: 'verify', 9: 'correct', 10: 'verify' },
+    sources: { 2: 'contact-record', 3: 'calendar', 5: 'visit-times', 6: 'intake-housing', 8: 'intake-income', 10: 'intake-housing' },
+    request: { issue: 'made-by', record: 'quinn-1112', verify: 'confirm-who' },
+    rebuilt: DEMO_HSP.jamie.rebuilt, followup: 'ask-then-record',
   },
 };
 
@@ -116,8 +116,8 @@ function ideal(module, step, scenarioId, s) {
     case 'hsp:4': return DEMO_HSP[s.member];
     case 'qa-review:1': return { answers: { 'visit-no-contact': 'missing', 'phone-vs-in-person': 'inaccurate', 'repeated-goal': 'not_individualized', 'hsp-day-28': 'late', 'no-mood': 'not_a_finding', 'covering-cm': 'not_a_finding' } };
     case 'qa-review:3': return { answers: { date: 'agrees', method: 'disagrees', duration: 'disagrees', made_by: 'agrees' } };
-    case 'qa-review:5': return { answers: { 'goal-1': 'generic', 'goal-3': 'repeated', 'goal-2': 'fine', 'missing-context': 'lease-end', 'action-1': 'shared' } };
-    case 'qa-review:7': return { answers: { 'case-1': 'ask-record', 'case-2': 'ask-whether', 'case-3': 'schedule' } };
+    case 'qa-review:5': return { answers: { 'goal-1': 'generic', 'goal-3': 'repeated', 'goal-2': 'confirm', background: 'verify', 'missing-context': 'lease-end', 'action-1': 'shared' } };
+    case 'qa-review:7': return { answers: { 'case-1': 'ask-then-record', 'case-2': 'ask-then-record', 'case-3': 'schedule' } };
     case 'qa-review:9': return { answers: { best: 'specific' } };
     case 'qa-review:11': return { answers: { sky: 'individual', 'duration-blank': 'process', 'generic-goals': 'training' } };
     case 'qa-review:12': return FINAL_QA[scenarioId];
@@ -309,28 +309,57 @@ test('every scenario passes with correct work and fails each critical check', { 
   }
 });
 
-test('QA final: invented facts, wrong attribution or approving a generic goal fail', { skip }, async () => {
+const gradeWith = (db, sc) => async (ev) => {
+  let total = 0, got = 0, critical = false;
+  for (const c of sc.answer_key.checks) {
+    const [{ ok }] = (await db.query('select public.training_check($1, $2, $3) as ok', [c, ev, sc.scenario])).rows;
+    total += 1;
+    if (ok) got += 1; else if (c.critical) critical = true;
+  }
+  return !critical && got / total >= sc.answer_key.pass;
+};
+
+test('QA final: unsupported facts, attribution, timed visits and payment plans', { skip }, async () => {
   const db = await setup();
   const [sc] = (await db.query(`select scenario, answer_key from public.training_scenarios where module_id = 'qa-review' and scenario_id = 'morgan-avery'`)).rows;
-  const grade = async (ev) => {
-    let total = 0, got = 0, critical = false;
-    for (const c of sc.answer_key.checks) {
-      const [{ ok }] = (await db.query('select public.training_check($1, $2, $3) as ok', [c, ev, sc.scenario])).rows;
-      total += 1;
-      if (ok) got += 1; else if (c.critical) critical = true;
-    }
-    return !critical && got / total >= sc.answer_key.pass;
-  };
+  const [q] = (await db.query(`select scenario, answer_key from public.training_scenarios where module_id = 'qa-review' and scenario_id = 'quinn-jamie'`)).rows;
+  const grade = gradeWith(db, sc);
+  const gradeQ = gradeWith(db, q);
+  assert.equal(sc.answer_key.checks.length, 25);
+  assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 17);
+  assert.equal(q.answer_key.checks.length, 25);
+  assert.equal(q.answer_key.checks.filter((c) => c.critical).length, 17);
   const base = () => structuredClone(FINAL_QA['morgan-avery']);
+  const baseQ = () => structuredClone(FINAL_QA['quinn-jamie']);
   assert.equal(await grade(base()), true);
+  assert.equal(await gradeQ(baseQ()), true);
+  // Accepting an unsupported client fact fails: the eviction, the children, a payment plan.
+  for (const [g, b, item] of [[grade, base, 10], [gradeQ, baseQ, 10], [grade, base, 8], [gradeQ, baseQ, 8]]) {
+    const accepted = b(); accepted.items[item] = 'correct';
+    assert.equal(await g(accepted), false, `accepting item ${item}`);
+  }
+  // Concluding the eviction never happened is not the answer either: it must be verified.
+  const concluded = base(); concluded.items[10] = 'revise';
+  assert.equal(await grade(concluded), false);
   const invented = base(); invented.rebuilt.facts.push('eviction-2023');
   assert.equal(await grade(invented), false);
+  // Morgan: the coverage entry supports Taylor; marking it wrong fails, asking to verify passes.
   const attribution = base(); attribution.items[3] = 'revise';
   assert.equal(await grade(attribution), false);
+  const askWho = base(); askWho.items[3] = 'verify';
+  assert.equal(await grade(askWho), true);
+  // Quinn: the record, the visit times and the calendar disagree; only verification passes.
+  for (const v of ['correct', 'revise']) {
+    const decided = baseQ(); decided.items[3] = v;
+    assert.equal(await gradeQ(decided), false, `Quinn item 3 = ${v}`);
+  }
   const approved = base(); approved.items[6] = 'correct';
   assert.equal(await grade(approved), false);
-  const notDone = base(); notDone.followup = 'mark-not-done';
-  assert.equal(await grade(notDone), false);
+  // A timed visit with no contact: ask what happened first.
+  for (const f of ['ask-record', 'mark-not-done', 'record-for-them', 'schedule']) {
+    const follow = base(); follow.followup = f;
+    assert.equal(await grade(follow), false, `follow-up ${f}`);
+  }
   const answer = base(); answer.request.verify = 'change-to-in-person';
   assert.equal(await grade(answer), false);
   // The parts of the correction request must fit together.
@@ -340,10 +369,72 @@ test('QA final: invented facts, wrong attribution or approving a generic goal fa
   assert.equal(await fits({ issue: 'missing-contact', record: 'morgan-1210', verify: 'record-with-date' }), true);
   assert.equal(await fits({ issue: 'missing-contact', record: 'morgan-1118', verify: 'check-own-record' }), false);
   assert.equal(await fits({ issue: 'method-duration', record: 'morgan-1118', verify: 'record-with-date' }), false);
-  // Two ordinary misses still pass.
+  // Target dates: any date that meets the standard passes; outside it fails.
+  for (const [t, ok] of [['2027-01-10', true], ['2027-01-17', true], ['2027-01-24', true], ['2026-12-18', false], ['2027-01-31', false], ['2027-03-01', false]]) {
+    const d = base(); d.rebuilt.target = t;
+    assert.equal(await grade(d), ok, `target ${t}`);
+  }
+  // Up to four ordinary misses still pass; a fifth fails.
+  const four = base(); four.items[9] = 'revise'; four.items[4] = 'verify'; four.items[1] = 'correct'; four.rebuilt.target_reason = 'soonest';
+  assert.equal(await grade(four), true);
+  const five = structuredClone(four); five.items[2] = 'correct';
+  assert.equal(await grade(five), false);
+});
 
-  const minor = base(); minor.items[9] = 'revise'; minor.rebuilt.target = '2027-03-01';
-  assert.equal(await grade(minor), true);
+test('HSP demonstration: verify unsupported claims and payment plans; dates by the standard', { skip }, async () => {
+  const db = await setup();
+  for (const member of ['avery', 'jamie']) {
+    const [sc] = (await db.query(`select scenario, answer_key from public.training_scenarios where module_id = 'hsp' and step = 4 and scenario_id = $1`, [member])).rows;
+    const grade = gradeWith(db, sc);
+    assert.equal(sc.answer_key.checks.length, 11);
+    assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 8);
+    const good = () => structuredClone(DEMO_HSP[member]);
+    assert.equal(await grade(good()), true, member);
+    const claim = member === 'avery' ? 'eviction' : 'children';
+    const plan = member === 'avery' ? 'electric-plan' : 'arrears-plan';
+    for (const [field, v] of [[claim, 'keep'], [claim, 'revise'], [plan, 'keep']]) {
+      const d = good(); d.draft[field] = v;
+      assert.equal(await grade(d), false, `${member} ${field} = ${v}`);
+    }
+    const late = good(); late.rebuilt.target = member === 'avery' ? '2027-01-31' : '2027-02-28';
+    assert.equal(await grade(late), false, `${member} target on the deadline`);
+    const other = good(); other.rebuilt.target = member === 'avery' ? '2027-01-10' : '2027-01-24';
+    assert.equal(await grade(other), true, `${member} another date inside the standard`);
+    const oneMiss = good(); oneMiss.rebuilt.target_reason = 'soonest';
+    assert.equal(await grade(oneMiss), true);
+    const twoMiss = good(); twoMiss.rebuilt.target_reason = 'soonest'; twoMiss.draft.income = 'revise';
+    assert.equal(await grade(twoMiss), false);
+  }
+});
+
+test('every answer key names a field and options that the app shows', { skip }, async () => {
+  const out = '/tmp/training-content.test.mjs';
+  await build({
+    entryPoints: [path.join(root, 'src/lib/training/content.ts')], bundle: true, format: 'esm', platform: 'node',
+    outfile: out, alias: { '@': path.join(root, 'src') }, logLevel: 'error',
+  });
+  const { HSP_MODULE, QA_MODULE } = await import(`${out}?${Date.now()}`);
+  const db = await setup();
+  for (const m of [HSP_MODULE, QA_MODULE]) {
+    const rows = (await db.query('select step, scenario_id, answer_key from public.training_scenarios where module_id = $1', [m.id])).rows;
+    for (const r of rows) {
+      const step = m.steps[r.step];
+      if (step.kind !== 'review') continue;
+      const fields = step.content[r.scenario_id].fields;
+      for (const c of r.answer_key.checks) {
+        if (c.matches_one) continue;
+        const f = fields.find((x) => x.path === c.path);
+        assert.ok(f, `${m.id}:${r.step}:${r.scenario_id} ${c.id} path ${c.path} is on screen`);
+        const ids = new Set(f.options.map((o) => o.id));
+        const wanted = c.eq !== undefined ? [c.eq] : c.in ?? c.subset_of ?? c.date_between ?? [];
+        if (c.date_between) {
+          assert.ok([...ids].some((d) => d >= c.date_between[0] && d <= c.date_between[1]), `${m.id} ${c.id} has a passing date on screen`);
+          continue;
+        }
+        for (const w of wanted) assert.ok(ids.has(w), `${m.id}:${r.step}:${r.scenario_id} ${c.id} option ${w} is on screen`);
+      }
+    }
+  }
 });
 
 test('graded steps in the database match the steps in the app', { skip }, async () => {
