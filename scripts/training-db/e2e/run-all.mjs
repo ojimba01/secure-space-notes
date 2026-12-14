@@ -13,4 +13,6 @@ await setup({ reset: true, lock_enabled: false }); run('qa-review.mjs');
 await setup({ reset: true, lock_enabled: false }); run('billing.mjs');
 // Lock on: failures, resume on another device, then the rest, then unlocked.
 run('failures.mjs'); run('calendar-visit.mjs'); run('hsp.mjs'); run('unlocked.mjs');
+// Phone sizes, screen reader checks and the zero-module account (lock on).
+run('phone-a11y.mjs');
 await setup({ reset: true, lock_enabled: false });

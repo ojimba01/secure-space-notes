@@ -23,6 +23,7 @@ const RESPONSIBILITIES: { id: Responsibility; label: string }[] = [
   { id: 'casework', label: 'Casework' },
   { id: 'billing', label: 'Billing' },
   { id: 'qa_review', label: 'QA review' },
+  { id: 'none', label: 'No training' },
 ];
 
 export const TrainingCompletion: React.FC = () => {
@@ -77,6 +78,12 @@ export const TrainingCompletion: React.FC = () => {
       }
     }
     try {
+      // No training and the other responsibilities exclude each other.
+      if (on) {
+        for (const other of current.filter((x) => x.profile_id === p.profileId && (r === 'none') !== (x.responsibility === 'none'))) {
+          current = await setResponsibility(p.profileId, other.responsibility, false, current);
+        }
+      }
       setSet(await setResponsibility(p.profileId, r, on, current));
     } catch (e) {
       toast({ title: 'Could not save', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
@@ -122,7 +129,7 @@ export const TrainingCompletion: React.FC = () => {
                 </td>
                 <td className="py-3">
                   {mods.length === 0 ? (
-                    <span className="text-muted-foreground">None</span>
+                    <span className="text-muted-foreground">None. No client records while training is required.</span>
                   ) : (
                     <ul className="space-y-1">
                       {mods.map((m) => {

@@ -24,7 +24,8 @@ export const PROGRAM = {
 } as const;
 
 /** What a person does in their job, which decides their modules. */
-export type Responsibility = 'casework' | 'billing' | 'qa_review';
+/** 'none' is set on purpose for an account with no modules, such as a test user. */
+export type Responsibility = 'casework' | 'billing' | 'qa_review' | 'none';
 
 export type Screen = 'touchpoints' | 'calendar' | 'billing';
 
@@ -287,6 +288,7 @@ export const MODULES_FOR: Record<Responsibility, string[]> = {
   casework: ['record-contact', 'calendar-visit', 'hsp'],
   billing: ['billing'],
   qa_review: ['qa-review'],
+  none: [],
 };
 
 /** Whether a step is graded on the server. */

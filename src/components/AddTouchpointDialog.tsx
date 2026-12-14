@@ -101,6 +101,7 @@ const DurationInput: React.FC<{
     <div className="flex items-center gap-2">
       <Input
         id={`${idPrefix}-hours`}
+        aria-label={idPrefix === 'nj' ? 'NJHMIS duration, hours' : 'Duration, hours'}
         type="number"
         min={0}
         max={12}
@@ -111,6 +112,7 @@ const DurationInput: React.FC<{
       <span className="text-xs text-muted-foreground">hr</span>
       <Input
         id={`${idPrefix}-minutes`}
+        aria-label={idPrefix === 'nj' ? 'NJHMIS duration, minutes' : 'Duration, minutes'}
         type="number"
         min={0}
         max={59}
@@ -485,12 +487,12 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <FieldLabel hint="The date the contact happened.">Touchpoint date</FieldLabel>
-                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-9" />
+                <Input type="date" aria-label="Touchpoint date" value={date} onChange={(e) => setDate(e.target.value)} className="h-9" />
               </div>
               <div className="space-y-1.5">
                 <FieldLabel>Contact method</FieldLabel>
                 <Select value={contactMethod} onValueChange={setContactMethod}>
-                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-9" aria-label="Contact method"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {CONTACT_METHOD_OPTIONS.map((m) => (
                       <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
@@ -503,7 +505,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
             <div className="space-y-1.5">
               <FieldLabel>Touchpoint type</FieldLabel>
               <Select value={touchpointType} onValueChange={setTouchpointType}>
-                <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-9" aria-label="Touchpoint type"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {TOUCHPOINT_TYPES.map((t) => (
                     <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
@@ -526,7 +528,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
             <div className="space-y-1.5">
               <FieldLabel>Service Type</FieldLabel>
               <Select value={serviceType} onValueChange={setServiceType}>
-                <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-9" aria-label="NJHMIS service type"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {NJHMIS_SERVICE_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                 </SelectContent>
@@ -536,7 +538,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
             <div className="space-y-1.5">
               <FieldLabel>Location</FieldLabel>
               <Select value={location} onValueChange={setLocation}>
-                <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-9" aria-label="NJHMIS location"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {NJHMIS_LOCATIONS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}
                 </SelectContent>

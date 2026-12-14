@@ -19,8 +19,9 @@ import { asUser, trainingDb } from '../training-db/local.mjs';
 const PEOPLE = {
   'u-admin': { uuid: '00000000-0000-0000-0000-0000000000a1', profile: 'p-admin', role: 'superadmin' },
   'u-staff': { uuid: '00000000-0000-0000-0000-0000000000a2', profile: 'p-staff', role: 'employee' },
+  'u-test': { uuid: '00000000-0000-0000-0000-0000000000a3', profile: 'p-test', role: 'employee' },
 };
-const PROFILE_UUID = { 'p-admin': '10000000-0000-0000-0000-0000000000a1', 'p-staff': '10000000-0000-0000-0000-0000000000a2' };
+const PROFILE_UUID = { 'p-admin': '10000000-0000-0000-0000-0000000000a1', 'p-staff': '10000000-0000-0000-0000-0000000000a2', 'p-test': '10000000-0000-0000-0000-0000000000a3' };
 const toMock = (text) => {
   let out = text;
   for (const [id, p] of Object.entries(PEOPLE)) out = out.split(p.uuid).join(id);
@@ -40,8 +41,10 @@ insert into public.profiles (id, user_id, first_name) values
 insert into public.user_roles (user_id, role) values
   ${Object.values(PEOPLE).map((p) => `('${p.uuid}', '${p.role}')`).join(', ')};
 insert into public.clients (first_name, assigned_employee_id) values
-  ('Casey Example', '${PROFILE_UUID['p-staff']}'), ('Riley Placeholder', '${PROFILE_UUID['p-staff']}');
+  ('Casey Example', '${PROFILE_UUID['p-staff']}'), ('Riley Placeholder', '${PROFILE_UUID['p-staff']}'),
+  ('Avery Testclient', '${PROFILE_UUID['p-test']}');
 insert into public.client_contacts (client_id, note) select id, 'Made-up contact' from public.clients;
+insert into public.training_responsibilities (profile_id, responsibility) values ('${PROFILE_UUID['p-test']}', 'none');
 `;
 
 // clients and client_contacts are made-up rows here, readable through the same
@@ -101,7 +104,7 @@ export function trainingServer() {
         try {
           if (req.url.startsWith('/setup')) {
             if (input.reset) {
-              await db.exec('delete from public.training_attempts; delete from public.training_progress; delete from public.training_responsibilities;');
+              await db.exec('delete from public.training_attempts; delete from public.training_progress; delete from public.training_responsibilities where responsibility <> \'none\';');
             }
             await db.query('update public.training_settings set lock_enabled = coalesce($1, lock_enabled), effective_date = coalesce($2::date, effective_date)', [
               input.lock_enabled ?? null, input.effective_date ?? null,

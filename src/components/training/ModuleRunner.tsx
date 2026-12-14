@@ -50,7 +50,7 @@ const LoadFailed: React.FC<{ message: string; onRetry: () => void }> = ({ messag
   <div role="alert" className="flex min-h-[40vh] flex-col items-center justify-center gap-3 p-6 text-center">
     <CircleAlert className="h-8 w-8 text-destructive" aria-hidden />
     <p className="font-semibold">{message}</p>
-    <p className="text-sm text-muted-foreground">Your place is saved. Nothing has been marked complete.</p>
+    <p className="text-sm text-slate-600">Your place is saved. Nothing has been marked complete.</p>
     <div className="flex gap-2">
       <Button onClick={onRetry}>
         <RotateCcw className="mr-1.5 h-4 w-4" /> Retry
@@ -259,8 +259,8 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
     <div className="flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-40 flex flex-wrap items-center gap-3 border-b bg-card px-4 py-3 md:px-6">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-muted-foreground">{position}</p>
-          <h1 className="truncate text-lg font-semibold">{module.title}</h1>
+          <p className="text-xs font-medium text-slate-600">{position}</p>
+          <h1 className="text-lg font-semibold md:truncate">{module.title}</h1>
         </div>
         <Badge variant="secondary" className="bg-amber-100 text-amber-900">Practice: made-up records only</Badge>
         <Button variant="outline" size="sm" onClick={contactSupport}>
@@ -284,12 +284,12 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
       ) : (
         <>
           {step.kind === 'instruction' && (
-            <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 p-4 md:p-8">
+            <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 p-4 pb-24 md:p-8">
               <h2 className="text-2xl font-semibold">{step.title}</h2>
               <ul className="space-y-3 text-[15px]">
                 {step.points.map((p) => (
                   <li key={p} className="flex gap-2">
-                    <span aria-hidden className="text-muted-foreground">•</span>
+                    <span aria-hidden className="text-slate-600">•</span>
                     <span>{p}</span>
                   </li>
                 ))}
@@ -302,7 +302,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
           )}
 
           {step.kind === 'question' && (
-            <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 p-4 md:p-8">
+            <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 p-4 pb-24 md:p-8">
               <QuestionStep q={step} answer={choice} locked={!!grade} onAnswer={setChoice} />
               {result}
               {actions}
@@ -310,10 +310,10 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
           )}
 
           {review && reviewContent && (
-            <main className="mx-auto w-full max-w-5xl flex-1 space-y-5 p-4 md:p-8">
+            <main className="mx-auto w-full max-w-5xl flex-1 space-y-5 p-4 pb-24 md:p-8">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fictional records</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Fictional records</p>
                   <h2 className="text-xl font-semibold">{review.title}</h2>
                   <p className="mt-1 text-[15px] font-medium">{review.task}</p>
                 </div>
@@ -388,7 +388,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                 className="order-first space-y-4 border-b bg-muted/30 p-4 lg:order-last lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:w-[360px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-l"
               >
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                     {exercise.kind === 'practice' ? 'Practice' : 'Demonstration, scored'}
                   </p>
                   <h2 className="text-lg font-semibold">{exercise.title}</h2>
@@ -421,7 +421,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                 {actions}
               </aside>
 
-              <section aria-label="Practice screen" className="min-w-0 flex-1">
+              <section aria-label="Practice screen" className="min-w-0 flex-1 pb-24 lg:pb-0">
                 {attempt && (
                   <PracticeBoundary key={generation} onRetry={reseed}>
                     <PracticeScreen key={generation} screen={exercise.screen} />

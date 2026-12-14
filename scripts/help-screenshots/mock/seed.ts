@@ -11,10 +11,13 @@ const at = (n: number, h = 10) => `${day(n)}T${String(h).padStart(2, '0')}:00:00
 
 export const ADMIN = { user: 'u-admin', profile: 'p-admin' };
 export const STAFF = { user: 'u-staff', profile: 'p-staff' };
+/** A test account set to No training: no modules, no clients. */
+export const TEST = { user: 'u-test', profile: 'p-test' };
 
 const staff = [
   { id: 'p-admin', user_id: 'u-admin', first_name: 'Jordan', last_name: 'Price', email: 'jordan.price@example.org', role: 'superadmin' },
   { id: 'p-staff', user_id: 'u-staff', first_name: 'Taylor', last_name: 'Brooks', email: 'taylor.brooks@example.org', role: 'employee' },
+  { id: 'p-test', user_id: 'u-test', first_name: 'test', last_name: 'user', email: 'test.user@example.org', role: 'employee' },
   { id: 'p-riley', user_id: 'u-riley', first_name: 'Riley', last_name: 'Chen', email: 'riley.chen@example.org', role: 'employee' },
   { id: 'p-morgan', user_id: 'u-morgan', first_name: 'Morgan', last_name: 'Diaz', email: 'morgan.diaz@example.org', role: 'employee' },
   // A deactivated account, for the reactivate guide.

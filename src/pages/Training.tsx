@@ -16,7 +16,7 @@ import { ModuleRunner } from '@/components/training/ModuleRunner';
 import { TrainingCompletion } from '@/components/training/TrainingCompletion';
 import { MODULES, PROGRAM, type TrainingModule } from '@/lib/training/modules';
 import { isPassed, loadMyModules, loadProgress, TrainingNotInstalled, type ModuleProgress } from '@/lib/training/progress';
-import { useMyTrainee } from '@/hooks/useTrainingStatus';
+import { useMyTrainee, useTrainingLock } from '@/hooks/useTrainingStatus';
 
 const contactSupport = () => window.dispatchEvent(new Event('open-support'));
 
@@ -35,6 +35,7 @@ export default function Training() {
   const [accountOpen, setAccountOpen] = useState(false);
   /** A superadmin is assigned nothing; this lets them try any module. */
   const [tryAll, setTryAll] = useState(false);
+  const lock = useTrainingLock();
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -94,7 +95,7 @@ export default function Training() {
         </Button>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
+      <main className="mx-auto max-w-4xl space-y-6 p-4 pb-24 md:p-8">
         <p className="text-sm font-medium">
           Required from {format(new Date(`${PROGRAM.effectiveDate}T12:00:00`), 'MMMM d, yyyy')} · {done} of {shown.length} complete
         </p>
@@ -119,11 +120,12 @@ export default function Training() {
             </div>
           </div>
         ) : loading || !me ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <p className="text-sm text-slate-600">Loading…</p>
         ) : shown.length === 0 ? (
           <Card>
             <CardContent className="space-y-3 p-5 text-sm">
               <p>No training is assigned to you.</p>
+              {lock === 'locked' && <p>Client records stay closed until an admin assigns your training and you pass it.</p>}
               {isSuperadmin && (
                 <Button variant="outline" size="sm" onClick={() => setTryAll(true)}>Try every module</Button>
               )}
@@ -140,7 +142,7 @@ export default function Training() {
                   <CardContent className="flex flex-wrap items-center gap-4 p-5">
                     <div className="min-w-0 flex-1">
                       <h2 className="text-lg font-semibold">{m.title}</h2>
-                      <p className="text-sm text-muted-foreground">
+                      <p className="text-sm text-slate-600">
                         About {m.minutes} minutes · Version {m.version}
                       </p>
                     </div>

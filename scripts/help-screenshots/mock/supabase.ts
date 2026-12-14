@@ -6,12 +6,13 @@
 // the administrator by default. ?signedout shows the sign-in page.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { makeFrom, type Tables } from './query';
-import { ADMIN, STAFF, seed } from './seed';
+import { ADMIN, STAFF, TEST, seed } from './seed';
 
 const params = new URLSearchParams(window.location.search);
 if (params.get('as')) sessionStorage.setItem('helpShotsAs', params.get('as')!);
 if (params.has('signedout')) sessionStorage.setItem('helpShotsSignedOut', '1');
-const who = sessionStorage.getItem('helpShotsAs') === 'staff' ? STAFF : ADMIN;
+const asWho = sessionStorage.getItem('helpShotsAs');
+const who = asWho === 'staff' ? STAFF : asWho === 'test' ? TEST : ADMIN;
 const signedOut = sessionStorage.getItem('helpShotsSignedOut') === '1';
 
 const db: Tables = seed();
@@ -32,7 +33,7 @@ if (sessionStorage.getItem('helpShotsTours') !== '1') {
 (window as any).__helpDb = db;
 const log = (m: string) => console.debug('[mock]', m);
 
-const user = { id: who.user, email: who === STAFF ? 'taylor.brooks@example.org' : 'jordan.price@example.org', user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '' };
+const user = { id: who.user, email: who === STAFF ? 'taylor.brooks@example.org' : who === TEST ? 'test.user@example.org' : 'jordan.price@example.org', user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '' };
 const session = signedOut ? null : { user, access_token: 'mock', refresh_token: 'mock', expires_in: 3600, token_type: 'bearer' };
 
 /** The blank template each saved form opens as. */

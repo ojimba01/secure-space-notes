@@ -1,0 +1,27 @@
+{
+  "read_from": "live database, pg_proc, 2026-12-14 (read only)",
+  "note": "Security definer functions in public that signed-in people can call, trigger functions left out.",
+  "functions": [
+    "activate_user", "can_access_client_files", "can_view_staff_activity", "close_case", "create_audit_log",
+    "deactivate_user", "end_visit", "file_client_file_as_form", "filed_claim_phase", "form_type_hidden_from_staff",
+    "get_profile_id", "has_role", "is_admin", "is_assigned_to_client", "is_case_closed", "is_superadmin",
+    "is_user_active", "reassign_client", "rotate_calendar_feed_token", "set_employee_admin",
+    "staff_activity_changes", "staff_activity_client_names", "staff_activity_people", "start_staff_activity",
+    "start_visit", "sync_client_billing_cycles", "sync_client_billing_cycles_authorized", "touch_staff_activity"
+  ],
+  "tables_without_the_training_rule": {
+    "display_settings": "screen settings, no client information",
+    "feature_views": "which announcements a person saw",
+    "onboarding_content": "app tour text",
+    "profiles": "staff names, needed to show who is signed in",
+    "support_tickets": "support must work while locked",
+    "support_ticket_messages": "support must work while locked",
+    "tutorial_steps": "app tour text",
+    "user_onboarding": "a person's own tour progress",
+    "user_roles": "needed to work out the person's modules",
+    "user_tutorial_progress": "a person's own tour progress"
+  },
+  "views": [],
+  "buckets": { "client-files": "training rule", "form-templates": "blank forms, no client information", "signatures": "staff signatures", "support-attachments": "support must work while locked" },
+  "realtime": ["support_tickets"]
+}

@@ -53,7 +53,7 @@ create table if not exists public.training_scenarios (
 -- only their rows count; otherwise responsibilities come from their role.
 create table if not exists public.training_responsibilities (
   profile_id uuid not null references public.profiles (id) on delete cascade,
-  responsibility text not null check (responsibility in ('casework', 'billing', 'qa_review')),
+  responsibility text not null check (responsibility in ('casework', 'billing', 'qa_review', 'none')),
   set_by uuid default auth.uid(),
   created_at timestamptz not null default now(),
   primary key (profile_id, responsibility)
@@ -133,7 +133,8 @@ returns text[] language sql stable security definer set search_path = public as 
   )
   select case
     when _user_id is null or public.is_superadmin(_user_id) then '{}'::text[]
-    when (select list from explicit) is not null then (select list from explicit)
+    -- 'none' gives an account no modules (a test user); it is then not cleared.
+    when (select list from explicit) is not null then array_remove((select list from explicit), 'none')
     else array_remove(array[
       case when public.has_role(_user_id, 'employee')
              or exists (select 1 from public.clients c join p on p.id = c.assigned_employee_id
@@ -163,15 +164,28 @@ returns boolean language sql stable security definer set search_path = public as
     not s.lock_enabled
     or (now() at time zone 'America/New_York')::date < s.effective_date
     or public.is_superadmin(_user_id)
-    or not exists (select 1 from public.training_assigned_modules(_user_id) a where a.passed_at is null)
+    -- An account with no assigned modules is not cleared: having nothing to
+    -- pass must never open client records. Superadmins are the only exemption.
+    or (exists (select 1 from public.training_assigned_modules(_user_id))
+        and not exists (select 1 from public.training_assigned_modules(_user_id) a where a.passed_at is null))
   from public.training_settings s
 $$;
 
 -- For server functions that read or change client information.
 create or replace function public.require_training_cleared()
 returns void language plpgsql stable security definer set search_path = public as $$
+declare
+  claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 begin
-  if auth.uid() is not null and not public.training_cleared(auth.uid()) then
+  -- No request at all (a cron job, a trigger outside a request) or the
+  -- service key (edge functions, which check the person themselves): allowed.
+  if claims is null or claims->>'role' = 'service_role' then
+    return;
+  end if;
+  if auth.uid() is null then
+    raise exception 'Sign in first.' using errcode = '42501';
+  end if;
+  if not public.training_cleared(auth.uid()) then
     raise exception 'Complete your required training first.' using errcode = '42501';
   end if;
 end $$;
@@ -383,7 +397,7 @@ grant execute on function public.start_training_exercise(text, integer) to authe
 grant execute on function public.submit_training_exercise(uuid, jsonb) to authenticated;
 grant execute on function public.save_training_position(text, integer) to authenticated;
 grant execute on function public.training_assigned_modules(uuid) to authenticated;
-grant execute on function public.training_cleared(uuid) to authenticated;
+grant execute on function public.training_cleared(uuid) to authenticated, service_role;
 grant execute on function public.require_training_cleared() to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -423,13 +437,6 @@ create policy "required training for client files" on storage.objects
   using (bucket_id <> 'client-files' or (select public.training_cleared(auth.uid())))
   with check (bucket_id <> 'client-files' or (select public.training_cleared(auth.uid())));
 
--- Server functions that bypass row rules (security definer) and that people
--- call directly each get this as their first line:
---   perform public.require_training_cleared();
--- close_case, end_visit, start_visit, file_client_file_as_form,
--- reassign_client, staff_activity_changes, staff_activity_client_names,
--- staff_activity_people, start_staff_activity, touch_staff_activity,
--- sync_client_billing_cycles, sync_client_billing_cycles_authorized,
--- filed_claim_phase, rotate_calendar_feed_token.
--- Edge functions that return client information call
--- rpc('require_training_cleared') with the caller's token before any read.
+-- Server functions that skip row rules (security definer) are guarded in
+-- docs/required-learning-2027-guards.sql, which runs after this file.
+-- Edge functions check the person themselves (calendar-feed, compliance-cron).

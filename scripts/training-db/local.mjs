@@ -12,10 +12,12 @@ const read = (f) => readFileSync(path.join(root, f), 'utf8');
 
 export const STUB = `
 create role authenticated;
+create role anon;
+create role service_role;
 create schema auth;
 create table auth.users (id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$
-  select nullif(current_setting('request.jwt.claims', true)::json->>'sub', '')::uuid $$;
+  select nullif(nullif(current_setting('request.jwt.claims', true), '')::json->>'sub', '')::uuid $$;
 create schema storage;
 create table storage.objects (id serial primary key, bucket_id text, name text);
 alter table storage.objects enable row level security;
@@ -78,6 +80,32 @@ export async function trainingDb(PGlite, people = '') {
   await db.exec(GRANTS);
   if (people) await db.exec(people);
   return db;
+}
+
+/** The same database with the live functions' stand-ins and their training check. */
+export async function guardedDb(PGlite, people = '') {
+  const db = await trainingDb(PGlite);
+  await db.exec(read('scripts/training-db/standins.sql'));
+  await db.exec(read('docs/required-learning-2027-guards.sql'));
+  if (people) await db.exec(people);
+  return db;
+}
+
+/** Run one statement as a signed-out visitor (the anon key). */
+export async function asAnon(db, sql, params = []) {
+  await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ role: 'anon' })]);
+  await db.exec('set role anon');
+  try {
+    return (await db.query(sql, params)).rows;
+  } finally {
+    await db.exec('reset role');
+  }
+}
+
+/** Run one statement as the server itself: a cron job, with no request. */
+export async function asServer(db, sql, params = []) {
+  await db.query(`select set_config('request.jwt.claims', '', false)`);
+  return (await db.query(sql, params)).rows;
 }
 
 /** Run one statement as a signed-in person, as Supabase would. */
