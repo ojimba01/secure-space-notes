@@ -343,6 +343,23 @@ export function recentDiagnostics(): Diagnostic[] {
   }
 }
 
+/**
+ * The Support references a person typed in a message: a six-character code
+ * after the word "reference", or any six-character code that mixes letters
+ * and digits. Ordinary words are not taken for references.
+ */
+export function typedReferences(text: string): string[] {
+  const found = new Set<string>();
+  const code = '[A-HJKMNP-Z2-9]{6}';
+  for (const m of text.matchAll(new RegExp(`reference\\s*(?:number)?\\s*[:#]?\\s*(${code})\\b`, 'gi'))) {
+    found.add(m[1].toUpperCase());
+  }
+  for (const m of text.toUpperCase().matchAll(new RegExp(`\\b(${code})\\b`, 'g'))) {
+    if (/[A-Z]/.test(m[1]) && /\d/.test(m[1])) found.add(m[1]);
+  }
+  return [...found];
+}
+
 /** Forget every kept error. Called at sign-out, because the details can name clients. */
 export function clearDiagnostics(): void {
   try {

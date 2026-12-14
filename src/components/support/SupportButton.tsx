@@ -4,7 +4,7 @@
 // recording of the screen, or a file. Support is emailed straight away, and
 // replies come back here, with a dot on the button when there is a new one.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { describeError, recentDiagnostics, type Diagnostic } from '@/lib/errorMessages';
+import { describeError, recentDiagnostics, typedReferences, type Diagnostic } from '@/lib/errorMessages';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useLocation } from 'react-router-dom';
 import { FocusScope } from '@radix-ui/react-focus-scope';
@@ -93,6 +93,8 @@ export const SupportButton: React.FC = () => {
     typed.forEach((d) => autoTicked.current.add(d.reference));
     setChosenRefs((all) => new Set([...all, ...typed.map((d) => d.reference)]));
   }, [message, errorRecords]);
+  // A typed reference with no record in this browser: expired or cleared at sign-out.
+  const unknownRefs = typedReferences(message).filter((r) => !errorRecords.some((d) => d.reference === r));
   const [sending, setSending] = useState(false);
   const [askAttach, setAskAttach] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -556,6 +558,11 @@ export const SupportButton: React.FC = () => {
                     maxLength={4000}
                     className={FIRM}
                   />
+                  {unknownRefs.length > 0 && (
+                    <p id="support-reference-not-found" role="status" className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+                      <span className="font-semibold">No details found for this reference.</span> It may have expired or been cleared when you signed out. You can still send the request; describe what you were doing and what happened.
+                    </p>
+                  )}
                   <div className="grid grid-cols-3 gap-2">
                     <Button variant="outline" size="sm" className={`h-auto flex-col gap-1 py-2 shadow-sm ${FIRM}`} onClick={() => void screenshot()} disabled={capturing}>
                       {capturing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}

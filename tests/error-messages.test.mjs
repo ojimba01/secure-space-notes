@@ -273,3 +273,10 @@ test('a record older than 24 hours is no longer offered or kept', () => {
   assert.ok(!localStorage.getItem('error-diagnostics').includes(old.reference));
   m.clearDiagnostics();
 });
+
+test('typed Support references are found, and ordinary words are not', () => {
+  assert.deepEqual(m.typedReferences('Adding a client failed yesterday. Reference F8EZF2.'), ['F8EZF2']);
+  assert.deepEqual(m.typedReferences('Support reference: drmenq'), ['DRMENQ']);
+  assert.deepEqual(m.typedReferences('codes 9STZ8Q and P3ZVXY'), ['9STZ8Q', 'P3ZVXY']);
+  assert.deepEqual(m.typedReferences('The UPDATE button did nothing for Member ID 123456.'), []);
+});
