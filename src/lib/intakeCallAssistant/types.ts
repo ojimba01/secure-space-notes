@@ -20,33 +20,51 @@ export interface TranscriptLine {
 }
 
 /**
- * Consent is asked before recording starts, so the request and the answer are
- * not in the recording. Staff record them here. Once recording starts, staff
- * say so and the member confirms; that exchange is the first recorded line.
+ * The member's consent, logged by staff before recording starts. This log is
+ * the consent. Nothing said after recording starts can stand in for it.
  */
 export interface ConsentRecord {
   /** The staff member who asked. */
   askedBy: string;
-  /** When they asked, before recording started (ISO). */
+  /** When they asked (ISO). */
   askedAt: string;
-  /** The approved consent wording that was read, by version. */
+  /** When the answer was logged (ISO). Must be before recording started. */
+  loggedAt: string;
+  /** The consent wording that was read, by version. */
   wordingVersion: string;
   answer: 'yes' | 'no';
-  /** The staff line, right after recording starts, that asks the member to confirm. */
-  confirmationLineId: string | null;
 }
 
 export interface Transcript {
   /** Made-up calls only until recording is approved. */
   fictional: true;
   consent: ConsentRecord | null;
+  /** When recording started (ISO), or null when nothing was recorded. */
+  recordingStartedAt: string | null;
+  /**
+   * Optional: the staff line, once recording starts, that says so and asks the
+   * member to confirm. A No here stops the assistant; a Yes adds nothing to
+   * the logged consent. Whether to use it at all is for counsel.
+   */
+  confirmationLineId: string | null;
   lines: TranscriptLine[];
 }
+
+export type ConsentStatus =
+  /** Yes, logged before recording started. The only status that allows suggestions. */
+  | 'logged'
+  | 'not_logged'
+  | 'declined'
+  /** Logged at or after the start of recording: does not count. */
+  | 'logged_late'
+  /** The member said no when asked to confirm on the recording. */
+  | 'withdrawn';
 
 /** A passage removed from the transcript before it was stored or sent anywhere. */
 export interface Redaction {
   lineId: string;
-  kind: 'ssn';
+  /** 'ssn': removed by the rules. 'reported': a staff member reported a number the rules missed. */
+  kind: 'ssn' | 'reported';
   /** How many characters were removed. The removed words are never kept. */
   length: number;
 }

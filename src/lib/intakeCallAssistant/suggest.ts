@@ -6,7 +6,7 @@
 // dropped, whoever proposed it.
 import { FIELD_INFO, FIELD_RULES, SHORT_LABEL, VERIFY_TEXT_FIELDS, type CallRule, type Picker } from './mapping';
 import { redactTranscript } from './redact';
-import type { AnswerKind, Decision, Suggestion, Transcript, TranscriptLine } from './types';
+import type { AnswerKind, ConsentStatus, Decision, Suggestion, Transcript, TranscriptLine } from './types';
 
 /** Below this, the provider was unsure of the words. */
 export const LOW_CONFIDENCE = 0.85;
@@ -146,15 +146,23 @@ export function displayValue(field: string, kind: AnswerKind, value: string | nu
 }
 
 /**
- * The member agreed before recording started (the staff member's record) and
- * confirmed it once recording began (the first recorded exchange).
+ * Where consent stands. Only a Yes logged before recording started counts;
+ * a recorded confirmation never stands in for it, but a No there stops the
+ * assistant.
  */
-export function consentGiven(transcript: Transcript): boolean {
+export function consentStatus(transcript: Transcript): ConsentStatus {
   const c = transcript.consent;
-  if (!c || c.answer !== 'yes' || !c.confirmationLineId) return false;
-  const qa = questionAnswers(transcript.lines).find((q) => q.question.id === c.confirmationLineId);
-  return !!qa && readYesNo(qa.answer.map((l) => l.text).join(' ')) === 'Yes';
+  if (!c) return 'not_logged';
+  if (c.answer !== 'yes') return 'declined';
+  if (!transcript.recordingStartedAt || Date.parse(c.loggedAt) >= Date.parse(transcript.recordingStartedAt)) return 'logged_late';
+  if (transcript.confirmationLineId) {
+    const qa = questionAnswers(transcript.lines).find((q) => q.question.id === transcript.confirmationLineId);
+    if (qa && readYesNo(qa.answer.map((l) => l.text).join(' ')) === 'No') return 'withdrawn';
+  }
+  return 'logged';
 }
+
+export const consentGiven = (transcript: Transcript): boolean => consentStatus(transcript) === 'logged';
 
 /** Why a value must be checked before Accept, or null. */
 function verifyReason(field: string, kind: AnswerKind, answer: TranscriptLine[]): string | null {
@@ -175,7 +183,7 @@ export function suggestAnswers(transcript: Transcript, current: Record<string, s
   if (!consentGiven(transcript)) return [];
   // Suggestions are only ever read from the redacted transcript.
   const safe = redactTranscript(transcript).transcript;
-  const qas = questionAnswers(safe.lines).filter((qa) => qa.question.id !== transcript.consent?.confirmationLineId);
+  const qas = questionAnswers(safe.lines).filter((qa) => qa.question.id !== transcript.confirmationLineId);
   const out: Suggestion[] = [];
   for (const rule of FIELD_RULES) {
     if (rule.source !== 'call') continue;

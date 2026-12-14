@@ -115,16 +115,45 @@ test('names, numbers, dates, IDs, addresses and unsure lines need a check before
   assert.deepEqual(approvedAnswers(suggestions, { birth_certificate: ok('accepted') }), { birth_certificate: 'Yes' });
 });
 
-test('consent: asked before recording, confirmed once it starts, or no suggestions', () => {
+test('consent: only a Yes logged before recording counts; a recorded confirmation never replaces it', () => {
+  assert.equal(mod.consentStatus(FICTIONAL_CALL), 'logged');
   assert.ok(suggestions.length > 0);
-  // The consent request is not in the recording; the first line is the confirmation.
-  assert.match(FICTIONAL_CALL.lines[0].text, /recording has started/i);
-  assert.equal(FICTIONAL_CALL.consent.confirmationLineId, FICTIONAL_CALL.lines[0].id);
-  const notConfirmed = { ...FICTIONAL_CALL, lines: FICTIONAL_CALL.lines.map((l) => (l.id === 'L2' ? { ...l, text: 'No, please stop.' } : l)) };
-  assert.deepEqual(suggestAnswers(notConfirmed, {}), []);
-  assert.deepEqual(suggestAnswers({ ...FICTIONAL_CALL, consent: { ...FICTIONAL_CALL.consent, answer: 'no' } }, {}), []);
+  // No log: a recorded Yes is not consent.
+  assert.equal(mod.consentStatus({ ...FICTIONAL_CALL, consent: null }), 'not_logged');
   assert.deepEqual(suggestAnswers({ ...FICTIONAL_CALL, consent: null }, {}), []);
-  assert.deepEqual(suggestAnswers({ ...FICTIONAL_CALL, consent: { ...FICTIONAL_CALL.consent, confirmationLineId: null } }, {}), []);
+  // Logged No.
+  assert.equal(mod.consentStatus({ ...FICTIONAL_CALL, consent: { ...FICTIONAL_CALL.consent, answer: 'no' } }), 'declined');
+  // Logged at or after the start of recording.
+  const late = { ...FICTIONAL_CALL, consent: { ...FICTIONAL_CALL.consent, loggedAt: FICTIONAL_CALL.recordingStartedAt } };
+  assert.equal(mod.consentStatus(late), 'logged_late');
+  assert.deepEqual(suggestAnswers(late, {}), []);
+  assert.equal(mod.consentStatus({ ...FICTIONAL_CALL, recordingStartedAt: null }), 'logged_late');
+  // A No on the recording stops the assistant.
+  const withdrawn = { ...FICTIONAL_CALL, lines: FICTIONAL_CALL.lines.map((l) => (l.id === 'L2' ? { ...l, text: 'No, please stop.' } : l)) };
+  assert.equal(mod.consentStatus(withdrawn), 'withdrawn');
+  assert.deepEqual(suggestAnswers(withdrawn, {}), []);
+  // No recorded confirmation: the logged consent still stands on its own.
+  assert.equal(mod.consentStatus({ ...FICTIONAL_CALL, confirmationLineId: null }), 'logged');
+});
+
+test('a line staff report is removed whole and logged without its words', () => {
+  const { transcript, redactions } = mod.removeReportedLines(FICTIONAL_CALL, new Set(['L28']));
+  assert.equal(transcript.lines.find((l) => l.id === 'L28').text, mod.REPORTED_REMOVED);
+  assert.deepEqual(Object.keys(redactions[0]).sort(), ['kind', 'length', 'lineId']);
+  assert.equal(redactions[0].kind, 'reported');
+  const after = suggestAnswers(transcript, FICTIONAL_CURRENT_ANSWERS);
+  assert.ok(after.every((s) => !s.evidence.quote.includes('967')), 'nothing is read from a removed line');
+});
+
+test('the prototype calls no outside service', async () => {
+  const { readdir, readFile } = await import('node:fs/promises');
+  const dirs = ['src/lib/intakeCallAssistant', 'src/components/intakeCallAssistant', 'prototypes/intake-call-assistant'];
+  for (const dir of dirs) {
+    for (const f of await readdir(dir)) {
+      const code = await readFile(`${dir}/${f}`, 'utf8');
+      assert.doesNotMatch(code, /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|supabase|anthropic|functions\.invoke|https?:\/\/(?!localhost)/i, `${dir}/${f}`);
+    }
+  }
 });
 
 test('a spoken SSN is removed before anything reads the transcript', () => {

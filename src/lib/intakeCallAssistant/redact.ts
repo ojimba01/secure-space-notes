@@ -53,3 +53,21 @@ export function redactTranscript(transcript: Transcript): { transcript: Transcri
   });
   return { transcript: { ...transcript, lines }, redactions };
 }
+
+export const REPORTED_REMOVED = '[Removed: reported by staff]';
+
+/**
+ * Lines a staff member reported because they still hold an SSN the rules
+ * missed: the whole line is removed from the copy everyone reads, and each
+ * report is logged like a removal. The rules then get a new test for the
+ * pattern they missed.
+ */
+export function removeReportedLines(transcript: Transcript, lineIds: ReadonlySet<string>): { transcript: Transcript; redactions: Redaction[] } {
+  const redactions: Redaction[] = [];
+  const lines = transcript.lines.map((line) => {
+    if (!lineIds.has(line.id)) return line;
+    redactions.push({ lineId: line.id, kind: 'reported', length: line.text.length });
+    return { ...line, text: REPORTED_REMOVED };
+  });
+  return { transcript: { ...transcript, lines }, redactions };
+}

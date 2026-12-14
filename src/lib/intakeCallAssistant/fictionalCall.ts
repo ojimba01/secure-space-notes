@@ -5,8 +5,9 @@ import type { Transcript, TranscriptLine } from './types';
 
 type Raw = [TranscriptLine['speaker'], number, string, Partial<Pick<TranscriptLine, 'confidence' | 'speakerUncertain'>>?];
 
-// Consent was asked before recording started (see FICTIONAL_CALL.consent);
-// the recording opens with staff saying so and the member confirming.
+// Consent was asked and logged before recording started (FICTIONAL_CALL.consent).
+// The recording opens with staff saying it has started; that exchange is not
+// the consent.
 const raw: Raw[] = [
   ['staff', 0, 'The recording has started. Before I started it, you agreed to have this call recorded. Is that still okay?'],
   ['member', 6, 'Yes, that is fine.'],
@@ -74,10 +75,12 @@ export const FICTIONAL_CALL: Transcript = {
   consent: {
     askedBy: 'Alex (case manager)',
     askedAt: '2026-12-14T15:00:00-05:00',
-    wordingVersion: 'Draft 1, not yet approved by counsel',
+    loggedAt: '2026-12-14T15:00:40-05:00',
+    wordingVersion: 'Draft 1, not approved by counsel',
     answer: 'yes',
-    confirmationLineId: 'L1',
   },
+  recordingStartedAt: '2026-12-14T15:01:00-05:00',
+  confirmationLineId: 'L1',
   lines: raw.map(([speaker, at, text, extra], i) => ({ id: `L${i + 1}`, speaker, at, text, ...extra })),
 };
 

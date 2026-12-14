@@ -9,21 +9,28 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { redactTranscript } from '@/lib/intakeCallAssistant/redact';
+import { REPORTED_REMOVED, redactTranscript, removeReportedLines } from '@/lib/intakeCallAssistant/redact';
 import {
   LOW_CONFIDENCE,
   approvedAnswers,
-  consentGiven,
+  consentStatus,
   decisionStands,
   displayValue,
   shortLabel,
   suggestAnswers,
   suggestedSummary,
 } from '@/lib/intakeCallAssistant/suggest';
-import type { CheckSource, Decision, Suggestion, Transcript, TranscriptLine } from '@/lib/intakeCallAssistant/types';
+import type { CheckSource, ConsentStatus, Decision, Suggestion, Transcript, TranscriptLine } from '@/lib/intakeCallAssistant/types';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+const CONSENT_PROBLEM: Record<Exclude<ConsentStatus, 'logged'>, string> = {
+  not_logged: 'No consent logged',
+  declined: 'Consent declined',
+  logged_late: 'Consent logged after recording started',
+  withdrawn: 'Member withdrew consent on recording',
+};
 
 const CHECKS: { value: CheckSource; label: string }[] = [
   { value: 'audio', label: 'Audio' },
@@ -40,16 +47,21 @@ interface Props {
 }
 
 export const IntakeCallAssistant: React.FC<Props> = ({ transcript, current }) => {
+  // Lines staff reported because the rules missed an SSN are removed whole.
+  const [reported, setReported] = useState<Set<string>>(new Set());
+  const afterReports = useMemo(() => removeReportedLines(transcript, reported), [transcript, reported]);
   // Everything on screen reads the redacted copy; the original is never shown.
-  const { transcript: safe, redactions } = useMemo(() => redactTranscript(transcript), [transcript]);
-  const suggestions = useMemo(() => suggestAnswers(transcript, current), [transcript, current]);
+  const { transcript: safe, redactions: ruleRedactions } = useMemo(() => redactTranscript(afterReports.transcript), [afterReports]);
+  const redactions = [...ruleRedactions, ...afterReports.redactions];
+  const suggestions = useMemo(() => suggestAnswers(afterReports.transcript, current), [afterReports, current]);
   const summary = useMemo(() => suggestedSummary(suggestions), [suggestions]);
   const byId = useMemo(() => new Map(safe.lines.map((l) => [l.id, l])), [safe]);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [focus, setFocus] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>('answers');
   const approved = approvedAnswers(suggestions, decisions);
-  const consented = consentGiven(transcript);
+  const consent = consentStatus(transcript);
+  const report = (id: string) => setReported((all) => new Set(all).add(id));
   const actionable = suggestions.filter((s) => s.state === 'fill' || s.state === 'conflict').length;
 
   const decide = (field: string, d: Decision | null) =>
@@ -76,25 +88,25 @@ export const IntakeCallAssistant: React.FC<Props> = ({ transcript, current }) =>
         <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3 lg:px-6">
           <h1 className="text-lg font-semibold">Intake call assistant</h1>
           {transcript.fictional && <Badge variant="secondary">Fictional call</Badge>}
-          {consented && transcript.consent ? (
+          {consent === 'logged' && transcript.consent ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span>
                   <Badge variant="outline" className="border-emerald-600 text-emerald-700">
-                    Consent {time(transcript.consent.askedAt)}, confirmed on recording
+                    Consent logged {time(transcript.consent.loggedAt)}, before recording
                   </Badge>
                 </span>
               </TooltipTrigger>
               <TooltipContent>
-                Asked by {transcript.consent.askedBy} before recording. Wording: {transcript.consent.wordingVersion}
+                Asked by {transcript.consent.askedBy}. Wording: {transcript.consent.wordingVersion}
               </TooltipContent>
             </Tooltip>
           ) : (
-            <Badge variant="destructive">No consent</Badge>
+            <Badge variant="destructive">{CONSENT_PROBLEM[consent as Exclude<ConsentStatus, 'logged'>]}</Badge>
           )}
           {redactions.length > 0 && (
             <Badge variant="outline" className="border-amber-600 text-amber-800">
-              {redactions.length === 1 ? '1 SSN removed' : `${redactions.length} SSNs removed`} · Incident logged
+              {redactions.length === 1 ? '1 SSN removed' : `${redactions.length} SSNs removed`} · {redactions.length === 1 ? 'Incident' : 'Incidents'} logged
             </Badge>
           )}
           <span className="ml-auto hidden text-sm text-muted-foreground sm:inline">
@@ -124,11 +136,22 @@ export const IntakeCallAssistant: React.FC<Props> = ({ transcript, current }) =>
                 <li
                   key={l.id}
                   id={`line-${l.id}`}
-                  className={cn('grid grid-cols-[2.75rem_6.75rem_1fr] gap-2 rounded px-2 py-1', lit.has(l.id) && 'bg-amber-100 ring-1 ring-amber-400')}
+                  className={cn('group grid grid-cols-[2.75rem_6.75rem_1fr_auto] gap-2 rounded px-2 py-1', lit.has(l.id) && 'bg-amber-100 ring-1 ring-amber-400')}
                 >
                   <span className="tabular-nums text-muted-foreground">{clock(l.at)}</span>
                   <Speaker line={l} />
                   <LineText line={l} />
+                  {l.text !== REPORTED_REMOVED ? (
+                    <button
+                      type="button"
+                      onClick={() => report(l.id)}
+                      className="self-start text-xs text-muted-foreground hover:text-destructive lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100"
+                    >
+                      Report SSN
+                    </button>
+                  ) : (
+                    <span />
+                  )}
                 </li>
               ))}
             </ol>
@@ -208,10 +231,10 @@ const Speaker: React.FC<{ line: TranscriptLine }> = ({ line }) => (
 
 const LineText: React.FC<{ line: TranscriptLine }> = ({ line }) => (
   <span>
-    {line.text.split(/(\[SSN removed\])/).map((part, i) =>
-      part === '[SSN removed]' ? (
+    {line.text.split(/(\[SSN removed\]|\[Removed: reported by staff\])/).map((part, i) =>
+      part === '[SSN removed]' || part === REPORTED_REMOVED ? (
         <span key={i} className="rounded bg-amber-100 px-1 text-amber-900">
-          SSN removed
+          {part === REPORTED_REMOVED ? 'Line removed: SSN reported' : 'SSN removed'}
         </span>
       ) : (
         part
