@@ -4,8 +4,12 @@
 // version may ask a model for suggestions instead; its output goes through the
 // same grounded() check, so a value that the quoted words do not say is
 // dropped, whoever proposed it.
-import { FIELD_INFO, FIELD_RULES, SHORT_LABEL, type CallRule, type Picker } from './mapping';
+import { FIELD_INFO, FIELD_RULES, SHORT_LABEL, VERIFY_TEXT_FIELDS, type CallRule, type Picker } from './mapping';
+import { redactTranscript } from './redact';
 import type { AnswerKind, Decision, Suggestion, Transcript, TranscriptLine } from './types';
+
+/** Below this, the provider was unsure of the words. */
+export const LOW_CONFIDENCE = 0.85;
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const NUMBER_WORDS: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6' };
@@ -141,10 +145,26 @@ export function displayValue(field: string, kind: AnswerKind, value: string | nu
   return value;
 }
 
-/** The member said yes when asked to agree to the recording. */
+/**
+ * The member agreed before recording started (the staff member's record) and
+ * confirmed it once recording began (the first recorded exchange).
+ */
 export function consentGiven(transcript: Transcript): boolean {
-  const qa = questionAnswers(transcript.lines).find((q) => q.question.id === transcript.consentLineId);
+  const c = transcript.consent;
+  if (!c || c.answer !== 'yes' || !c.confirmationLineId) return false;
+  const qa = questionAnswers(transcript.lines).find((q) => q.question.id === c.confirmationLineId);
   return !!qa && readYesNo(qa.answer.map((l) => l.text).join(' ')) === 'Yes';
+}
+
+/** Why a value must be checked before Accept, or null. */
+function verifyReason(field: string, kind: AnswerKind, answer: TranscriptLine[]): string | null {
+  if (answer.some((l) => l.speakerUncertain)) return 'Unsure who spoke';
+  if (answer.some((l) => (l.confidence ?? 1) < LOW_CONFIDENCE)) return 'Unclear audio';
+  if (kind === 'phone') return 'Phone number';
+  if (kind === 'date') return 'Date';
+  if (kind === 'money' || kind === 'number') return 'Number';
+  if (VERIFY_TEXT_FIELDS.has(field)) return /address/.test(field) ? 'Address' : /number/.test(field) ? 'ID' : 'Name';
+  return null;
 }
 
 /**
@@ -153,7 +173,9 @@ export function consentGiven(transcript: Transcript): boolean {
  */
 export function suggestAnswers(transcript: Transcript, current: Record<string, string> = {}): Suggestion[] {
   if (!consentGiven(transcript)) return [];
-  const qas = questionAnswers(transcript.lines).filter((qa) => qa.question.id !== transcript.consentLineId);
+  // Suggestions are only ever read from the redacted transcript.
+  const safe = redactTranscript(transcript).transcript;
+  const qas = questionAnswers(safe.lines).filter((qa) => qa.question.id !== transcript.consent?.confirmationLineId);
   const out: Suggestion[] = [];
   for (const rule of FIELD_RULES) {
     if (rule.source !== 'call') continue;
@@ -168,6 +190,7 @@ export function suggestAnswers(transcript: Transcript, current: Record<string, s
     const value = read.value !== null && grounded(rule.kind, read.value, quote, rule.field) ? read.value : null;
     const info = FIELD_INFO.get(rule.field);
     const existing = (current[rule.field] ?? '').trim();
+    const why = value === null ? null : verifyReason(rule.field, rule.kind, qa.answer);
     out.push({
       field: rule.field,
       label: info?.label ?? rule.field,
@@ -179,24 +202,29 @@ export function suggestAnswers(transcript: Transcript, current: Record<string, s
       current: existing || null,
       state: value === null ? 'unclear' : !existing ? 'fill' : existing === value ? 'same' : 'conflict',
       reason: value === null ? read.reason ?? 'The answer does not say this.' : undefined,
+      mustVerify: !!why,
+      verifyReason: why ?? undefined,
     });
   }
   return out;
 }
 
+/** The decision counts: a value that must be checked needs what it was checked against. */
+export function decisionStands(s: Suggestion, d: Decision | undefined): boolean {
+  if (!d || d.kind === 'skipped' || s.value === null) return false;
+  if (s.mustVerify && !d.checkedAgainst) return false;
+  return (d.kind === 'accepted' && s.state === 'fill') || (d.kind === 'replaced' && s.state === 'conflict');
+}
+
 /**
  * The answers staff approved, to place in the Client Intake as a draft.
- * Accept only fills an empty box; only Replace changes a filled one.
+ * Accept only fills an empty box; only Replace changes a filled one; a name,
+ * number, date, ID, address or unsure line counts only once checked.
  * Nothing is saved or submitted here.
  */
 export function approvedAnswers(suggestions: Suggestion[], decisions: Record<string, Decision>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const s of suggestions) {
-    if (s.value === null) continue;
-    const d = decisions[s.field];
-    if (d === 'accepted' && s.state === 'fill') out[s.field] = s.value;
-    if (d === 'replaced' && s.state === 'conflict') out[s.field] = s.value;
-  }
+  for (const s of suggestions) if (decisionStands(s, decisions[s.field])) out[s.field] = s.value as string;
   return out;
 }
 

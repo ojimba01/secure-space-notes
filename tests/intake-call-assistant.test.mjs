@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 
 const bundle = await build({
   stdin: {
-    contents: `export * from './src/lib/intakeCallAssistant/suggest'; export * from './src/lib/intakeCallAssistant/mapping'; export * from './src/lib/intakeCallAssistant/fictionalCall';`,
+    contents: `export * from './src/lib/intakeCallAssistant/suggest'; export * from './src/lib/intakeCallAssistant/mapping'; export * from './src/lib/intakeCallAssistant/fictionalCall'; export * from './src/lib/intakeCallAssistant/redact';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -79,31 +79,77 @@ test('unclear answers stay empty with a reason, never guessed', () => {
   assert.equal(by.hiv_status, undefined);
 });
 
+const ok = (kind, checkedAgainst) => ({ kind, checkedAgainst });
+
 test('a filled box is never overwritten: same, conflict, and Accept fills only empty boxes', () => {
   assert.equal(by.full_name.state, 'same');
   assert.equal(by.mco_number.state, 'same');
   assert.equal(by.client_phone.state, 'conflict');
   assert.equal(by.client_phone.current, '(609) 555-0199');
   assert.equal(by.client_phone.value, '(609) 555-0147');
-  const accepted = Object.fromEntries(suggestions.map((s) => [s.field, 'accepted']));
+  const accepted = Object.fromEntries(suggestions.map((s) => [s.field, ok('accepted', 'audio')]));
   const out = approvedAnswers(suggestions, accepted);
   assert.equal(out.client_phone, undefined, 'Accept does not replace');
   assert.equal(out.full_name, undefined);
   assert.equal(out.valid_id, undefined);
   assert.equal(out.birth_date, '04/03/1984');
-  const replaced = approvedAnswers(suggestions, { client_phone: 'replaced' });
+  const replaced = approvedAnswers(suggestions, { client_phone: ok('replaced', 'member') });
   assert.deepEqual(replaced, { client_phone: '(609) 555-0147' });
 });
 
 test('nothing is approved without a decision', () => {
   assert.deepEqual(approvedAnswers(suggestions, {}), {});
-  assert.deepEqual(approvedAnswers(suggestions, { birth_date: 'skipped' }), {});
+  assert.deepEqual(approvedAnswers(suggestions, { birth_date: ok('skipped', 'audio') }), {});
 });
 
-test('no consent, no suggestions', () => {
-  const declined = { ...FICTIONAL_CALL, lines: FICTIONAL_CALL.lines.map((l) => (l.id === 'L2' ? { ...l, text: 'No, please do not record.' } : l)) };
-  assert.deepEqual(suggestAnswers(declined, {}), []);
-  assert.deepEqual(suggestAnswers({ ...FICTIONAL_CALL, consentLineId: null }, {}), []);
+test('names, numbers, dates, IDs, addresses and unsure lines need a check before they count', () => {
+  for (const f of ['birth_date', 'emergency_contact_name', 'emergency_contact_phone', 'pcp_name', 'income_monthly', 'present_address', 'member_1_age', 'client_phone']) {
+    assert.ok(by[f].mustVerify, f);
+  }
+  assert.equal(by.client_phone.verifyReason, 'Unclear audio');
+  assert.equal(by.veteran.verifyReason, 'Unsure who spoke');
+  assert.equal(by.birth_certificate.mustVerify, false);
+  assert.equal(by.housing_status.mustVerify, false);
+  assert.deepEqual(approvedAnswers(suggestions, { birth_date: ok('accepted') }), {}, 'no check, no answer');
+  assert.deepEqual(approvedAnswers(suggestions, { birth_date: ok('accepted', 'document') }), { birth_date: '04/03/1984' });
+  assert.deepEqual(approvedAnswers(suggestions, { birth_certificate: ok('accepted') }), { birth_certificate: 'Yes' });
+});
+
+test('consent: asked before recording, confirmed once it starts, or no suggestions', () => {
+  assert.ok(suggestions.length > 0);
+  // The consent request is not in the recording; the first line is the confirmation.
+  assert.match(FICTIONAL_CALL.lines[0].text, /recording has started/i);
+  assert.equal(FICTIONAL_CALL.consent.confirmationLineId, FICTIONAL_CALL.lines[0].id);
+  const notConfirmed = { ...FICTIONAL_CALL, lines: FICTIONAL_CALL.lines.map((l) => (l.id === 'L2' ? { ...l, text: 'No, please stop.' } : l)) };
+  assert.deepEqual(suggestAnswers(notConfirmed, {}), []);
+  assert.deepEqual(suggestAnswers({ ...FICTIONAL_CALL, consent: { ...FICTIONAL_CALL.consent, answer: 'no' } }, {}), []);
+  assert.deepEqual(suggestAnswers({ ...FICTIONAL_CALL, consent: null }, {}), []);
+  assert.deepEqual(suggestAnswers({ ...FICTIONAL_CALL, consent: { ...FICTIONAL_CALL.consent, confirmationLineId: null } }, {}), []);
+});
+
+test('a spoken SSN is removed before anything reads the transcript', () => {
+  const { transcript, redactions } = mod.redactTranscript(FICTIONAL_CALL);
+  assert.equal(redactions.length, 1);
+  assert.deepEqual(Object.keys(redactions[0]).sort(), ['kind', 'length', 'lineId'], 'the removed words are not kept');
+  const all = transcript.lines.map((l) => l.text).join(' ');
+  assert.doesNotMatch(all, /000-12-3456/);
+  assert.match(all, /\[SSN removed\]/);
+  for (const s of suggestions) assert.doesNotMatch(s.evidence.quote, /000-12-3456/, s.field);
+  assert.equal(by.ss_card.value, 'No');
+  // The original is untouched; only the copy is redacted.
+  assert.match(FICTIONAL_CALL.lines.find((l) => l.id === redactions[0].lineId).text, /000-12-3456/);
+});
+
+test('SSN redaction: grouped digits, spoken digits, nine digits in SSN talk; phone numbers and IDs stay', () => {
+  const r = (text, ctx = false) => mod.redactLine(text, ctx).text;
+  assert.equal(r('It is 000-12-3456.'), 'It is [SSN removed].');
+  assert.equal(r('It is 000 12 3456.'), 'It is [SSN removed].');
+  assert.equal(r('zero zero zero, one two, three four five six'), '[SSN removed]');
+  assert.equal(r('My social is 000123456', true), 'My social is [SSN removed]');
+  assert.equal(r('Call me at 609-555-0147.'), 'Call me at 609-555-0147.');
+  assert.equal(r('My member ID is 99012345.'), 'My member ID is 99012345.');
+  assert.equal(r('Medicaid number 000012345678.', true), 'Medicaid number 000012345678.');
+  assert.equal(r('Unit 123456789 on the form.'), 'Unit 123456789 on the form.', 'nine digits outside SSN talk stay');
 });
 
 test('the grounding check rejects invented values', () => {

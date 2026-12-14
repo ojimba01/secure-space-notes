@@ -240,3 +240,26 @@ export const SHORT_LABEL: Record<string, string> = {
   household_members: 'Household members', additional_comments: 'Additional comments',
   ...Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap((n) => [[`member_${n}_age`, `Household member ${n} age`], [`member_${n}_relationship`, `Household member ${n} relationship`]])),
 };
+
+/**
+ * Text answers that are names, IDs or addresses. Transcription often mishears
+ * these, so staff check them before accepting, like every phone number,
+ * date, amount and number.
+ */
+export const VERIFY_TEXT_FIELDS: ReadonlySet<string> = new Set([
+  'full_name',
+  'emergency_contact_name',
+  'mco_number',
+  'medicaid_number',
+  'birth_city',
+  'birth_state',
+  'birth_country',
+  'pcp_name',
+  'pcp_practice',
+  'mh_provider_name',
+  'psychiatrist_name',
+  'bank_name',
+  'employer_name',
+  'last_address',
+  'present_address',
+]);

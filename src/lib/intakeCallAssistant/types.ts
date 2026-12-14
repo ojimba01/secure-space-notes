@@ -10,16 +10,45 @@ export type Speaker = 'staff' | 'member';
 export interface TranscriptLine {
   id: string;
   speaker: Speaker;
-  /** Seconds from the start of the call. */
+  /** Seconds from the start of the recording. */
   at: number;
   text: string;
+  /** The transcription provider's confidence in the words, 0 to 1, when it gives one. */
+  confidence?: number;
+  /** The provider was unsure who spoke this line. */
+  speakerUncertain?: boolean;
+}
+
+/**
+ * Consent is asked before recording starts, so the request and the answer are
+ * not in the recording. Staff record them here. Once recording starts, staff
+ * say so and the member confirms; that exchange is the first recorded line.
+ */
+export interface ConsentRecord {
+  /** The staff member who asked. */
+  askedBy: string;
+  /** When they asked, before recording started (ISO). */
+  askedAt: string;
+  /** The approved consent wording that was read, by version. */
+  wordingVersion: string;
+  answer: 'yes' | 'no';
+  /** The staff line, right after recording starts, that asks the member to confirm. */
+  confirmationLineId: string | null;
 }
 
 export interface Transcript {
   /** Made-up calls only until recording is approved. */
   fictional: true;
-  consentLineId: string | null;
+  consent: ConsentRecord | null;
   lines: TranscriptLine[];
+}
+
+/** A passage removed from the transcript before it was stored or sent anywhere. */
+export interface Redaction {
+  lineId: string;
+  kind: 'ssn';
+  /** How many characters were removed. The removed words are never kept. */
+  length: number;
 }
 
 /** How an answer is read from the member's words. */
@@ -58,7 +87,23 @@ export interface Suggestion {
   current: string | null;
   /** Why no value was read, for 'unclear'. */
   reason?: string;
+  /**
+   * A matching quote does not prove the words were heard right: names,
+   * numbers, dates, IDs, addresses and unsure lines are checked against the
+   * audio, a document or the member before they can be accepted.
+   */
+  mustVerify: boolean;
+  /** Why it must be checked. */
+  verifyReason?: string;
 }
 
+export type DecisionKind = 'accepted' | 'replaced' | 'skipped';
+
+/** What staff checked a value against before accepting it. */
+export type CheckSource = 'audio' | 'document' | 'member';
+
 /** A staff member's decision on one suggestion. */
-export type Decision = 'accepted' | 'replaced' | 'skipped';
+export interface Decision {
+  kind: DecisionKind;
+  checkedAgainst?: CheckSource;
+}

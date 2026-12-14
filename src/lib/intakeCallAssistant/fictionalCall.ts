@@ -1,16 +1,21 @@
 // A made-up intake call for the prototype and the tests. Every name, number
-// and address is invented; 555-01xx numbers are reserved for fiction.
+// and address is invented; 555-01xx numbers are reserved for fiction, and
+// no Social Security number starts with 000.
 import type { Transcript, TranscriptLine } from './types';
 
-const raw: [TranscriptLine['speaker'], number, string][] = [
-  ['staff', 0, 'Hi, this is Alex from the housing program. This call is recorded so I can fill in your intake form. Do you agree to the recording?'],
-  ['member', 9, 'Yes, that is fine.'],
+type Raw = [TranscriptLine['speaker'], number, string, Partial<Pick<TranscriptLine, 'confidence' | 'speakerUncertain'>>?];
+
+// Consent was asked before recording started (see FICTIONAL_CALL.consent);
+// the recording opens with staff saying so and the member confirming.
+const raw: Raw[] = [
+  ['staff', 0, 'The recording has started. Before I started it, you agreed to have this call recorded. Is that still okay?'],
+  ['member', 6, 'Yes, that is fine.'],
   ['staff', 12, 'Thank you. Can you tell me your full name?'],
   ['member', 15, 'Robin Sample.'],
   ['staff', 18, 'What is your date of birth?'],
   ['member', 21, 'April 3rd, 1984.'],
   ['staff', 25, 'What is the best phone number for you?'],
-  ['member', 28, 'It is 609-555-0147.'],
+  ['member', 28, 'It is 609-555-0147.', { confidence: 0.72 }],
   ['staff', 34, 'Who should we call in an emergency?'],
   ['member', 37, 'My sister, Casey Sample. Her number is 609-555-0162.'],
   ['staff', 46, 'Do you have a copy of your birth certificate?'],
@@ -18,7 +23,7 @@ const raw: [TranscriptLine['speaker'], number, string][] = [
   ['staff', 52, 'Do you have a valid ID card?'],
   ['member', 55, 'I think it expired last year, I am not sure.'],
   ['staff', 60, 'And your Social Security card?'],
-  ['member', 63, 'No, I lost it.'],
+  ['member', 63, 'No, I lost it. The number is 000-12-3456 if you need it.'],
   ['staff', 66, 'Which insurance do you have, and what is your member ID?'],
   ['member', 70, 'Horizon. My member ID is 99012345.'],
   ['staff', 78, 'Where were you born? City, state and country.'],
@@ -54,7 +59,7 @@ const raw: [TranscriptLine['speaker'], number, string][] = [
   ['staff', 193, 'Which counties are you interested in?'],
   ['member', 196, 'Mercer or Middlesex.'],
   ['staff', 200, 'Are you a veteran?'],
-  ['member', 202, 'No.'],
+  ['member', 202, 'No.', { speakerUncertain: true }],
   ['staff', 204, 'Have you used any substances, now or in the past?'],
   ['member', 208, 'No.'],
   ['staff', 210, 'Are you a victim of domestic violence?'],
@@ -66,8 +71,14 @@ const raw: [TranscriptLine['speaker'], number, string][] = [
 
 export const FICTIONAL_CALL: Transcript = {
   fictional: true,
-  consentLineId: 'L1',
-  lines: raw.map(([speaker, at, text], i) => ({ id: `L${i + 1}`, speaker, at, text })),
+  consent: {
+    askedBy: 'Alex (case manager)',
+    askedAt: '2026-12-14T15:00:00-05:00',
+    wordingVersion: 'Draft 1, not yet approved by counsel',
+    answer: 'yes',
+    confirmationLineId: 'L1',
+  },
+  lines: raw.map(([speaker, at, text, extra], i) => ({ id: `L${i + 1}`, speaker, at, text, ...extra })),
 };
 
 /** What the fictional member's Client Intake already holds, from the referral. */
