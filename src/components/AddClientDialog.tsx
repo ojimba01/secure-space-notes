@@ -49,6 +49,7 @@ const clientSchema = z.object({
   phone: z.string().trim().max(100).optional(),
   address: z.string().trim().max(500).optional(),
   member_id: z.string().trim().max(50).optional(),
+  medicaid_id: z.string().trim().max(50).optional(),
   insurance: z.string().trim().max(50).optional(),
   level_of_need: z.string().trim().max(50).optional(),
   lon_score: z.string().trim().max(3).optional(),
@@ -226,6 +227,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       phone: '',
       address: '',
       member_id: '',
+      medicaid_id: '',
       insurance: '',
       level_of_need: '',
       lon_score: '',
@@ -291,6 +293,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
         phone: data.phone || null,
         address: data.address || null,
         member_id: data.member_id || null,
+        medicaid_id: data.medicaid_id || null,
         insurance: data.insurance || null,
         level_of_need: data.level_of_need || null,
         lon_score: data.lon_score ? Number(data.lon_score) : null,
@@ -592,7 +595,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                   <FormItem><FormLabel>Last Name *</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <FormField control={form.control} name="insurance" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Insurance (MCO)</FormLabel>
@@ -605,6 +608,9 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                 )} />
                 <FormField control={form.control} name="member_id" render={({ field }) => (
                   <FormItem><FormLabel>Member ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="medicaid_id" render={({ field }) => (
+                  <FormItem><FormLabel>Medicaid ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

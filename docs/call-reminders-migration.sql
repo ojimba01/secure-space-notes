@@ -2,6 +2,14 @@
 -- Call reminders: an admin asks a client's case manager to call them again.
 -- NOT YET APPLIED. Rollback: docs/call-reminders-rollback.sql.
 --
+-- Changes to the notifications table
+--   update   signed-in users may change only read_at. The existing rule
+--            "Mark your notifications read" still limits that to their own
+--            notifications. kind, recipient, client, sender, text and
+--            creation time can no longer be changed from the app.
+--   delete   nobody can delete notifications from the app (there was
+--            already no delete rule; the permission is now removed too).
+--
 -- Who can do what
 --   create   admins and superadmins, only through send_call_reminder. The
 --            admins' insert rule on notifications no longer accepts this
@@ -22,6 +30,12 @@
 --       available again, addressed to the new case manager.
 --   A transaction lock on the client stops two admins pressing Remind at the
 --   same moment from sending two.
+
+-- 0. Recipients may mark notifications read and change nothing else.
+--    The app only ever updates read_at (src/lib/formComments.ts).
+--    Security definer functions and edge functions are not affected.
+revoke update, delete, truncate on public.notifications from anon, authenticated;
+grant update (read_at) on public.notifications to authenticated;
 
 -- 1. The new notification kind.
 alter table public.notifications drop constraint if exists notifications_kind_check;
