@@ -15,6 +15,7 @@ import { fetchActiveCaseManagers, caseManagerName, CaseManagerOption } from '@/l
 import { syncAuthorizationsFromLegacyColumns, resyncDerivedSchedules } from '@/lib/authorizations';
 import { regenerateTouchpointsForStaff } from '@/lib/touchpoints';
 import { MCO_OPTIONS, hspDueDateFor, addDays } from '@/lib/billing';
+import { parseReferralText, readReferral, referralFill, type ReferralDetails } from '@/lib/referralReading';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { FileUp, Loader2, PhoneCall, PhoneMissed } from 'lucide-react';
@@ -124,6 +125,8 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   const [callAnswered, setCallAnswered] = useState<boolean>(true);
   const [ocrFor, setOcrFor] = useState<string | null>(null);
   const [readings, setReadings] = useState<DocumentReading[]>([]);
+  /** What each file says as a referral, by file name: the Intake calls reader. */
+  const [referrals, setReferrals] = useState<Record<string, ReferralDetails>>({});
   const [reading, setReading] = useState('');
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -137,6 +140,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       setStep('how');
       setCallAnswered(true);
       setReadings([]);
+      setReferrals({});
       setHasDraft(false);
       // A saved draft opens straight on the form, as it was left.
       if (user?.id) {
@@ -198,11 +202,33 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
         setReading(`Reading ${done} of ${total}`),
       );
       setReadings((r) => [...r, ...result]);
+      await readAsReferrals(result);
     } catch (err: any) {
       toast({ title: 'Could not read those', description: err.message, variant: 'destructive' });
     } finally {
       setReading('');
     }
+  };
+
+  /**
+   * Read each file as a referral too, the way Intake calls does: printed PDFs,
+   * scans once they are read, and Word files, which the reader above skips.
+   */
+  const readAsReferrals = async (rs: DocumentReading[]) => {
+    const found: Record<string, ReferralDetails> = {};
+    for (const r of rs) {
+      try {
+        if (/\.docx?$/i.test(r.file.name)) found[r.file.name] = await readReferral(r.file);
+        // A fillable PDF's printed text is its blank questions, not answers:
+        // read as a referral, "Address" would take the next heading.
+        else if (r.text?.trim() && !Object.values(r.fromFormFields).some(Boolean)) {
+          found[r.file.name] = parseReferralText(r.text);
+        }
+      } catch {
+        // A file that cannot be read as a referral fills nothing.
+      }
+    }
+    if (Object.keys(found).length) setReferrals((prev) => ({ ...prev, ...found }));
   };
 
   /** Read one picture-only document properly, and keep its result. */
@@ -212,6 +238,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       const [reread] = await readDroppedDocuments([target.file], undefined, {}, { ocr: true });
       if (reread) {
         setReadings((rs) => rs.map((r) => (r.file.name === target.file.name ? reread : r)));
+        await readAsReferrals([reread]);
       }
     } catch (err: any) {
       toast({ title: 'Could not read it', description: err.message, variant: 'destructive' });
@@ -261,6 +288,12 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
         : [name.split(/\s+/)[0] ?? '', name.split(/\s+/).slice(1).join(' ')];
       if (first) form.setValue('first_name', toNameCase(first));
       if (last) form.setValue('last_name', toNameCase(last));
+    }
+
+    // What the referrals say fills the boxes that are still empty.
+    const fill = referralFill(Object.values(referrals), form.getValues() as Record<string, string>);
+    for (const [column, value] of Object.entries(fill)) {
+      form.setValue(column as keyof ClientFormData, value as never);
     }
     setStep('form');
   };
@@ -608,8 +641,10 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                     <div className="min-w-0">
                       <p className="truncate text-sm">{r.suggestedName}</p>
                       <p className="text-xs text-muted-foreground">
-                        {r.error
-                          ? r.error
+                        {r.error && referrals[r.file.name] && Object.values(referrals[r.file.name]).some(Boolean)
+                          ? 'Read'
+                          : r.error
+                            ? r.error
                           : r.hasText
                             ? `Read${r.ocrApplied ? ' as a picture' : ''}`
                             : 'A picture. Nothing read yet.'}
