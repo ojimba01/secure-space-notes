@@ -114,6 +114,8 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
     let head = false;
     let count = false;
     let returning = false;
+    /** The column an upsert matches an existing row on. */
+    let conflict = 'id';
 
     const field = (r: Row, col: string) => (col.includes('.') ? undefined : r[col]);
 
@@ -131,7 +133,7 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
           ...p,
         }));
         for (const r of list) {
-          const at = rows.findIndex((x) => x.id === r.id);
+          const at = rows.findIndex((x) => (conflict === 'id' ? x.id === r.id : x[conflict] === r[conflict]));
           if (at >= 0) rows[at] = { ...rows[at], ...r };
           else rows.push(r);
         }
@@ -179,7 +181,7 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
         return q;
       },
       insert(p: any) { mode = 'insert'; payload = p; return q; },
-      upsert(p: any) { mode = 'upsert'; payload = p; return q; },
+      upsert(p: any, o?: { onConflict?: string }) { mode = 'upsert'; payload = p; conflict = o?.onConflict ?? 'id'; return q; },
       update(p: any) { mode = 'update'; payload = p; return q; },
       delete() { mode = 'delete'; return q; },
       eq(c: string, v: any) { filters.push((r) => field(r, c) === undefined && c.includes('.') ? true : r[c] === v); return q; },

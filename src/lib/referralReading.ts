@@ -181,6 +181,28 @@ async function pdfText(bytes: ArrayBuffer): Promise<string> {
   return parts.join(' ');
 }
 
+/**
+ * What referrals say, for the boxes of Add New Client that are still empty.
+ * The first referral to give a value wins; anything already in a box stays.
+ * The date of birth goes in as YYYY-MM-DD, the date box's own format.
+ */
+export function referralFill(
+  found: ReferralDetails[],
+  current: Partial<Record<keyof ReferralDetails, string | null | undefined>>,
+): Partial<ReferralDetails> {
+  const out: Partial<ReferralDetails> = {};
+  for (const k of Object.keys(EMPTY) as (keyof ReferralDetails)[]) {
+    if ((current[k] ?? '').toString().trim()) continue;
+    const value = found.map((f) => f[k]).find((v) => v);
+    if (!value) continue;
+    if (k === 'date_of_birth') {
+      const m = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (m) out.date_of_birth = `${m[3]}-${m[1]}-${m[2]}`;
+    } else out[k] = value;
+  }
+  return out;
+}
+
 /** Read a referral file: PDF, Word (.docx or .doc). A scan with no text is read by OCR when the browser can. */
 export async function readReferral(file: File): Promise<ReferralDetails> {
   const bytes = await file.arrayBuffer();

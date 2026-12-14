@@ -217,7 +217,8 @@ export const SupportButton: React.FC = () => {
       await new Promise((r) => setTimeout(r, 150));
       const { default: html2canvas } = await import('html2canvas-pro');
       const canvas = await html2canvas(document.body, {
-        ignoreElements: (el) => el instanceof HTMLElement && el.dataset.supportWidget !== undefined,
+        ignoreElements: (el) =>
+          el instanceof HTMLElement && (el.dataset.supportWidget !== undefined || el.dataset.helpUi !== undefined),
         x: window.scrollX,
         y: window.scrollY,
         width: window.innerWidth,
@@ -465,11 +466,12 @@ export const SupportButton: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Under an open window (z-50), never over its buttons, until it is
-          opened: then above it, and clickable over the window's backdrop. */}
+      {/* Above every open window (z-50) and clickable over its backdrop, so
+          Help is always one press away, whatever is open
+          (src/lib/helpOverWindows.ts keeps the window open). */}
       <div
         data-support-widget
-        className={`pointer-events-auto fixed bottom-4 right-4 flex flex-col items-end gap-2 ${open ? 'z-[90]' : 'z-40'}`}
+        className={`pointer-events-auto fixed bottom-4 right-4 flex flex-col items-end gap-2 z-[90]`}
       >
         {/* Its own focus scope pauses an open window's, so the panel can be typed in. */}
         {open && (
