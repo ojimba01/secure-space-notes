@@ -39,9 +39,14 @@ insert into public.profiles (id, user_id, first_name) values
   ${Object.values(PEOPLE).map((p) => `('${PROFILE_UUID[p.profile]}', '${p.uuid}', '${p.profile}')`).join(', ')};
 insert into public.user_roles (user_id, role) values
   ${Object.values(PEOPLE).map((p) => `('${p.uuid}', '${p.role}')`).join(', ')};
+insert into public.clients (first_name, assigned_employee_id) values
+  ('Casey Example', '${PROFILE_UUID['p-staff']}'), ('Riley Placeholder', '${PROFILE_UUID['p-staff']}');
+insert into public.client_contacts (client_id, note) select id, 'Made-up contact' from public.clients;
 `;
 
-const TABLES = new Set(['training_progress', 'training_settings', 'training_responsibilities', 'training_attempts', 'training_modules']);
+// clients and client_contacts are made-up rows here, readable through the same
+// row rules as live, so a test can show what a locked person gets back.
+const TABLES = new Set(['training_progress', 'training_settings', 'training_responsibilities', 'training_attempts', 'training_modules', 'clients', 'client_contacts']);
 const FUNCTIONS = {
   start_training_exercise: (a) => ['select public.start_training_exercise($1, $2) as r', [a._module_id, a._step]],
   submit_training_exercise: (a) => ['select public.submit_training_exercise($1, $2) as r', [a._attempt_id, JSON.stringify(a._evidence ?? {})]],

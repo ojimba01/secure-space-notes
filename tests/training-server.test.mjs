@@ -354,4 +354,5 @@ test('graded steps in the database match the steps in the app', { skip }, async 
     const graded = m.steps.map((s, i) => (s.kind === 'instruction' ? null : i)).filter((i) => i !== null);
     assert.deepEqual(row.graded_steps, graded, m.id);
   }
+  for (const r of rows) assert.ok(MODULES.some((m) => m.id === r.module_id), `${r.module_id} is in the app`);
 });

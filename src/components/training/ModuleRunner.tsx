@@ -340,8 +340,9 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                 )}
                 <div className={cn('space-y-4', reviewContent.sources.length === 0 && 'lg:col-span-2')}>
                   {reviewContent.fields.map((f) => (
-                    <fieldset key={f.path} className="space-y-1.5" disabled={!!grade}>
+                    <div key={f.path} className="space-y-1.5">
                       {f.ask && <p className="pt-2 text-base font-semibold">{f.ask}</p>}
+                      <fieldset data-path={f.path} className="space-y-1.5" disabled={!!grade}>
                       <legend className="text-sm font-medium">{f.label}</legend>
                       <div className="flex flex-wrap gap-1.5">
                         {f.options.map((o) => {
@@ -351,6 +352,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                             <button
                               key={o.id}
                               type="button"
+                              data-option={o.id}
                               aria-pressed={on}
                               onClick={() =>
                                 setAnswers((a) => {
@@ -370,6 +372,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                         })}
                       </div>
                     </fieldset>
+                    </div>
                   ))}
                 </div>
               </div>
