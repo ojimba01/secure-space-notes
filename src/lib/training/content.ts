@@ -17,7 +17,7 @@ const correctRevise = [
 const DANA_INTAKE: ReviewSource = {
   title: 'Intake: Dana Testcase',
   lines: [
-    'Age 41. Housing Supports since 11/02/2026.',
+    'Age 41. 30-day authorization started 12/01/2026, so the HSP is due 12/25/2026.',
     'Lives with her son, age 12, in a motel paid weekly ($420 a week) with a church voucher that ends 01/08/2027.',
     'Income is SSI, $943 a month. No other household income.',
     'Applied for a Housing Choice Voucher with the county housing authority in 10/2026. No decision yet.',
@@ -32,7 +32,7 @@ const AVERY_INTAKE: ReviewSource = {
   title: 'Intake: Avery Madeup',
   lines: [
     'Lives with her sister. The sister’s lease ends 01/31/2027, and the sister is moving out of state.',
-    'Works 20 hours a week at $15 an hour, about $1,290 a month.',
+    'Works 20 hours a week at $15 an hour, about $1,300 a month.',
     'Wants a 1-bedroom in Camden County.',
     'Owes $600 to the electric company.',
     'Has asthma and a primary care doctor.',
@@ -43,8 +43,8 @@ const AVERY_DRAFT: ReviewSource = {
   title: 'Draft HSP: Avery Madeup',
   lines: [
     'Housing goal: “Member will obtain housing.” Action: “Member and SCM will search for housing.”',
-    'Income goal: “Pay the $600 electric balance by 03/31/2027.” Member sets up a $100 monthly plan. SCM sends the plan letter to landlords with each application.',
-    'Income: “Monthly income is $1,290.”',
+    'Income goal: “Pay the $600 electric balance by 06/30/2027.” Member pays $100 a month from January. SCM sends the plan letter to landlords with each application.',
+    'Income: “Monthly income is $1,300.”',
     'Health goal: “Member will obtain housing.”',
     'Background: “Member has an eviction history.”',
   ],
@@ -65,7 +65,7 @@ const JAMIE_DRAFT: ReviewSource = {
   title: 'Draft HSP: Jamie Notreal',
   lines: [
     'Housing goal: “Member will find a place to live.” Action: “Member and SCM will look for apartments.”',
-    'Income goal: “Pay the $900 rent owed by 02/15/2027 so the landlord gives a reference.” Member pays $300 on each of three paydays. SCM asks the landlord for the reference letter.',
+    'Income goal: “Pay the $900 rent owed by 02/26/2027 so the landlord gives a reference.” Member pays $300 from each of the December, January and February SSDI payments. SCM asks the landlord for the reference letter.',
     'Income: “Monthly income is $1,040.”',
     'Health goal: “Member will find a place to live.”',
     'Family: “Enroll member’s children in school near the new home.”',
@@ -93,7 +93,7 @@ const AVERY_FACTS = [
   { id: 'lease-ends', label: 'Sister’s lease ends 01/31/2027' },
   { id: 'one-bedroom', label: '1-bedroom' },
   { id: 'camden', label: 'Camden County' },
-  { id: 'income-1290', label: 'About $1,290 a month' },
+  { id: 'income-1300', label: 'About $1,300 a month' },
   { id: 'has-car', label: 'Has a car' },
   { id: 'electric-600', label: 'Owes $600 to the electric company' },
   { id: 'eviction-2023', label: 'Eviction in 2023' },
@@ -130,7 +130,7 @@ const HSP_DEMO: Record<string, ReviewContent> = {
     fields: [
       { path: 'draft.housing', label: 'Housing goal', options: keepRevise, ask: 'Keep or revise each part of the draft' },
       { path: 'draft.electric', label: 'Income goal: $600 electric balance', options: keepRevise },
-      { path: 'draft.income', label: 'Income: $1,290 a month', options: keepRevise },
+      { path: 'draft.income', label: 'Income: $1,300 a month', options: keepRevise },
       { path: 'draft.health', label: 'Health goal', options: keepRevise },
       { path: 'draft.eviction', label: 'Background: eviction history', options: keepRevise },
       ...rebuildFields(AVERY_FACTS, AVERY_TARGETS, 'Avery'),
@@ -162,6 +162,7 @@ export const HSP_MODULE: TrainingModule = {
       kind: 'instruction',
       title: 'What makes an HSP individualized',
       points: [
+        'Submit the HSP by day 25 of the 30-day authorization.',
         'Each goal is specific to this member’s own situation, measurable and dated.',
         'Each action says who does it. The member’s actions and the SCM’s actions are different.',
         'A goal appears once. Repeating a goal in another section does not cover that section.',
@@ -183,7 +184,7 @@ export const HSP_MODULE: TrainingModule = {
               multi: true,
               options: [
                 { id: 'generic-housing', label: 'Member will obtain stable housing' },
-                { id: 'birth-certificate', label: 'Submit a certified birth certificate to the housing authority by 01/15/2027' },
+                { id: 'birth-certificate', label: 'Submit a certified birth certificate to the housing authority by 12/31/2026' },
                 { id: 'sud-treatment', label: 'Enroll in substance use treatment' },
                 { id: 'trenton-2br', label: 'Move into a 2-bedroom in Trenton before the motel voucher ends on 01/08/2027, or secure an extension by 01/02/2027' },
                 { id: 'generic-finances', label: 'Member will improve finances' },
@@ -199,7 +200,7 @@ export const HSP_MODULE: TrainingModule = {
     {
       kind: 'review',
       title: 'Practice: who does each action',
-      task: 'The goal is “Get a certified copy of Dana’s birth certificate by 01/15/2027.” Choose who does each action.',
+      task: 'The goal is “Get a certified copy of Dana’s birth certificate by 12/31/2026.” Choose who does each action.',
       content: {
         dana: {
           sources: [DANA_INTAKE],
@@ -328,6 +329,7 @@ export const QA_MODULE: TrainingModule = {
       title: '1. What QA checks',
       points: [
         'Missing: there is no record. Inaccurate: the record and the note disagree. Late: recorded after the deadline. Not individualized: generic or repeated.',
+        'The HSP is due on day 25 of the 30-day authorization.',
         'Check the record against the information available. Never fill a gap with an assumption.',
       ],
     },
@@ -342,9 +344,9 @@ export const QA_MODULE: TrainingModule = {
             ['visit-no-contact', 'A visit has Start and End times but no contact record'],
             ['phone-vs-in-person', 'The note says Phone; the record says In person'],
             ['repeated-goal', 'An HSP goal is repeated in two sections'],
-            ['hsp-day-41', 'An HSP was submitted on day 41 of a 30-day deadline'],
+            ['hsp-day-28', 'An HSP was submitted on day 28 of a 30-day authorization'],
             ['no-mood', 'A note does not mention the member’s mood'],
-            ['covering-cm', 'A covering case manager made the contact'],
+            ['covering-cm', 'A covering case manager made the contact, and the calendar shows the coverage'],
           ].map(([id, label]) => ({ path: `answers.${id}`, label, options: KINDS })),
         },
       },
@@ -492,7 +494,7 @@ export const QA_MODULE: TrainingModule = {
               'HSP housing goal',
               'HSP health goal',
               'HSP income goal: $600 electric balance',
-              'HSP income: $1,290 a month',
+              'HSP income: $1,300 a month',
               'HSP background: eviction history',
             ],
             [

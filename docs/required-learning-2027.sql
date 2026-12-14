@@ -214,6 +214,10 @@ begin
     return v is not null and v <> 'null'::jsonb and v <> '""'::jsonb;
   elsif _check ? 'contains' then
     return v is not null and jsonb_typeof(v) = 'array' and v @> jsonb_build_array(_check->'contains');
+  elsif _check ? 'matches_one' then
+    -- Answers that must fit together: v has every key of one listed object.
+    return v is not null and jsonb_typeof(v) = 'object'
+       and exists (select 1 from jsonb_array_elements(_check->'matches_one') e where v @> e);
   elsif _check ? 'excludes' then
     return v is not null and jsonb_typeof(v) = 'array' and not (v @> jsonb_build_array(_check->'excludes'));
   elsif _check ? 'date_is' then

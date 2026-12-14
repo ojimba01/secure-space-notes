@@ -114,7 +114,7 @@ function ideal(module, step, scenarioId, s) {
     case 'hsp:1': return { selected: ['birth-certificate', 'trenton-2br', 'landlord-balance'] };
     case 'hsp:2': return { owner: { application: 'member', 'bring-id': 'member', ride: 'scm', fee: 'scm', 'send-copy': 'scm', 'keep-copy': 'member', 'confirm-received': 'scm' } };
     case 'hsp:4': return DEMO_HSP[s.member];
-    case 'qa-review:1': return { answers: { 'visit-no-contact': 'missing', 'phone-vs-in-person': 'inaccurate', 'repeated-goal': 'not_individualized', 'hsp-day-41': 'late', 'no-mood': 'not_a_finding', 'covering-cm': 'not_a_finding' } };
+    case 'qa-review:1': return { answers: { 'visit-no-contact': 'missing', 'phone-vs-in-person': 'inaccurate', 'repeated-goal': 'not_individualized', 'hsp-day-28': 'late', 'no-mood': 'not_a_finding', 'covering-cm': 'not_a_finding' } };
     case 'qa-review:3': return { answers: { date: 'agrees', method: 'disagrees', duration: 'disagrees', made_by: 'agrees' } };
     case 'qa-review:5': return { answers: { 'goal-1': 'generic', 'goal-3': 'repeated', 'goal-2': 'fine', 'missing-context': 'lease-end', 'action-1': 'shared' } };
     case 'qa-review:7': return { answers: { 'case-1': 'ask-record', 'case-2': 'ask-whether', 'case-3': 'schedule' } };
@@ -333,7 +333,15 @@ test('QA final: invented facts, wrong attribution or approving a generic goal fa
   assert.equal(await grade(notDone), false);
   const answer = base(); answer.request.verify = 'change-to-in-person';
   assert.equal(await grade(answer), false);
+  // The parts of the correction request must fit together.
+  const rRecord = sc.answer_key.checks.find((c) => c.id === 'r-record');
+  const fits = async (request) => (await db.query('select public.training_check($1, $2, $3) as ok', [rRecord, { request }, sc.scenario])).rows[0].ok;
+  assert.equal(await fits({ issue: 'method-duration', record: 'morgan-1118', verify: 'check-own-record' }), true);
+  assert.equal(await fits({ issue: 'missing-contact', record: 'morgan-1210', verify: 'record-with-date' }), true);
+  assert.equal(await fits({ issue: 'missing-contact', record: 'morgan-1118', verify: 'check-own-record' }), false);
+  assert.equal(await fits({ issue: 'method-duration', record: 'morgan-1118', verify: 'record-with-date' }), false);
   // Two ordinary misses still pass.
+
   const minor = base(); minor.items[9] = 'revise'; minor.rebuilt.target = '2027-03-01';
   assert.equal(await grade(minor), true);
 });
