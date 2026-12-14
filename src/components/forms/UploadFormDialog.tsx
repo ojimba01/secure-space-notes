@@ -24,6 +24,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useTaskActivity } from '@/hooks/useStaffActivity';
 import { FileDropZone } from '@/components/FileDropZone';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { explainError, withReference } from '@/lib/errorMessages';
 import { useViewAs } from '@/components/ViewAsProvider';
 
 import { COMPLETED_STATUS, FORM_TYPES, STAFF_SELECTABLE_TYPES } from '@/lib/formSigning';
@@ -41,7 +42,7 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const isSpreadsheet = (f: File) => f.type === XLSX_TYPE || /\.xlsx$/i.test(f.name);
 
 const schema = z.object({
-  client_id: z.string().uuid('Select a client'),
+  client_id: z.string().uuid('Choose the client this form is for.'),
   form_type: z.enum(FORM_TYPES),
 });
 
@@ -82,6 +83,12 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
   const [formType, setFormType] = useState<string>(initialFormType ?? FORM_TYPES[0]);
   const [file, setFile] = useState<File | null>(null);
   const [attested, setAttested] = useState(false);
+  /** Problems found on Submit, shown under the part of the form they are about. */
+  const [problems, setProblems] = useState<Partial<Record<'client' | 'file' | 'attest', string>>>({});
+  // A problem goes as soon as the part it is about changes.
+  useEffect(() => setProblems((p) => (p.client ? { ...p, client: undefined } : p)), [clientId]);
+  useEffect(() => setProblems((p) => (p.file ? { ...p, file: undefined } : p)), [file]);
+  useEffect(() => setProblems((p) => (p.attest ? { ...p, attest: undefined } : p)), [attested]);
   const [saving, setSaving] = useState(false);
   const [detecting, setDetecting] = useState(false);
   /** The agency's name for this document, proposed and then editable. */
@@ -126,6 +133,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
     setFormType(FORM_TYPES[0]);
     setFile(null);
     setAttested(false);
+    setProblems({});
     setDetected(null);
     setUhcAnswers(null);
   };
@@ -258,36 +266,39 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
   };
 
   const handleSubmit = async () => {
+    // Every problem is found at once and marked where it is; the popup only
+    // counts them, and the first one is brought into view.
+    const found: Partial<Record<'client' | 'file' | 'attest', string>> = {};
     const parsed = schema.safeParse({ client_id: clientId, form_type: formType });
     if (!parsed.success) {
+      const errors = parsed.error.flatten().fieldErrors;
+      if (errors.client_id?.length) found.client = errors.client_id[0];
+    }
+    const spreadsheet = !!file && isSpreadsheet(file);
+    if (!file) {
+      found.file = 'Attach the completed form as a PDF.';
+    } else if (file.type !== 'application/pdf' && !spreadsheet) {
+      found.file = 'This file is not a PDF. Save the form as a PDF, then attach it again.';
+    } else if (spreadsheet && !uhcAnswers) {
+      found.file = 'Only UHC’s move-in form can be a spreadsheet. Save this form as a PDF, then attach it again.';
+    } else if (file.size > MAX_BYTES) {
+      found.file = 'This file is larger than 20 MB. Scan it at a lower quality, then attach it again.';
+    }
+    if (!attested) found.attest = 'Check this box to confirm the form is complete and accurate.';
+    const order = (['client', 'file', 'attest'] as const).filter((k) => found[k]);
+    if (order.length) {
+      setProblems(found);
+      const first = document.getElementById(`upload-form-${order[0]}`);
+      first?.scrollIntoView({ block: 'center' });
+      first?.querySelector<HTMLElement>('button, input, [tabindex]')?.focus();
       toast({
-        title: 'Check the form',
-        description: Object.values(parsed.error.flatten().fieldErrors).flat()[0],
+        title: 'Could not submit the form',
+        description: order.length === 1 ? found[order[0]] : `${order.length} things need attention. Each one is marked in red.`,
         variant: 'destructive',
       });
       return;
     }
-    if (!file) {
-      toast({ title: 'Attach the completed PDF', variant: 'destructive' });
-      return;
-    }
-    const spreadsheet = isSpreadsheet(file);
-    if (file.type !== 'application/pdf' && !spreadsheet) {
-      toast({ title: 'Only PDF files can be submitted', variant: 'destructive' });
-      return;
-    }
-    if (spreadsheet && !uhcAnswers) {
-      toast({ title: 'Only UHC’s move-in spreadsheet can be uploaded as a spreadsheet', variant: 'destructive' });
-      return;
-    }
-    if (file.size > MAX_BYTES) {
-      toast({ title: 'File is larger than 20 MB', variant: 'destructive' });
-      return;
-    }
-    if (!attested) {
-      toast({ title: 'Confirm the attestation to submit', variant: 'destructive' });
-      return;
-    }
+    if (!file) return;
 
     setSaving(true);
     try {
@@ -341,10 +352,13 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
           fileHash,
           fileSize: file.size,
         });
-      } catch (versionErr: any) {
+      } catch (versionErr) {
         toast({
-          title: 'Form saved, but version history was not updated',
-          description: versionErr.message,
+          title: 'Form saved, but its edit history was not updated',
+          description: withReference({
+            ...explainError(versionErr, { action: 'record uploaded form version' }),
+            message: 'The form is saved. Its edit history will not list this version. Nothing else needs to be done.',
+          }),
           variant: 'destructive',
         });
       }
@@ -361,18 +375,19 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
       reset();
       onSubmitted();
       onClose();
-    } catch (err: any) {
-      const raw = err?.message ?? '';
+    } catch (err) {
+      // Nothing is filed until the insert succeeds, so submitting again
+      // cannot file the form twice.
       toast({
         title: 'Could not submit the form',
-        // Permission errors used to be reported as the client not being
-        // assigned, whatever the reason. Say what the database said.
-        description: raw.includes('row-level security')
-          ? `You don't have permission to save this form for this client. If this client is assigned to you, report this message using Support. (${raw})`
-          : raw,
+        description: withReference(explainError(err, {
+          action: 'upload form',
+          permission: isAdmin && !isViewingAs
+            ? 'Your account could not save this form. Send a Support request and give the reference below.'
+            : 'This client is not assigned to you, so you cannot save forms for them. Ask an administrator to assign the client to you.',
+        })),
         variant: 'destructive',
       });
-
     } finally {
       setSaving(false);
     }
@@ -402,7 +417,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
             </Select>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2" id="upload-form-client">
             <Label>Client</Label>
             <ClientPicker
               clients={clients}
@@ -410,6 +425,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
               onChange={setClientId}
               className="w-full"
             />
+            {problems.client && <p className="text-sm text-destructive">{problems.client}</p>}
             {clients.length === 0 && (
               <p className="text-xs text-muted-foreground">
                 No clients are assigned to you yet, so there is nothing to file a form
@@ -419,7 +435,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
           </div>
 
 
-          <div className="space-y-2">
+          <div className="space-y-2" id="upload-form-file">
             <FileDropZone
               id="form-file"
               file={file}
@@ -428,6 +444,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
               label="Upload PDF"
               hint="PDF, or UHC’s move-in spreadsheet (.xlsx), up to 20 MB. Sign it before uploading if a signature is required."
             />
+            {problems.file && <p className="text-sm text-destructive">{problems.file}</p>}
 
             {detecting && (
               <p className="text-xs text-muted-foreground">Reading the form…</p>
@@ -494,6 +511,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
             )}
           </div>
 
+          <div id="upload-form-attest" className="space-y-1">
           <label className="flex items-start gap-2 text-sm">
             <Checkbox
               checked={attested}
@@ -502,6 +520,8 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
             />
             <span>I attest this form is complete and accurate.</span>
           </label>
+          {problems.attest && <p className="text-sm text-destructive">{problems.attest}</p>}
+          </div>
         </div>
 
         <DialogFooter>

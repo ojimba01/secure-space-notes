@@ -91,6 +91,8 @@ import { wireAutoGrowFields } from '@/lib/pdfAutoGrow';
 import { isLonScoreChange, updateLonTotal } from '@/lib/pdfLonTotal';
 import { fillFromLon } from '@/lib/lonToRecord';
 import { loadBlankTemplate } from '@/lib/formTemplates';
+import { explainError, NothingSavedError, UserFacingError, withReference } from '@/lib/errorMessages';
+import { ToastAction } from '@/components/ui/toast';
 
 export interface PdfTemplate {
   formType: FormType;
@@ -507,10 +509,87 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
     };
   }, [formType, numPages]);
 
+  /**
+   * A submitted Client Intake fills the client's intake details. Every step
+   * here overwrites rather than adds (saveIntake upserts by client), so it is
+   * safe to run again from Try again.
+   */
+  const updateRecordFromIntake = async (blob: Blob) => {
+    if (!clientId) return;
+    const values = await extractPdfFieldValues(await blob.arrayBuffer());
+    if (Object.keys(values).length) {
+      const { draft, household } = intakeDraftFromPdfFields(values);
+      await saveIntake({ clientId, draft, household, profileId, complete: true });
+      await markLifecycleIntakeComplete(clientId);
+
+      const { data: clientRow } = await supabase
+        .from('clients')
+        .select('date_of_birth, member_id, medicaid_id, phone')
+        .eq('id', clientId)
+        .maybeSingle();
+      const plan = writeThroughPlan(draft, clientRow ?? {}, values.client_phone);
+      await applyWriteThrough(clientId, plan.fill);
+      // Identifiers that already disagree are never overwritten silently —
+      // a wrong member_id or medicaid_id is expensive to unpick later.
+      if (plan.conflicts.length) {
+        toast({
+          title: 'The intake disagrees with the client record',
+          description: `${plan.conflicts
+            .map((c) => `${c.label}: form says ${c.intakeValue}, record says ${c.clientValue}`)
+            .join('; ')}. The record was left as it is — check which is right.`,
+        });
+      }
+    }
+  };
+
+  const reportIntakeNotApplied = (blob: Blob, err: unknown) => {
+    toast({
+      title: 'Form saved, but the client’s intake details were not updated',
+      description: withReference({
+        ...explainError(err, { action: 'apply intake to client' }),
+        message: 'The intake form is saved. The client’s intake details were not filled in from it. Press Try again.',
+      }),
+      variant: 'destructive',
+      duration: Infinity,
+      action: (
+        <ToastAction
+          altText="Try again"
+          onClick={async () => {
+            try {
+              await updateRecordFromIntake(blob);
+              toast({ title: 'Intake details updated' });
+            } catch (again) {
+              reportIntakeNotApplied(blob, again);
+            }
+          }}
+        >
+          Try again
+        </ToastAction>
+      ),
+    });
+  };
+
+  /** What to say when the database refuses this form, for this person and this form. Matches the client_forms rules. */
+  const formPermissionMessage = (): string => {
+    const support = 'Your account could not save this form. Send a Support request and give the reference below.';
+    if (isAdmin && !isViewingAs) return support;
+    if (existing) {
+      if (existing.status === 'approved') {
+        return 'This form is approved, so only an administrator can change it. Ask an administrator to make the change.';
+      }
+      if (existing.employee_id && existing.employee_id !== profileId) {
+        return 'Only the case manager who started this form, or an administrator, can change it. Ask an administrator to make the change.';
+      }
+      return support;
+    }
+    if (savedIdRef.current) return support;
+    return 'This client is not assigned to you, so you cannot save forms for them. Ask an administrator to assign the client to you.';
+  };
+
   /** The current PDF bytes including everything typed into the form fields. */
   const collectFilledPdf = async (): Promise<Blob> => {
     const doc = docRef.current;
-    if (!doc) throw new Error('The form is still loading — try again in a moment.');
+    if (!doc) throw new UserFacingError('The form is still loading. Wait a moment, then try again.');
     const bytes = await doc.saveDocument();
     // The viewer draws a long answer's last line just below its box, where it
     // prints as nothing. Redraw the big boxes to fit before the form is filed.
@@ -577,15 +656,10 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
     setSaving(true);
     try {
       await writeForm(asDraft, false);
-    } catch (err: any) {
-      const raw = err?.message ?? '';
+    } catch (err) {
       toast({
-        title: 'Could not submit the form',
-        // Permission errors used to be reported as the client not being
-        // assigned, whatever the reason. Say what the database said.
-        description: raw.includes('row-level security')
-          ? `You don't have permission to save this form for this client. If this client is assigned to you, report this message using Support. (${raw})`
-          : raw,
+        title: asDraft ? 'Could not save the draft' : 'Could not submit the form',
+        description: withReference(explainError(err, { action: 'submit form', permission: formPermissionMessage() })),
         variant: 'destructive',
       });
     } finally {
@@ -603,10 +677,10 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
         // Scanned/flattened PDFs have nothing to edit in-page; a corrected
         // copy is attached instead.
         if (!replacementFile) {
-          throw new Error('Attach the corrected PDF before resubmitting.');
+          throw new UserFacingError('Attach the corrected PDF, then submit again.');
         }
         if (replacementFile.type !== 'application/pdf') {
-          throw new Error('Only PDF files can be submitted.');
+          throw new UserFacingError('The attached file is not a PDF. Save the form as a PDF, then attach it again.');
         }
         blob = replacementFile;
       } else {
@@ -623,7 +697,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
         }
       }
       if (blob.size > MAX_BYTES) {
-        throw new Error('The completed form is larger than 20 MB.');
+        throw new UserFacingError('The completed form is larger than 20 MB, so it cannot be saved. Remove large pictures or attachments, then try again.');
       }
 
       const folder = `forms/${clientId}/${crypto.randomUUID()}`;
@@ -644,7 +718,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
         // Autosave on a completed form, or one sent back for changes, saves
         // the answers and leaves its status and signature as they are.
         const keepStatus = silent && !!existing && existing.status !== 'draft';
-        const { error } = await supabase
+        const { data: updated, error } = await supabase
           .from('client_forms')
           .update({
             file_path: filePath,
@@ -659,8 +733,11 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
                   signed_at: asDraft ? null : new Date().toISOString(),
                 }),
           })
-          .eq('id', targetId);
+          .eq('id', targetId)
+          .select('id');
         if (error) throw error;
+        // A refused update writes nothing and reports no error.
+        if (!updated?.length) throw new NothingSavedError('client_forms update');
         formId = targetId;
       } else {
         // A second form of a kind is filed beside the first, not over it, so
@@ -722,10 +799,13 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
           fileHash,
           fileSize: blob.size,
         });
-      } catch (versionErr: any) {
+      } catch (versionErr) {
         toast({
-          title: 'Form saved, but version history was not updated',
-          description: versionErr.message,
+          title: 'Form saved, but its edit history was not updated',
+          description: withReference({
+            ...explainError(versionErr, { action: 'record form version' }),
+            message: 'The form is saved. Its edit history will not list this version. Nothing else needs to be done.',
+          }),
           variant: 'destructive',
         });
       }
@@ -760,36 +840,9 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
 
       if (!asDraft && formType === 'Client Intake') {
         try {
-          const values = await extractPdfFieldValues(await blob.arrayBuffer());
-          if (Object.keys(values).length) {
-            const { draft, household } = intakeDraftFromPdfFields(values);
-            await saveIntake({ clientId, draft, household, profileId, complete: true });
-            await markLifecycleIntakeComplete(clientId);
-
-            const { data: clientRow } = await supabase
-              .from('clients')
-              .select('date_of_birth, member_id, medicaid_id, phone')
-              .eq('id', clientId)
-              .maybeSingle();
-            const plan = writeThroughPlan(draft, clientRow ?? {}, values.client_phone);
-            await applyWriteThrough(clientId, plan.fill);
-            // Identifiers that already disagree are never overwritten silently —
-            // a wrong member_id or medicaid_id is expensive to unpick later.
-            if (plan.conflicts.length) {
-              toast({
-                title: 'The intake disagrees with the client record',
-                description: `${plan.conflicts
-                  .map((c) => `${c.label}: form says ${c.intakeValue}, record says ${c.clientValue}`)
-                  .join('; ')}. The record was left as it is — check which is right.`,
-              });
-            }
-          }
+          await updateRecordFromIntake(blob);
         } catch (intakeErr) {
-          toast({
-            title: 'Form saved, but the client record was not updated from it',
-            description: intakeErr instanceof Error ? intakeErr.message : String(intakeErr),
-            variant: 'destructive',
-          });
+          reportIntakeNotApplied(blob, intakeErr);
         }
       }
 
@@ -1233,7 +1286,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
       } catch (err: unknown) {
         toast({
           title: 'Could not save the form',
-          description: err instanceof Error ? err.message : String(err),
+          description: withReference(explainError(err, { action: 'save form on close', permission: formPermissionMessage() })),
           variant: 'destructive',
         });
       } finally {

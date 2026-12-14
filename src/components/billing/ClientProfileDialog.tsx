@@ -14,6 +14,8 @@ import {
   syncAuthorizationsFromLegacyColumns,
 } from '@/lib/authorizations';
 import { enteredDateProblem } from '@/lib/dateSanity';
+import { explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
+import { withFreshSession } from '@/lib/freshSession';
 
 interface ClientRow {
   id: string;
@@ -64,6 +66,8 @@ const Field = ({ label, value }: { label: string; value: React.ReactNode }) => (
 export function ClientProfileDialog({ clientId, onClose }: { clientId: string | null; onClose: () => void }) {
   const [client, setClient] = useState<ClientRow | null>(null);
   const [staff, setStaff] = useState<string | null>(null);
+  /** An impossible 30-day start, shown under its box until the box changes. */
+  const [startProblem, setStartProblem] = useState<string | null>(null);
   const [cycleCount, setCycleCount] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -109,36 +113,75 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
 
   const save = async () => {
     if (!clientId) return;
-    const dateProblem = enteredDateProblem({ auth_30_start: form.auth_30_start || null });
-    if (dateProblem) { toast.error(dateProblem); return; }
+    const dateProblem = enteredDateProblem(
+      { auth_30_start: form.auth_30_start || null },
+      undefined,
+      { auth_30_start: '30-day window start' },
+    );
+    if (dateProblem) {
+      setStartProblem(dateProblem);
+      document.getElementById('profile-auth-30-start')?.focus();
+      toast.error('Could not save the client profile', { description: dateProblem });
+      return;
+    }
     setSaving(true);
-    const { error } = await supabase
-      .from('clients')
-      .update({
-        auth_30_start: form.auth_30_start || null,
-        auth_30_end: derivedAuthEnd,
-        hsp_due_date: derivedHspDue,
-        auth_30_number: form.auth_30_number || null,
-        auth_150_number: form.auth_150_number || null,
-        auth_180_number: form.auth_180_number || null,
-      } as never)
-      .eq('id', clientId);
-    if (error) { setSaving(false); toast.error(error.message); return; }
+    const name = client ? `${client.first_name} ${client.last_name}`.trim() : 'This client';
+    try {
+      await withFreshSession(async () => {
+        const { data, error } = await supabase
+          .from('clients')
+          .update({
+            auth_30_start: form.auth_30_start || null,
+            auth_30_end: derivedAuthEnd,
+            hsp_due_date: derivedHspDue,
+            auth_30_number: form.auth_30_number || null,
+            auth_150_number: form.auth_150_number || null,
+            auth_180_number: form.auth_180_number || null,
+          } as never)
+          .eq('id', clientId)
+          .select('id');
+        if (error) throw error;
+        // A refused update writes nothing and reports no error.
+        if (!data?.length) throw new NothingSavedError('clients update from client profile');
+      });
+    } catch (err) {
+      setSaving(false);
+      toast.error('Could not save the client profile', {
+        description: withReference(explainError(err, {
+          action: 'billing: save client profile',
+          permission: 'Your account could not change this client. Send a Support request and give the reference below.',
+        })),
+      });
+      return;
+    }
 
     // Keep the authorization history and the generated cycles in step with
     // the columns just written, exactly as the Authorizations panel does.
-    // A failure here is surfaced rather than swallowed: the dates would
-    // otherwise disagree with the cycles and nothing would say so.
-    try {
+    // Both steps are safe to run again, so a failure offers Try again.
+    const followUp = async () => {
       await syncAuthorizationsFromLegacyColumns(clientId);
       await resyncDerivedSchedules(clientId);
+    };
+    const reportFollowUp = (err: unknown) => {
+      toast.error('Profile saved, but billing was not updated', {
+        description: withReference({
+          ...explainError(err, { action: 'billing: rebuild after profile save' }),
+          message: `${name}’s profile is saved. Their authorizations and billing periods were not updated from it. Press Try again.`,
+        }),
+        duration: Infinity,
+        action: {
+          label: 'Try again',
+          onClick: () => {
+            followUp().then(() => toast.success('Billing updated')).catch(reportFollowUp);
+          },
+        },
+      });
+    };
+    try {
+      await followUp();
       toast.success('Client profile saved.');
     } catch (err) {
-      toast.error(
-        `Profile saved, but billing was not rebuilt: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      );
+      reportFollowUp(err);
     } finally {
       setSaving(false);
     }
@@ -197,7 +240,17 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label>30-day window start</Label>
-                    <Input type="date" value={form.auth_30_start} onChange={(e) => setForm((f) => ({ ...f, auth_30_start: e.target.value }))} />
+                    <Input
+                      id="profile-auth-30-start"
+                      type="date"
+                      value={form.auth_30_start}
+                      aria-invalid={!!startProblem}
+                      onChange={(e) => {
+                        setStartProblem(null);
+                        setForm((f) => ({ ...f, auth_30_start: e.target.value }));
+                      }}
+                    />
+                    {startProblem && <p className="text-sm text-destructive">{startProblem}</p>}
                   </div>
                   <div className="space-y-1">
                     <Label>HSP due date (calculated)</Label>

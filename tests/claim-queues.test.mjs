@@ -88,12 +88,12 @@ test('each period lands in exactly one queue', () => {
 test('typing 12/22/0026 as a 150-day start is refused with a clear message', () => {
   assert.equal(
     m.enteredDateProblem({ auth_150_start: '0026-12-22' }, TODAY),
-    '150-day start has the year 0026 (12/22/0026). Enter the full year, such as 2026.',
+    'The 150-day start box shows 12/22/0026, which is too far in the past. Type all four digits of the year, such as 12/22/2026.',
   );
 });
 
 test('a year more than 3 years ahead is refused, a real date is not', () => {
-  assert.match(m.enteredDateProblem({ end_date: '2030-01-01' }, TODAY), /End date has the year 2030/);
+  assert.match(m.enteredDateProblem({ end_date: '2030-01-01' }, TODAY), /The End date box shows 01\/01\/2030, which is more than 3 years from today/);
   assert.equal(m.enteredDateProblem({ auth_150_start: '2026-12-22', auth_150_end: '2027-05-20' }, TODAY), null);
   assert.equal(m.enteredDateProblem({ auth_150_start: null, first_name: 'Jane' }, TODAY), null);
 });
@@ -104,12 +104,12 @@ test('a date of birth before 2000 is accepted, a future or two-digit one is not'
   assert.equal(m.enteredDateProblem({ date_of_birth: '2026-12-14' }, TODAY), null);
   assert.equal(
     m.enteredDateProblem({ date_of_birth: '0085-06-02' }, TODAY),
-    'Date of birth has the year 0085 (06/02/0085). Enter the full year, such as 1985.',
+    'The Date of birth box shows 06/02/0085, which is too far in the past. Type all four digits of the year, such as 06/02/1985.',
   );
   assert.equal(
     m.enteredDateProblem({ date_of_birth: '2027-01-01' }, TODAY),
-    'Date of birth is after today (01/01/2027). Check the date.',
+    'The Date of birth box shows 01/01/2027, which is after today. Check the date of birth and correct it.',
   );
   // The other dates keep their own rule.
-  assert.match(m.enteredDateProblem({ date_of_birth: '1985-06-02', intake_date: '1999-01-01' }, TODAY), /Intake date has the year 1999/);
+  assert.match(m.enteredDateProblem({ date_of_birth: '1985-06-02', intake_date: '1999-01-01' }, TODAY), /The Intake date box shows 01\/01\/1999/);
 });

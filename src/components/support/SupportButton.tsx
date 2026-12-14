@@ -4,6 +4,7 @@
 // recording of the screen, or a file. Support is emailed straight away, and
 // replies come back here, with a dot on the button when there is a new one.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { describeError } from '@/lib/errorMessages';
 import { useLocation } from 'react-router-dom';
 import { FocusScope } from '@radix-ui/react-focus-scope';
 import { format } from 'date-fns';
@@ -308,7 +309,7 @@ export const SupportButton: React.FC = () => {
     } catch (e) {
       toast({
         title: 'Could not send the request',
-        description: e instanceof Error ? e.message : String(e),
+        description: describeError(e, { action: 'send support request' }),
         variant: 'destructive',
       });
     } finally {

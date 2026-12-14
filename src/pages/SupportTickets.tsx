@@ -4,6 +4,8 @@
 // which page, what they attached, and the conversation. Replies appear under
 // Support for the person who asked; the status tells them where it stands.
 import { PageShell } from '@/components/PageShell';
+import { loadTicketDiagnostics } from '@/lib/support';
+import type { Diagnostic } from '@/lib/errorMessages';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -190,6 +192,7 @@ export default function SupportTickets() {
                   {selected.page_url && (
                     <div className="mt-1 break-all text-xs text-muted-foreground">Page: {selected.page_url}</div>
                   )}
+                  <TicketDiagnostics ticketId={selected.id} />
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">Status</span>
@@ -222,5 +225,36 @@ export default function SupportTickets() {
         </div>
       </div>
     </PageShell>
+  );
+}
+
+/** The error details sent with a ticket, for Support. Staff never see these. */
+function TicketDiagnostics({ ticketId }: { ticketId: string }) {
+  const [list, setList] = useState<Diagnostic[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadTicketDiagnostics(ticketId).then((d) => live && setList(d));
+    return () => {
+      live = false;
+    };
+  }, [ticketId]);
+  if (!list.length) return null;
+  return (
+    <details className="mt-2 text-xs">
+      <summary className="cursor-pointer text-muted-foreground">Error references ({list.length})</summary>
+      <ul className="mt-1 space-y-1.5">
+        {list.map((d) => (
+          <li key={d.reference} className="rounded border border-border p-2 font-mono break-all">
+            <div className="font-sans font-medium">
+              {d.reference} · {format(new Date(d.at), "MMM d, h:mm a")}{d.action ? ` · ${d.action}` : ''}
+            </div>
+            <div>{[d.code, d.status].filter(Boolean).join(' ')} {d.message}</div>
+            {d.details && <div>{d.details}</div>}
+            {d.hint && <div>{d.hint}</div>}
+            {d.page && <div className="text-muted-foreground">{d.page}</div>}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

@@ -484,10 +484,62 @@ their six-month window closes."
 Case reopened · Touchpoint saved · Touchpoint moved · Touchpoint removed ·
 Authorization recorded · Password changed · Note saved · Calendar link ready.
 
-**Failure titles** all begin "Could not", and name the thing rather than the
-system: Could not close the case · Could not save the touchpoint · Could not
-reschedule · Could not remove it · Could not read it. The error's own message
-goes in the description.
+**Failure titles** all begin "Could not", and name the action and the thing:
+Could not add the client · Could not submit the form · Could not save the
+client profile. Never "Error", "Failed", "Unable to" or "Invalid", and never
+"it" or "that" in place of the thing.
+
+### Error messages
+
+The description says what is wrong, then what to do, in plain words and
+complete sentences. The server's own words never appear on screen, not even in
+brackets: they can name a client or a table. `src/lib/errorMessages.ts` turns
+every error into a sentence and a **Support reference** (six letters and
+numbers, such as `Support reference: 7KQ3PM.`). The server's words are kept in
+the person's browser under that reference for 7 days, cleared at sign-out, and
+go with their next Support request, where Support sees them under **Error
+references** on the ticket. (The ticket column is `docs/support-diagnostics.sql`,
+not yet applied.)
+
+Rules the translator keeps:
+
+- **Specific only when certain.** A duplicate names its cause only for a known
+  constraint (`clients_case_number_key` is the Member ID). An empty column names
+  a box only when the screen maps that column to a box. Anything else gets a
+  neutral sentence and the reference.
+- **Permission problems use the workflow's own remedy**, checked against the
+  database rules for the person's role. On forms, for a case manager: a client
+  not assigned to them, a form someone else started, or an approved form each
+  get their own sentence. For an administrator, the same refusal is unexpected,
+  so the message asks for a Support request.
+- **A refused update is not a save.** The database reports no error when it
+  refuses an update; it changes nothing. Saves on forms and billing ask for the
+  changed row back and treat none as a refusal.
+- **Sign-in.** A run-out sign-in is renewed once, quietly, and the save tried
+  again. Only if that fails: "Your sign-in has ended. What you entered is still
+  on this screen. Sign in again in a new tab, then come back to this tab and try
+  again."
+- **Partial saves** say what saved, what did not, and offer **Try again** only
+  where the missing step is safe to repeat (setting up billing and touchpoints
+  after Add New Client; filling the client's intake details from a submitted
+  Client Intake; rebuilding billing after a billing change). Never "save again"
+  in general: it can file a form twice.
+- **A problem with a box shows in red under that box**, what was typed stays,
+  and the first problem gets the cursor. The popup only summarises: "2 dates
+  need correcting. Each one is marked in red under its box."
+
+Date checks name the box as the screen labels it: "The Date of Birth box shows
+09/15/0019, which is too far in the past. Type all four digits of the year,
+such as 09/15/1985." · "…which is after today. Check the date of birth and
+correct it." · "…which is more than 3 years from today. Check the year and
+correct it."
+
+Unrecognised errors: "Something went wrong, and the app could not tell what.
+Try again. If it happens again, send a Support request."
+
+The translator is in use on Add New Client, form submission (filling and
+uploading) and billing (the workbook and the client profile). Other screens
+still show their old wording until they move over.
 
 **Preview mode**, whenever a superadmin is viewing as someone else: "Preview
 only" — "Changes are not saved while viewing as an employee."

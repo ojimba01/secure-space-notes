@@ -1,6 +1,7 @@
 // Support tickets (docs/support-tickets.sql): opened from the Support button,
 // answered on the Support tickets page.
 import { supabase } from '@/integrations/supabase/client';
+import { recentDiagnostics, type Diagnostic } from '@/lib/errorMessages';
 
 // The tables are newer than the generated types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -105,19 +106,36 @@ export const ticketTitle = (t: Pick<Ticket, 'title' | 'message'>): string => {
 };
 
 export async function openTicket(title: string, message: string, attachments: Attachment[]): Promise<Ticket> {
-  const { data, error } = await db('support_tickets')
-    .insert({
-      title: title.trim(),
-      message: message.trim(),
-      attachments,
-      page_url: window.location.href,
-      user_agent: navigator.userAgent,
-    })
+  const base = {
+    title: title.trim(),
+    message: message.trim(),
+    attachments,
+    page_url: window.location.href,
+    user_agent: navigator.userAgent,
+  };
+  // The details behind each Support reference the person saw go with the
+  // request, for Support only. Until the diagnostics column exists
+  // (docs/support-diagnostics.sql), the request is sent without them.
+  const diagnostics = recentDiagnostics();
+  let result = await db('support_tickets')
+    .insert(diagnostics.length ? { ...base, diagnostics } : base)
     .select(TICKET_COLUMNS)
     .single();
-  if (error) throw new Error(error.message);
+  if (result.error && diagnostics.length && /diagnostics/i.test(result.error.message)) {
+    result = await db('support_tickets').insert(base).select(TICKET_COLUMNS).single();
+  }
+  const { data, error } = result;
+  if (error) throw error;
   void notifySupport(data.id);
   return data as Ticket;
+}
+
+/** The error details a ticket was sent with, newest first. Empty when there are none or the column is missing. */
+export async function loadTicketDiagnostics(ticketId: string): Promise<Diagnostic[]> {
+  const { data, error } = await db('support_tickets').select('diagnostics').eq('id', ticketId).maybeSingle();
+  if (error || !data) return [];
+  const list = (data as { diagnostics?: unknown }).diagnostics;
+  return Array.isArray(list) ? (list as Diagnostic[]) : [];
 }
 
 export async function loadMyTickets(userId: string): Promise<Ticket[]> {

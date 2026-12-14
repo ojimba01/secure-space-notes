@@ -30,7 +30,10 @@ import {
   readDroppedDocuments,
   type DocumentReading,
 } from '@/lib/documentIntake';
-import { assertEnteredDates } from '@/lib/dateSanity';
+import { enteredDateProblems } from '@/lib/dateSanity';
+import { explainError, isSignInError, withReference } from '@/lib/errorMessages';
+import { ToastAction } from '@/components/ui/toast';
+import { withFreshSession } from '@/lib/freshSession';
 import { deleteClientDraft, loadClientDraft, saveClientDraft } from '@/lib/clientDrafts';
 
 const LON_OPTIONS = ['Low Level', 'High Level'] as const;
@@ -44,10 +47,25 @@ const NJ_COUNTIES = [
   'Sussex', 'Union', 'Warren',
 ] as const;
 
+/** The date boxes on this form, named as the form labels them. */
+const DATE_BOX_LABELS: Record<string, string> = {
+  date_of_birth: 'Date of Birth',
+  intake_date: 'Intake Date',
+  auth_30_start: '30-Day Start Date (IAT)',
+  auth_150_start: '150-Day Start',
+  auth_180_start: '180-Day Start',
+};
+
+/** Database columns that are a box on this form, for a refused empty value. */
+const COLUMN_BOX_LABELS: Record<string, string> = {
+  first_name: 'First Name',
+  last_name: 'Last Name',
+};
+
 const clientSchema = z.object({
-  first_name: z.string().trim().min(1, 'First name is required').max(100),
-  last_name: z.string().trim().min(1, 'Last name is required').max(100),
-  email: z.string().trim().email('Invalid email').max(255).optional().or(z.literal('')),
+  first_name: z.string().trim().min(1, 'Type the client’s first name.').max(100),
+  last_name: z.string().trim().min(1, 'Type the client’s last name.').max(100),
+  email: z.string().trim().email('Type a full email address, such as name@example.com.').max(255).optional().or(z.literal('')),
   phone: z.string().trim().max(100).optional(),
   address: z.string().trim().max(500).optional(),
   member_id: z.string().trim().max(50).optional(),
@@ -353,10 +371,66 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   const derivedHspDue = hspDueDateFor(auth30Start || null);
   const isUnited = (insuranceValue ?? '').toLowerCase().includes('united');
 
+  /**
+   * The client is saved, but its authorizations, billing periods and
+   * touchpoints were not set up from the dates. Try again runs the same two
+   * steps, which are safe to repeat. Saving the client again from its record
+   * does not run them when no date changed, so that is not offered.
+   */
+  const reportScheduleNotSetUp = (clientId: string, name: string, err: unknown) => {
+    const explained = explainError(err, { action: 'add client: set up schedule' });
+    toast({
+      title: 'Client added, but billing and touchpoints were not set up',
+      description: withReference({
+        ...explained,
+        message: `${name} is saved. Their billing periods and touchpoints were not set up from the dates. Press Try again.`,
+      }),
+      variant: 'destructive',
+      duration: Infinity,
+      action: (
+        <ToastAction
+          altText="Try again"
+          onClick={async () => {
+            try {
+              await syncAuthorizationsFromLegacyColumns(clientId);
+              await resyncDerivedSchedules(clientId);
+              toast({ title: 'Billing and touchpoints set up', description: `${name} is ready.` });
+            } catch (again) {
+              reportScheduleNotSetUp(clientId, name, again);
+            }
+          }}
+        >
+          Try again
+        </ToastAction>
+      ),
+    });
+  };
+
   const handleSubmit = async (
     data: ClientFormData,
     then: 'touchpoint' | 'intake' | 'forms' | null = null,
   ) => {
+    // Impossible dates are marked under their own boxes, and the first one
+    // gets the cursor. What was typed stays as it is.
+    const dateProblems = enteredDateProblems(
+      Object.fromEntries(Object.keys(DATE_BOX_LABELS).map((k) => [k, (data as Record<string, unknown>)[k] || null])),
+      undefined,
+      DATE_BOX_LABELS,
+    );
+    if (dateProblems.length) {
+      for (const p of dateProblems) {
+        form.setError(p.field as keyof ClientFormData, { type: 'date', message: p.message });
+      }
+      form.setFocus(dateProblems[0].field as keyof ClientFormData);
+      toast({
+        title: 'Could not add the client',
+        description: dateProblems.length === 1
+          ? dateProblems[0].message
+          : `${dateProblems.length} dates need correcting. Each one is marked in red under its box.`,
+        variant: 'destructive',
+      });
+      return;
+    }
     setIsSubmitting(true);
     setTaken(null);
     
@@ -427,12 +501,17 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       };
 
 
-      assertEnteredDates(clientData as Record<string, unknown>);
-      const { data: inserted, error } = await supabase
-        .from('clients')
-        .insert([clientData])
-        .select('id')
-        .single();
+      const { data: inserted, error } = await withFreshSession(async () => {
+        const result = await supabase
+          .from('clients')
+          .insert([clientData])
+          .select('id')
+          .single();
+        // A run-out sign-in is renewed once and the insert tried again; it
+        // wrote nothing the first time.
+        if (result.error && isSignInError(result.error)) throw result.error;
+        return result;
+      });
 
       if (error) {
         // Member IDs are unique: say who has it, not the database's words.
@@ -457,12 +536,8 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
         try {
           await syncAuthorizationsFromLegacyColumns(inserted.id);
           await resyncDerivedSchedules(inserted.id);
-        } catch (err: any) {
-          toast({
-            title: 'The client was created, but their schedule was not built',
-            description: `${err.message} — open the client and save again to retry.`,
-            variant: 'destructive',
-          });
+        } catch (err) {
+          reportScheduleNotSetUp(inserted.id, `${data.first_name} ${data.last_name}`.trim(), err);
         }
         // Spread the new client into the assigned case manager's existing
         // schedule rather than leaving it bunched.
@@ -492,10 +567,13 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       if (readings.length && profileId) {
         try {
           await applyIntake(inserted.id, profileId, readings, {});
-        } catch (err: any) {
+        } catch (err) {
           toast({
-            title: 'Client saved, but the documents were not filed',
-            description: err.message,
+            title: 'Client added, but the documents were not added to Forms',
+            description: withReference({
+              ...explainError(err, { action: 'add client: file documents' }),
+              message: 'The client is saved. The documents you added were not filed under Forms. Open the client and add them from the Forms tab.',
+            }),
             variant: 'destructive',
           });
         }
@@ -511,11 +589,23 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       form.reset();
       if (then === 'touchpoint' && onAddTouchpoint) onAddTouchpoint(created);
       else onClientAdded(created, then === 'intake' || then === 'forms' ? then : undefined);
-    } catch (error: any) {
+    } catch (error) {
+      const explained = explainError(error, {
+        action: 'add client',
+        permission: 'Your account could not add this client. Send a Support request and give the reference below.',
+        fields: COLUMN_BOX_LABELS,
+        constraints: {
+          clients_case_number_key: 'Another client already has this Member ID. Check the Member ID, or open the client who already has it.',
+        },
+      });
+      if (explained.column) {
+        form.setError(explained.column as keyof ClientFormData, { type: 'server', message: explained.message });
+        form.setFocus(explained.column as keyof ClientFormData);
+      }
       toast({
-        title: "Could not add the client",
-        description: error.message,
-        variant: "destructive",
+        title: 'Could not add the client',
+        description: withReference(explained),
+        variant: 'destructive',
       });
     } finally {
       setIsSubmitting(false);
