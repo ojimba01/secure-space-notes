@@ -33,6 +33,8 @@ interface Props {
   /** Who held the case when it closed. Offered first, if they are still active. */
   currentEmployeeId?: string | null;
   onReopened: () => void;
+  /** Start with "new authorization" chosen: the client came back on a new referral. */
+  newAuthorization?: boolean;
 }
 
 /**
@@ -59,6 +61,7 @@ export const ReopenCaseDialog: React.FC<Props> = ({
   clientName,
   currentEmployeeId,
   onReopened,
+  newAuthorization = false,
 }) => {
   const { toast } = useToast();
   // Who takes the case. Reopening used to hand it back to whoever held it
@@ -82,14 +85,14 @@ export const ReopenCaseDialog: React.FC<Props> = ({
     })();
     return () => { cancelled = true; };
   }, [open, currentEmployeeId]);
-  const [newRound, setNewRound] = useState(false);
+  const [newRound, setNewRound] = useState(newAuthorization);
   const [start, setStart] = useState('');
   const [number, setNumber] = useState('');
   const [saving, setSaving] = useState(false);
 
   const close = (next: boolean) => {
     if (!next) {
-      setNewRound(false);
+      setNewRound(newAuthorization);
       setStart('');
       setNumber('');
     }

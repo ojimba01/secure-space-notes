@@ -18,7 +18,8 @@ import { MCO_OPTIONS, hspDueDateFor, addDays } from '@/lib/billing';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { FileUp, Loader2, PhoneCall, PhoneMissed } from 'lucide-react';
-import { clientWithMemberId, logIntakeCall, memberIdTakenMessage } from '@/lib/intakeCalls';
+import { clientWithMemberId, logIntakeCall, type MemberIdMatch } from '@/lib/intakeCalls';
+import { MemberIdTakenNotice } from '@/components/MemberIdTakenNotice';
 import {
   applyIntake,
   authorizationFromReadings,
@@ -105,12 +106,14 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   const { toast } = useToast();
   const profileId = useEffectiveProfileId();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** The member ID typed in already belongs to a client. */
+  const [taken, setTaken] = useState<{ memberId: string; match: MemberIdMatch | null } | null>(null);
   const [caseManagers, setCaseManagers] = useState<CaseManagerOption[]>([]);
   /**
    * Documents first, because the answers are usually already in a folder.
    * Typing a member ID that a PDF is holding is work nobody needs to do.
    */
-  const [step, setStep] = useState<'answered' | 'documents' | 'form'>('answered');
+  const [step, setStep] = useState<'how' | 'answered' | 'documents' | 'form'>('how');
   /**
    * The intake call, asked first: answered, or (for an administrator assigning
    * a client) not made yet. Saved on the client (intake_call_status).
@@ -125,7 +128,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   useEffect(() => {
     if (open) {
       fetchActiveCaseManagers().then(setCaseManagers).catch(() => setCaseManagers([]));
-      setStep('answered');
+      setStep('how');
       setCallAnswered(true);
       setReadings([]);
     }
@@ -258,6 +261,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
     then: 'touchpoint' | 'intake' | 'forms' | null = null,
   ) => {
     setIsSubmitting(true);
+    setTaken(null);
     
     try {
       // Default to current user's profile if no case manager selected
@@ -334,7 +338,8 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       if (error) {
         // Member IDs are unique: say who has it, not the database's words.
         if (error.code === '23505' && data.member_id) {
-          throw new Error(memberIdTakenMessage(data.member_id, await clientWithMemberId(data.member_id)));
+          setTaken({ memberId: data.member_id, match: await clientWithMemberId(data.member_id) });
+          return;
         }
         throw error;
       }
@@ -433,7 +438,29 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
           }}
         />
 
-        {step === 'answered' ? (
+        {step === 'how' ? (
+          <div className="space-y-4 py-2">
+            <p className="text-base font-medium">How are you adding this client?</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-14"
+                onClick={() => {
+                  setCallAnswered(false);
+                  setStep('documents');
+                }}
+              >
+                <FileUp className="mr-2 h-4 w-4" />
+                Upload referral form
+              </Button>
+              <Button type="button" variant="outline" className="h-14" onClick={() => setStep('answered')}>
+                <PhoneCall className="mr-2 h-4 w-4" />
+                I called the client
+              </Button>
+            </div>
+          </div>
+        ) : step === 'answered' ? (
           <div className="space-y-4 py-2">
             <p className="text-base font-medium">Did the client answer your call?</p>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -461,20 +488,9 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                 No
               </Button>
             </div>
-            {isAdmin && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-12 w-full"
-                onClick={() => {
-                  setCallAnswered(false);
-                  setStep('documents');
-                }}
-              >
-                <FileUp className="mr-2 h-4 w-4" />
-                Upload referral form
-              </Button>
-            )}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setStep('how')}>
+              Back
+            </Button>
           </div>
         ) : step === 'documents' ? (
           <div className="space-y-4">
@@ -796,6 +812,18 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                 Add touchpoint
               </Button>
             </div>
+
+            {taken && (
+              <MemberIdTakenNotice
+                memberId={taken.memberId}
+                match={taken.match}
+                onDone={() => onOpenChange(false)}
+                onChangeMemberId={() => {
+                  setTaken(null);
+                  form.setFocus('member_id');
+                }}
+              />
+            )}
 
             <div className="flex justify-end gap-2 pt-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -50,6 +50,7 @@ import {
   type PackageForm,
 } from '@/lib/intakeCalls';
 import { ReportCallDialog, type ReportCallFor } from './ReportCallDialog';
+import { MemberIdTakenNotice } from '@/components/MemberIdTakenNotice';
 
 export const STATUS_CLASS: Record<IntakeStatus, string> = {
   not_called: 'border-transparent bg-danger/10 text-danger hover:bg-danger/10',
@@ -438,10 +439,6 @@ export const IntakeCallsPage: React.FC<{
           signerName={signerName}
           onClose={() => setAdding(false)}
           onAdded={load}
-          onOpenClient={(id) => {
-            setAdding(false);
-            onOpenClient(id);
-          }}
         />
       )}
       {intakeFor && profileId && (
@@ -498,8 +495,7 @@ const AddClientDialog: React.FC<{
   signerName: string;
   onClose: () => void;
   onAdded: () => void;
-  onOpenClient: (clientId: string) => void;
-}> = ({ staff, signerName, onClose, onAdded, onOpenClient }) => {
+}> = ({ staff, signerName, onClose, onAdded }) => {
   const { toast } = useToast();
   const profileId = useEffectiveProfileId();
   const [tab, setTab] = useState<'new' | 'existing'>('new');
@@ -548,6 +544,7 @@ const AddClientDialog: React.FC<{
 
   const save = async () => {
     if (!ready || !profileId) return;
+    setTaken(null);
     setSaving(true);
     try {
       if (tab === 'new') {
@@ -689,21 +686,15 @@ const AddClientDialog: React.FC<{
           </Select>
         </div>
         {taken && tab === 'new' && (
-          <div role="alert" className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            <p>
-              <span className="font-semibold">{taken.name}</span> already has member ID {taken.memberId}.
-              {taken.deleted
-                ? ' This client was deleted. Recover them from Recently deleted on the Billing page.'
-                : taken.closed
-                  ? ` The case was closed${taken.closedDate ? ` on ${format(new Date(`${taken.closedDate}T12:00:00`), 'MM/dd/yyyy')}` : ''}.`
-                  : ''}
-            </p>
-            {!taken.deleted && (
-              <Button size="sm" variant="outline" className="bg-white" onClick={() => onOpenClient(taken.id)}>
-                Open {taken.name}
-              </Button>
-            )}
-          </div>
+          <MemberIdTakenNotice
+            memberId={taken.memberId}
+            match={taken}
+            onDone={onClose}
+            onChangeMemberId={() => {
+              setTaken(null);
+              document.getElementById('ic-member_id')?.focus();
+            }}
+          />
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

@@ -389,14 +389,6 @@ export async function clientWithMemberId(memberId: string): Promise<MemberIdMatc
   };
 }
 
-/** What to tell someone whose new client has a member ID already in use. */
-export function memberIdTakenMessage(memberId: string, match: MemberIdMatch | null): string {
-  if (!match) return `Another client already has member ID ${memberId.trim()}. Ask an admin to find that client.`;
-  if (match.deleted) return `${match.name} already has member ID ${match.memberId}. This client was deleted. Recover them from Recently deleted on the Billing page.`;
-  if (match.closed) return `${match.name} already has member ID ${match.memberId}. The case was closed. Open ${match.name} to restart it.`;
-  return `${match.name} already has member ID ${match.memberId}. Open ${match.name} instead of adding a new client.`;
-}
-
 export async function addIntakeClient(input: {
   first_name: string;
   last_name: string;
