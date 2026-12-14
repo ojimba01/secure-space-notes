@@ -350,6 +350,53 @@ export async function assignIntakeCall(clientId: string, managerId: string): Pro
  * A new client (a referral) put straight on the intake calls list, with what
  * the call needs: name, phone and insurance, and the staff member to call.
  */
+/** A client who already has the member ID being added. */
+export interface MemberIdMatch {
+  id: string;
+  name: string;
+  memberId: string;
+  closedDate: string | null;
+  closed: boolean;
+  deleted: boolean;
+}
+
+/** Thrown by addIntakeClient when another client already has the member ID. */
+export class MemberIdTakenError extends Error {
+  constructor(public match: MemberIdMatch) {
+    super(`${match.name} already has member ID ${match.memberId}.`);
+  }
+}
+
+/** The client who already has this member ID, if any, closed or deleted ones included. */
+export async function clientWithMemberId(memberId: string): Promise<MemberIdMatch | null> {
+  const id = memberId.trim();
+  if (!id) return null;
+  const { data } = await supabase
+    .from('clients')
+    .select('id, first_name, last_name, member_id, status, closed_date, deleted_at')
+    .eq('member_id', id)
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  const c = data as { id: string; first_name: string; last_name: string; member_id: string; status: string | null; closed_date: string | null; deleted_at: string | null };
+  return {
+    id: c.id,
+    name: `${c.first_name} ${c.last_name}`.trim(),
+    memberId: c.member_id,
+    closedDate: c.closed_date,
+    closed: c.status === 'closed',
+    deleted: !!c.deleted_at,
+  };
+}
+
+/** What to tell someone whose new client has a member ID already in use. */
+export function memberIdTakenMessage(memberId: string, match: MemberIdMatch | null): string {
+  if (!match) return `Another client already has member ID ${memberId.trim()}. Ask an admin to find that client.`;
+  if (match.deleted) return `${match.name} already has member ID ${match.memberId}. This client was deleted. Recover them from Recently deleted on the Billing page.`;
+  if (match.closed) return `${match.name} already has member ID ${match.memberId}. The case was closed. Open ${match.name} to restart it.`;
+  return `${match.name} already has member ID ${match.memberId}. Open ${match.name} instead of adding a new client.`;
+}
+
 export async function addIntakeClient(input: {
   first_name: string;
   last_name: string;
@@ -363,6 +410,9 @@ export async function addIntakeClient(input: {
   managerId: string | null;
 }): Promise<{ id: string; name: string }> {
   const dob = (input.date_of_birth ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  // Member IDs are unique: point at the client who has it rather than fail.
+  const taken = input.member_id ? await clientWithMemberId(input.member_id) : null;
+  if (taken) throw new MemberIdTakenError(taken);
   const { data, error } = await supabase
     .from('clients')
     .insert({
@@ -381,7 +431,14 @@ export async function addIntakeClient(input: {
     } as never)
     .select('id, first_name, last_name')
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Added by someone else a moment ago.
+    if (error.code === '23505' && input.member_id) {
+      const again = await clientWithMemberId(input.member_id);
+      if (again) throw new MemberIdTakenError(again);
+    }
+    throw new Error(error.message);
+  }
   const row = data as { id: string; first_name: string; last_name: string };
   return { id: row.id, name: `${row.first_name} ${row.last_name}` };
 }

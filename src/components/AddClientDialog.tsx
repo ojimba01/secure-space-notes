@@ -18,7 +18,7 @@ import { MCO_OPTIONS, hspDueDateFor, addDays } from '@/lib/billing';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { FileUp, Loader2, PhoneCall, PhoneMissed } from 'lucide-react';
-import { logIntakeCall } from '@/lib/intakeCalls';
+import { clientWithMemberId, logIntakeCall, memberIdTakenMessage } from '@/lib/intakeCalls';
 import {
   applyIntake,
   authorizationFromReadings,
@@ -331,7 +331,13 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
         .select('id')
         .single();
 
-      if (error) throw error;
+      if (error) {
+        // Member IDs are unique: say who has it, not the database's words.
+        if (error.code === '23505' && data.member_id) {
+          throw new Error(memberIdTakenMessage(data.member_id, await clientWithMemberId(data.member_id)));
+        }
+        throw error;
+      }
 
       // The answered call is the first one on the client's record.
       if (callAnswered && inserted?.id && profileId) {
@@ -399,7 +405,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       else onClientAdded(created, then === 'intake' || then === 'forms' ? then : undefined);
     } catch (error: any) {
       toast({
-        title: "Error adding client",
+        title: "Could not add the client",
         description: error.message,
         variant: "destructive",
       });
@@ -456,16 +462,18 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
               </Button>
             </div>
             {isAdmin && (
-              <button
+              <Button
                 type="button"
-                className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                variant="outline"
+                className="h-12 w-full"
                 onClick={() => {
                   setCallAnswered(false);
                   setStep('documents');
                 }}
               >
-                Not called yet: add the client for their case manager to call
-              </button>
+                <FileUp className="mr-2 h-4 w-4" />
+                Upload referral form
+              </Button>
             )}
           </div>
         ) : step === 'documents' ? (

@@ -40,6 +40,8 @@ import {
   loadIntakeList,
   markFormsReviewed,
   markIntakeCallReached,
+  MemberIdTakenError,
+  type MemberIdMatch,
   METHOD_LABEL,
   OUTCOME_LABEL,
   sendIntakeToStaff,
@@ -431,7 +433,16 @@ export const IntakeCallsPage: React.FC<{
         }}
       />
       {adding && (
-        <AddClientDialog staff={staff} signerName={signerName} onClose={() => setAdding(false)} onAdded={load} />
+        <AddClientDialog
+          staff={staff}
+          signerName={signerName}
+          onClose={() => setAdding(false)}
+          onAdded={load}
+          onOpenClient={(id) => {
+            setAdding(false);
+            onOpenClient(id);
+          }}
+        />
       )}
       {intakeFor && profileId && (
         <TemplateFillDialog
@@ -487,7 +498,8 @@ const AddClientDialog: React.FC<{
   signerName: string;
   onClose: () => void;
   onAdded: () => void;
-}> = ({ staff, signerName, onClose, onAdded }) => {
+  onOpenClient: (clientId: string) => void;
+}> = ({ staff, signerName, onClose, onAdded, onOpenClient }) => {
   const { toast } = useToast();
   const profileId = useEffectiveProfileId();
   const [tab, setTab] = useState<'new' | 'existing'>('new');
@@ -499,6 +511,8 @@ const AddClientDialog: React.FC<{
   const [clientId, setClientId] = useState<string | null>(null);
   const [managerId, setManagerId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Another client already has the member ID typed in. */
+  const [taken, setTaken] = useState<MemberIdMatch | null>(null);
 
   useEffect(() => {
     if (tab === 'existing' && clients === null) void clientsWithoutIntake().then(setClients).catch(() => setClients([]));
@@ -549,6 +563,10 @@ const AddClientDialog: React.FC<{
       onAdded();
       onClose();
     } catch (e) {
+      if (e instanceof MemberIdTakenError) {
+        setTaken(e.match);
+        return;
+      }
       toast({ title: 'Could not add the client', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
     } finally {
       setSaving(false);
@@ -670,6 +688,23 @@ const AddClientDialog: React.FC<{
             </SelectContent>
           </Select>
         </div>
+        {taken && tab === 'new' && (
+          <div role="alert" className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p>
+              <span className="font-semibold">{taken.name}</span> already has member ID {taken.memberId}.
+              {taken.deleted
+                ? ' This client was deleted. Recover them from Recently deleted on the Billing page.'
+                : taken.closed
+                  ? ` The case was closed${taken.closedDate ? ` on ${format(new Date(`${taken.closedDate}T12:00:00`), 'MM/dd/yyyy')}` : ''}.`
+                  : ''}
+            </p>
+            {!taken.deleted && (
+              <Button size="sm" variant="outline" className="bg-white" onClick={() => onOpenClient(taken.id)}>
+                Open {taken.name}
+              </Button>
+            )}
+          </div>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
