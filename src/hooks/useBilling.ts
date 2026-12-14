@@ -7,6 +7,7 @@ import {
   touchesAuthorizationData,
 } from '@/lib/authorizations';
 import { assertEnteredDates } from '@/lib/dateSanity';
+import { fetchAll } from '@/lib/fetchAll';
 
 export interface BillingClient {
   id: string; first_name: string; last_name: string; insurance: string | null;
@@ -36,13 +37,12 @@ export function useBilling() {
   const load = useCallback(async (quiet = false) => {
     // A quiet refresh keeps what is on screen until the new data arrives.
     if (!quiet) setLoading(true);
-    const [{ data: cls, error: clientError }, { data: cyc, error: cycleError }, { data: profs }] = await Promise.all([
-      supabase.from('clients').select(CLIENT_COLUMNS).order('last_name'),
-      supabase.from('billing_cycles').select('*').eq('is_active', true).order('cycle_number'),
+    // Read a page at a time: one request stops at 1,000 rows without saying so.
+    const [cls, cyc, { data: profs }] = await Promise.all([
+      fetchAll((from, to) => supabase.from('clients').select(CLIENT_COLUMNS).order('last_name').order('id').range(from, to)),
+      fetchAll((from, to) => supabase.from('billing_cycles').select('*').eq('is_active', true).order('cycle_number').order('id').range(from, to)),
       supabase.from('profiles').select('id,first_name,last_name,email'),
     ]);
-    if (clientError) throw clientError;
-    if (cycleError) throw cycleError;
     const names = new Map((profs ?? []).map((p) => [p.id, `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() || p.email]));
     const all = ((cls ?? []) as unknown as BillingClient[]).map((c) => ({
       ...c,

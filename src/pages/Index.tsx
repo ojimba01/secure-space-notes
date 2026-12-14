@@ -13,6 +13,7 @@ import { FormsHub } from "@/components/forms/FormsHub";
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { SuperadminTouchpoints } from '@/components/SuperadminTouchpoints';
 import { useViewAs } from '@/components/ViewAsProvider';
+import { setFocusCycle } from '@/lib/focusCycle';
 
 type View = 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox';
 
@@ -116,8 +117,9 @@ const Index = () => {
   // and a specific client with it — the admin dashboard's queues are lists of
   // clients whose only useful action is to open the record.
   useEffect(() => {
-    const state = location.state as { view?: View; clientId?: string; tab?: string } | null;
+    const state = location.state as { view?: View; clientId?: string; tab?: string; cycleId?: string } | null;
     if (state?.clientId) {
+      setFocusCycle(state.cycleId);
       setInitialClientId(state.clientId);
       setInitialTab(state.tab);
       setActiveView('clients');

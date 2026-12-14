@@ -117,7 +117,7 @@ export const DASHBOARD_TOUR: Walkthrough = {
     },
     { say: 'Press [[No answer]].', target: () => first('[data-intake-tab="no_answer"]'), advance: 'click' },
     {
-      say: 'The list shows each client who did not answer a staff member\u2019s call, with the number of calls, the last call and the next follow-up.',
+      say: 'The list shows each client who did not answer, overdue follow-ups first. Each row shows the follow-up date or “No follow-up scheduled”, the attempts, and [[Call history]].',
       target: () => first('[data-tutorial="intake-stages"]'),
       advance: 'next',
     },
@@ -140,7 +140,7 @@ export const DASHBOARD_TOUR: Walkthrough = {
     },
     { say: '[[HSPs]] lists the HSPs that are overdue or due within 5 days.', target: () => first('[data-dashboard="hsps"]'), advance: 'next' },
     {
-      say: '[[Urgent claims]] lists the billing periods that are past or close to the last day to bill.',
+      say: '[[Claims to submit before deadline]] lists the claims whose last day to bill is within 28 days. [[Open claim]] opens that billing period.',
       target: () => first('[data-dashboard="claims"]'),
       advance: 'next',
     },

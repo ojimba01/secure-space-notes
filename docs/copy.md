@@ -235,6 +235,40 @@ Empty: "Nothing has happened to this case yet."
 
 ---
 
+## Admin dashboard
+
+**Tiles** across the top, each a count that scrolls to its section:
+
+| Tile | Count | Line under the count |
+|---|---|---|
+| Calls needing follow-up | Clients who did not answer whose follow-up is overdue, due today, or not scheduled | Only the parts that apply: `1 overdue · 1 due today · 1 not scheduled`, or `None due` |
+| Forms awaiting review | Intakes and HSPs completed and not reviewed | `Intake {n} · HSP {n}` |
+| HSPs overdue or due soon | Plans not submitted, past day 25 or within 5 days of it | `{n} overdue · {n} due soon` |
+| Claims to submit | Ended, not billed, last day to bill today or within 28 days (the Billing rule) | `Within 28 days · {$}` |
+
+Counts are read a page at a time, so none stops at 1,000 rows.
+
+**Under the tiles**, only when there are any:
+`Dates to correct: {n} clients, {n} claims` [Review] and
+`Missed billing deadlines: {n} claims, {$}` [Review]. Review opens the matching
+list in Billing.
+
+**Follow-up badge** on a client who did not answer, from the latest attempt:
+`Overdue ({MM/dd})` · `Due today` · `No follow-up scheduled` · `Scheduled {MM/dd}`.
+A missing date says it needs scheduling; it never reads as a missed date.
+The line under it: `{n} attempts · last {Mon d}[ by text|email] ({outcome})`.
+
+**Call history** (a link under the badge) opens `Call history: {client}` with
+Date · Staff member · Method · Outcome · Follow-up, and each attempt's notes.
+
+**Claims to submit before deadline ({n})**, with `See all in Billing`. Each row:
+`{Last, First} · cycle {n} · {$} · deadline {MM/dd/yyyy}`, a badge
+`{n} days left` or `Due today`, and **Open claim**, which opens the client's
+Billing tab with that billing period highlighted. Empty:
+`No claims are due in the next 28 days.`
+
+---
+
 ## Billing
 
 **Tiles:** Bill now · Waiting for payment · Paid this month. Under them, two

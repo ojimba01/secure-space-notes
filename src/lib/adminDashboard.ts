@@ -2,6 +2,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { visibleProfiles } from '@/lib/testAccounts';
 import { todayAgency } from '@/lib/compliance';
 import { OPEN_CASE_STAGE_FILTER } from '@/lib/workflow';
+import { daysToFinalDeadline, finalDeadlineFor, type BillingCycle } from '@/lib/billing';
+import { claimQueue } from '@/lib/claims';
+import { fetchAll } from '@/lib/fetchAll';
 
 /**
  * The three questions Shade opens this page to answer.
@@ -26,58 +29,80 @@ const addDays = (iso: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export interface ExpiringClaim {
+export interface ClaimRow {
   id: string;
   clientId: string;
   clientName: string;
   cycleNumber: number | null;
-  cycleEnd: string | null;
+  cycleStart: string;
+  cycleEnd: string;
   deadline: string;
-  amount: number | null;
+  amount: number;
   daysLeft: number;
 }
 
-/**
- * Cycles that can still be billed, soonest deadline first.
- *
- * A claim has six months from the end of its cycle to be filed. After that the
- * money is gone, and nothing else on this page is irreversible in that way,
- * which is why it sits at the top.
- *
- * Only cycles nobody has dealt with: submitted, paid and cycles marked filed
- * outside this app are all already handled.
- */
-export async function loadExpiringClaims(withinDays = 60): Promise<ExpiringClaim[]> {
-  const today = todayAgency();
-  const { data, error } = await supabase
-    .from('billing_cycles')
-    .select('id, client_id, cycle_number, cycle_end, final_deadline, billed_amount, clients:client_id (first_name, last_name, assigned_employee_id)')
-    .is('submitted_date', null)
-    .not('final_deadline', 'is', null)
-    .lte('final_deadline', addDays(today, withinDays))
-    .or('approval_state.is.null,approval_state.eq.Open')
-    .order('final_deadline', { ascending: true })
-    .limit(200);
-  if (error) throw new Error(error.message);
+export interface ClaimQueues {
+  /** Ended, not billed, last day to bill today or within 28 days. Soonest first. */
+  toSubmit: ClaimRow[];
+  /** Never billed and the last day to bill has passed. Investigate only. */
+  missed: { claims: number; amount: number };
+  /** Periods with an impossible date, and how many clients they belong to. */
+  dateErrors: { clients: number; claims: number };
+}
 
-  return (data ?? [])
-    // A cycle with no case manager is Shade's own work, not a staff failure,
-    // and she asked for it to stay off this page.
-    .filter((r: any) => r.clients?.assigned_employee_id)
-    .map((r: any) => ({
-      id: r.id,
-      clientId: r.client_id,
-      clientName: `${r.clients?.last_name ?? ''}, ${r.clients?.first_name ?? ''}`.trim(),
-      cycleNumber: r.cycle_number,
-      cycleEnd: r.cycle_end,
-      deadline: r.final_deadline,
-      amount: r.billed_amount,
-      daysLeft: Math.round(
-        (new Date(`${r.final_deadline}T00:00:00`).getTime() -
-          new Date(`${today}T00:00:00`).getTime()) /
-          86_400_000,
-      ),
-    }));
+const CYCLE_FIELDS =
+  'id, client_id, cycle_number, cycle_start, cycle_end, final_deadline, billed_amount, billing_status, payment_status, approval_state, submitted_date, paid_date';
+
+/**
+ * The claims the overview counts, sorted with the same rule as Billing
+ * (claimQueue in src/lib/claims.ts), over every active period of every open,
+ * undeleted client. Read a page at a time, so the counts are complete.
+ */
+export async function loadClaimQueues(): Promise<ClaimQueues> {
+  const today = todayAgency();
+  const [cycles, clients] = await Promise.all([
+    fetchAll((from, to) =>
+      supabase.from('billing_cycles').select(CYCLE_FIELDS).eq('is_active', true).order('id').range(from, to),
+    ),
+    fetchAll((from, to) =>
+      supabase.from('clients').select('id, first_name, last_name, status, deleted_at').order('id').range(from, to),
+    ),
+  ]);
+  const open = new Map(
+    (clients as { id: string; first_name: string | null; last_name: string | null; status: string | null; deleted_at: string | null }[])
+      .filter((c) => !c.deleted_at && c.status === 'active')
+      .map((c) => [c.id as string, `${c.last_name ?? ''}, ${c.first_name ?? ''}`.trim()]),
+  );
+
+  const out: ClaimQueues = { toSubmit: [], missed: { claims: 0, amount: 0 }, dateErrors: { clients: 0, claims: 0 } };
+  const badClients = new Set<string>();
+  for (const c of cycles as unknown as BillingCycle[]) {
+    const name = open.get(c.client_id);
+    if (name === undefined) continue;
+    const queue = claimQueue(c, today);
+    if (queue === 'to_submit') {
+      out.toSubmit.push({
+        id: c.id,
+        clientId: c.client_id,
+        clientName: name,
+        cycleNumber: c.cycle_number ?? null,
+        cycleStart: c.cycle_start,
+        cycleEnd: c.cycle_end,
+        deadline: finalDeadlineFor(c),
+        amount: Number(c.billed_amount ?? 0),
+        daysLeft: daysToFinalDeadline(c, today),
+      });
+    } else if (queue === 'missed') {
+      out.missed.claims += 1;
+      out.missed.amount += Number(c.billed_amount ?? 0);
+    } else if (queue === 'date_error') {
+      out.dateErrors.claims += 1;
+      badClients.add(c.client_id);
+    }
+  }
+  out.dateErrors.clients = badClients.size;
+  out.toSubmit.sort((a, b) => a.deadline.localeCompare(b.deadline) || a.clientName.localeCompare(b.clientName));
+  return out;
 }
 
 export interface HspRow {
