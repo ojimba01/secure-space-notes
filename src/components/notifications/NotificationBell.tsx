@@ -46,7 +46,12 @@ export const NotificationBell: React.FC<{ className?: string }> = ({ className }
       window.dispatchEvent(new Event('notifications-changed'));
       void load();
     });
-    // The message in full, with its form, in the Inbox.
+    // A call reminder opens the client to call; anything else opens the
+    // message in full, with its form, in the Inbox.
+    if (n.kind === 'call_reminder' && n.client_id) {
+      navigate('/', { state: { view: 'clients', clientId: n.client_id } });
+      return;
+    }
     navigate('/', { state: { view: 'inbox', notificationId: n.id } });
   };
 
@@ -80,7 +85,7 @@ export const NotificationBell: React.FC<{ className?: string }> = ({ className }
             <p className="p-6 text-center text-sm text-muted-foreground">No notifications.</p>
           ) : (
             items.map((n) => {
-              const Icon = n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' ? PhoneCall : MessageSquareWarning;
+              const Icon = n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' || n.kind === 'call_reminder' ? PhoneCall : MessageSquareWarning;
               return (
                 <button
                   key={n.id}

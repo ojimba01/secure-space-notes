@@ -269,6 +269,21 @@ The line under it: `{n} attempts · last {Mon d}[ by text|email] ({outcome})`.
 **Call history** (a link under the badge) opens `Call history: {client}` with
 Date · Staff member · Method · Outcome · Follow-up, and each attempt's notes.
 
+**Remind** (admins, on a client who did not answer and has a case manager).
+Tooltip: `Ask {case manager} to call again`. After pressing it: the toast
+`Reminder sent to {case manager}`, the line `Reminder sent {Mon d, h:mm a}`
+under the badge, and the button turns off (tooltip
+`Available again after the next attempt`). A new attempt or a new case manager
+turns it back on. Errors: `Could not send the reminder` with
+`Assign a case manager first.` · `This client has already been reached.` ·
+`This client is not active.` · `Only admins can send reminders.`
+
+The case manager's notification: `{Admin} asked you to call {client} again`,
+body `Last attempt {Mon d}.` (or `No attempt recorded yet.`), with the phone
+icon, in the bell and the Inbox. Pressing it in the bell marks it read and
+opens the client's record. In the Inbox it shows the message with
+**Open client**, which opens the client's record.
+
 **Claims to submit before deadline ({n})**, with `See all in Billing`. Each row:
 `{Last, First} · cycle {n} · {$} · deadline {MM/dd/yyyy}`, a badge
 `{n} days left` or `Due today`, and **Open claim**, which opens the client's
