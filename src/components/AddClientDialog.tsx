@@ -217,6 +217,20 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
     setStep('form');
   };
 
+  /** The member ID belongs to a client already: the uploaded documents go on that client. */
+  const fileOnExisting = async (clientId: string, clientName: string) => {
+    if (!profileId) return;
+    try {
+      const { filed, failed } = await applyIntake(clientId, profileId, readings, {});
+      if (filed) toast({ title: `Documents added to ${clientName}` });
+      if (failed.length) {
+        toast({ title: `${failed.length} document${failed.length === 1 ? '' : 's'} not added`, description: failed.map((f) => f.name).join(', '), variant: 'destructive' });
+      }
+    } catch (err) {
+      toast({ title: 'Could not add the documents', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    }
+  };
+
   const form = useForm<ClientFormData>({
     resolver: zodResolver(clientSchema),
     defaultValues: {
@@ -824,6 +838,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                   setTaken(null);
                   form.setFocus('member_id');
                 }}
+                onSamePerson={readings.length && profileId ? fileOnExisting : undefined}
               />
             )}
 
