@@ -9,6 +9,7 @@
 // launcher and the sidebar can open it without passing anything down.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronRight, CircleHelp, Loader2, MessageSquare, Mic, Play, Square, X } from 'lucide-react';
+import { FocusScope } from '@radix-ui/react-focus-scope';
 import { cn } from '@/lib/utils';
 import { WALKTHROUGHS, type Walkthrough as Walk } from '@/lib/help/walkthroughs';
 import { askHelp } from '@/lib/help/assistant';
@@ -78,12 +79,15 @@ export const HelpCenter: React.FC = () => {
   return (
     <>
       {walk && <Walkthrough key={walk.id} walk={walk} onEnd={() => setWalk(null)} />}
+      {/* Over any open window, which stays open (src/lib/helpOverWindows.ts).
+          Its own focus scope pauses the window's, so the panel can be typed in. */}
       {open && (
+        <FocusScope onMountAutoFocus={(e) => e.preventDefault()} asChild>
         <div
           data-help-ui
           role="dialog"
           aria-label="Help"
-          className="fixed bottom-20 right-4 z-[95] flex max-h-[min(640px,calc(100vh-7rem))] w-[min(400px,calc(100vw-2rem))] animate-rise flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_16px_40px_-6px_hsl(202_43%_19%/0.25)]"
+          className="pointer-events-auto fixed bottom-20 right-4 z-[95] flex max-h-[min(640px,calc(100vh-7rem))] w-[min(400px,calc(100vw-2rem))] animate-rise flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_16px_40px_-6px_hsl(202_43%_19%/0.25)]"
         >
           <div className="flex items-center gap-2.5 bg-primary px-4 py-3 text-primary-foreground">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15">
@@ -224,6 +228,7 @@ export const HelpCenter: React.FC = () => {
             Contact support
           </button>
         </div>
+        </FocusScope>
       )}
     </>
   );

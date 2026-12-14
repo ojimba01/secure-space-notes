@@ -97,3 +97,19 @@ test('a year more than 3 years ahead is refused, a real date is not', () => {
   assert.equal(m.enteredDateProblem({ auth_150_start: '2026-12-22', auth_150_end: '2027-05-20' }, TODAY), null);
   assert.equal(m.enteredDateProblem({ auth_150_start: null, first_name: 'Jane' }, TODAY), null);
 });
+
+test('a date of birth before 2000 is accepted, a future or two-digit one is not', () => {
+  assert.equal(m.enteredDateProblem({ date_of_birth: '1985-06-02' }, TODAY), null);
+  assert.equal(m.enteredDateProblem({ date_of_birth: '1931-01-01', intake_date: '2026-12-10' }, TODAY), null);
+  assert.equal(m.enteredDateProblem({ date_of_birth: '2026-12-14' }, TODAY), null);
+  assert.equal(
+    m.enteredDateProblem({ date_of_birth: '0085-06-02' }, TODAY),
+    'Date of birth has the year 0085 (06/02/0085). Enter the full year, such as 1985.',
+  );
+  assert.equal(
+    m.enteredDateProblem({ date_of_birth: '2027-01-01' }, TODAY),
+    'Date of birth is after today (01/01/2027). Check the date.',
+  );
+  // The other dates keep their own rule.
+  assert.match(m.enteredDateProblem({ date_of_birth: '1985-06-02', intake_date: '1999-01-01' }, TODAY), /Intake date has the year 1999/);
+});
