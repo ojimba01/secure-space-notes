@@ -15,7 +15,8 @@ const STAFF_STEPS: Step[] = [
   {
     title: 'Touchpoints',
     points: [
-      'A Low level client needs 2 contacts each 30-day cycle. A High level client needs 4.',
+      'Every client needs one in-person visit each 30-day cycle, whatever their level of need.',
+      'Phone calls, emails and video are worth recording. They appear on the calendar and in the case log, but only the visit is required.',
       'Your cycle runs from the client’s 30-day start date, not from the calendar month.',
       'Touchpoints only start counting from the date your administrator sets. Until then nothing is late.',
     ],
@@ -23,9 +24,17 @@ const STAFF_STEPS: Step[] = [
   {
     title: 'Recording a touchpoint',
     points: [
-      'Open Touchpoints, choose the client, and enter the date, the length and what happened.',
-      'Record it on the day it happened. The cycle is judged on dates, not on when it was typed.',
+      'Open My touchpoints or Calendar, select the client’s touchpoint, and enter the date, the length and what happened.',
+      'Enter the date the contact happened. The cycle is judged on that date, not on when it was typed.',
       'A client with no 30-day start date has no cycle. Tell your administrator rather than guessing.',
+    ],
+  },
+  {
+    title: 'HMIS case log',
+    points: [
+      'Your HMIS case log is weekly, Monday to Sunday. It is at the bottom of My touchpoints.',
+      'It fills in from the touchpoints you recorded. Check it at the end of each week.',
+      'Nothing is sent to NJHMIS automatically. Download the log and file it yourself.',
     ],
   },
   {
