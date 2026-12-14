@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { build } from 'esbuild';
 
 const bundle = await build({
-  stdin: { contents: `export { parseReferralText } from './src/lib/referralReading';`, resolveDir: process.cwd() },
+  stdin: { contents: `export { parseReferralText, referralFill } from './src/lib/referralReading';`, resolveDir: process.cwd() },
   bundle: true,
   write: false,
   platform: 'node',
@@ -19,7 +19,7 @@ const bundle = await build({
     },
   }],
 });
-const { parseReferralText } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { parseReferralText, referralFill } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 test("Availity's printout: name, insurance, member ID and birth date; the provider's phone is not the member's", () => {
   const r = parseReferralText(
@@ -100,4 +100,18 @@ Service: Pre-tenancy`);
   assert.equal(r.date_of_birth, '01/02/2010');
   assert.equal(r.phone, '(609) 555-0144');
   assert.equal(r.address, '9 Pine Rd Vineland, NJ 08360');
+});
+
+test('Add New Client: a referral fills only the empty boxes, and the birth date goes in as YYYY-MM-DD', () => {
+  const r = parseReferralText(
+    'NJ FamilyCare Housing Supports Referrals First Name: Testa Last Name: Samplewood DOB: 03/14/1981 Member Medicaid ID#: 123456789012 Member Primary Phone Number: (555) 010-2233 Member Primary Address: 12 Example Lane, Faketown, NJ 07000 Horizon NJ Health',
+  );
+  const fill = referralFill([r], { first_name: 'Typed', phone: '' });
+  assert.equal(fill.first_name, undefined);
+  assert.equal(fill.last_name, 'Samplewood');
+  assert.equal(fill.date_of_birth, '1981-03-14');
+  assert.equal(fill.medicaid_id, '123456789012');
+  assert.equal(fill.phone, '(555) 010-2233');
+  assert.equal(fill.insurance, 'Horizon');
+  assert.equal(fill.address, '12 Example Lane, Faketown, NJ 07000');
 });
