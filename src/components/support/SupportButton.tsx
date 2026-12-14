@@ -373,8 +373,10 @@ export const SupportButton: React.FC = () => {
       {/* A resolved request: a banner across the top, with a refresh so the
           fix is the version they are using. */}
       {resolvedNotice && (
-        <div className="fixed inset-x-0 top-0 z-[95] flex justify-center p-3">
-          <div className="flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950 shadow-lg">
+        // The strip is full width; only the notice itself takes clicks, so
+        // buttons beside it at the top of the page still work.
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-[95] flex justify-center p-3">
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950 shadow-lg">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" />
             <span className="min-w-0 flex-1">
               <strong>Your request is resolved:</strong> {ticketTitle(resolvedNotice)}. Refresh the page to get the latest version.

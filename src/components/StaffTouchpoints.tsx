@@ -94,7 +94,9 @@ export const StaffTouchpoints: React.FC<Props> = ({ onOpenClient }) => {
       levelOfNeed: t.level_of_need,
       locked: true,
       calendarEventId: t.id,
-      date: daysBetween(t.date, today) > 0 ? today : t.date,
+      // A touchpoint scheduled for later and done now is recorded for today,
+      // never for a day that has not come yet. The calendar does the same.
+      date: t.date > today ? today : t.date,
       contactMethod: t.modality,
       touchpointType: t.touchpoint_type,
     });

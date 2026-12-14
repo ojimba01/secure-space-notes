@@ -5,6 +5,7 @@
 // (supabase/migrations/20261210120000_visit_verification.sql). The location is
 // asked for only at those two presses, never tracked in between.
 import { supabase } from '@/integrations/supabase/client';
+import { isPracticing } from '@/lib/practiceMode';
 
 export interface Visit {
   id: string;
@@ -38,6 +39,9 @@ const changed = () => window.dispatchEvent(new Event(VISIT_EVENT));
 
 /** Where the phone is now, or null when the person declines or it cannot tell. */
 export function currentPosition(timeoutMs = 10000): Promise<Position | null> {
+  // Practice never asks the device where it is: the visit is recorded as if
+  // location were unavailable, which is what the training shows.
+  if (isPracticing()) return Promise.resolve(null);
   if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(

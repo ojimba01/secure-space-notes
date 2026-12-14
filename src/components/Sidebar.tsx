@@ -18,6 +18,7 @@ import {
   Activity,
   LifeBuoy,
   Inbox,
+  GraduationCap,
 } from "lucide-react";
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/integrations/supabase/client';
@@ -309,6 +310,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
                 if (isMobile) setIsOpen(false);
               }}
               tutorial="onboarding-nav"
+            />
+            <NavItem
+              icon={GraduationCap}
+              label="Training"
+              active={onPath('/training')}
+              onClick={() => handleNavigate('/training')}
             />
             {isSuperadmin && !isViewingAs && (
               <NavItem
