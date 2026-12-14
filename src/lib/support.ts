@@ -122,7 +122,7 @@ export async function openTicket(
     page_url: window.location.href,
     user_agent: navigator.userAgent,
   };
-  // Until the diagnostics column exists (docs/support-diagnostics.sql), the
+  // Until the diagnostics column exists (docs/proposals/NOT-APPLIED-support-ticket-diagnostics.sql), the
   // request is sent without them.
   let result = await db('support_tickets')
     .insert(diagnostics.length ? { ...base, diagnostics: diagnostics.slice(0, 5) } : base)

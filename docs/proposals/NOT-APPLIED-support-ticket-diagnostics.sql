@@ -1,3 +1,11 @@
+-- =====================================================================
+-- PROPOSAL. NOT APPLIED. DO NOT RUN.
+-- Waiting on Misky's approval in the "Rewrite all error messages" thread.
+-- This file is kept out of supabase/migrations/ on purpose, so that no
+-- merge or deployment applies it. When approved, copy it into
+-- supabase/migrations/ with a new timestamp and run it then.
+-- Tested 2026-12-14 on the live database inside a block that rolled back.
+-- =====================================================================
 -- Error references a person chose to send with a Support request
 -- (src/lib/errorMessages.ts, src/lib/support.ts, src/components/support/SupportButton.tsx).
 --
@@ -17,7 +25,6 @@
 -- support_tickets policies, the person who sent it and superadmins. The
 -- support-notify email selects named columns and does not include it.
 --
--- NOT APPLIED. Waiting on Misky's approval.
 
 create or replace function public.support_diagnostics_are_minimal(d jsonb)
 returns boolean

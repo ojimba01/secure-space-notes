@@ -502,7 +502,7 @@ table, column or constraint name, and the page address with ids replaced. No
 server text is kept, not even redacted. When the person sends a Support
 request, they tick up to 5 **Error references** to send (none are ticked
 unless they type the reference in the description). Support sees the chosen
-records on the ticket. The ticket column is `docs/support-diagnostics.sql`,
+records on the ticket. The ticket column is `docs/proposals/NOT-APPLIED-support-ticket-diagnostics.sql`,
 not yet applied; a check on the column refuses any other field.
 
 Rules the translator keeps:

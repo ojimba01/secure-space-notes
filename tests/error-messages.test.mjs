@@ -259,3 +259,17 @@ test('billing never says a retry is safe when the outcome is unknown', () => {
   const partKnown = m.billingNotUpdated(RAW.billingRls, 'test', 'Grace Holloway’s profile is saved.');
   assert.match(partKnown.message, /Press Try again\.$/);
 });
+
+test('a record older than 24 hours is no longer offered or kept', () => {
+  m.clearDiagnostics();
+  const old = m.explainError(RAW.clientsRls, { action: 'add client' });
+  const list = JSON.parse(localStorage.getItem('error-diagnostics'));
+  list[0].at = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+  localStorage.setItem('error-diagnostics', JSON.stringify(list));
+  assert.deepEqual(m.recentDiagnostics(), []);
+  assert.equal(localStorage.getItem('error-diagnostics'), null);
+  const fresh = m.explainError(RAW.billingRls, { action: 'billing' });
+  assert.deepEqual(m.recentDiagnostics().map((d) => d.reference), [fresh.reference]);
+  assert.ok(!localStorage.getItem('error-diagnostics').includes(old.reference));
+  m.clearDiagnostics();
+});

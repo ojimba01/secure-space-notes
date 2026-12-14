@@ -329,8 +329,15 @@ export function recentDiagnostics(): Diagnostic[] {
   if (!store) return [];
   try {
     const list = JSON.parse(store.getItem(STORE_KEY) ?? '[]') as Diagnostic[];
+    if (!Array.isArray(list)) return [];
     const cutoff = Date.now() - KEEP_MS;
-    return Array.isArray(list) ? list.filter((d) => Date.parse(d.at) >= cutoff).map(minimal) : [];
+    const current = list.filter((d) => Date.parse(d.at) >= cutoff).map(minimal);
+    // Expired records are removed from the browser, not only hidden.
+    if (current.length !== list.length) {
+      if (current.length) store.setItem(STORE_KEY, JSON.stringify(current));
+      else store.removeItem(STORE_KEY);
+    }
+    return current;
   } catch {
     return [];
   }
