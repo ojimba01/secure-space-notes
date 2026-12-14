@@ -80,7 +80,7 @@ export const NotificationBell: React.FC<{ className?: string }> = ({ className }
             <p className="p-6 text-center text-sm text-muted-foreground">No notifications.</p>
           ) : (
             items.map((n) => {
-              const Icon = n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' ? PhoneCall : MessageSquareWarning;
+              const Icon = n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' || n.kind === 'call_reminder' ? PhoneCall : MessageSquareWarning;
               return (
                 <button
                   key={n.id}
