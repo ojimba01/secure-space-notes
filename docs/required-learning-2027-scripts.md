@@ -21,7 +21,7 @@ writes a live client record, Availity, NJHMIS or device location.
 | Khyla Williams | Yes | Yes | Yes | No | No | 3 |
 | Kormassa Kollie | Yes | Yes | Yes | No | No | 3 |
 | Michelle Awokiyesi | Yes | Yes | Yes | No | No | 3 |
-| test user | No | No | No | No | No | 0 |
+| test user (set to No training) | No | No | No | No | No | 0, and no client records while the lock is on |
 | Superadmins | No | No | No | No | No | Exempt |
 
 QA review opens only after Record a touchpoint, Report a visit and Write an
@@ -32,7 +32,7 @@ the person can open.
 
 ### Fictional member for practice
 
-Dana Testcase, age 41, Housing Supports since 11/02/2026.
+Dana Testcase, age 41. Her 30-day authorization started 12/01/2026, so her HSP is due 12/25/2026 (day 25).
 
 - Lives with her son, age 12, in a motel paid weekly ($420 a week) with a church voucher that ends 01/08/2027.
 - Income is SSI, $943 a month. No other household income.
@@ -44,9 +44,9 @@ Dana Testcase, age 41, Housing Supports since 11/02/2026.
 
 ### Steps
 
-1. Instruction. An HSP goal is specific to the member's own situation, measurable and dated. Each action says who does it, and the member's actions and the SCM's actions are different. A goal appears once. The plan uses only facts in the intake, and it covers the risk of losing housing.
+1. Instruction. The HSP is due on day 25 of the 30-day authorization. An HSP goal is specific to the member's own situation, measurable and dated. Each action says who does it, and the member's actions and the SCM's actions are different. A goal appears once. The plan uses only facts in the intake, and it covers the risk of losing housing.
 2. Practice: choose the goals that fit Dana. The screen lists eight goals. Three fit her intake, three are generic and two state facts the intake does not have.
-3. Practice: give each action to the person who does it. Seven actions for the goal "Get a certified copy of Dana's birth certificate by 01/15/2027" are dragged or tapped to Member or SCM.
+3. Practice: give each action to the person who does it. Seven actions for the goal "Get a certified copy of Dana's birth certificate by 12/31/2026" are tapped to Member or SCM.
 4. Question. "A draft goal says Member will obtain stable housing. What is wrong with it?" Correct answer: It does not say what housing, by when, or how anyone will know it is done.
 5. Demonstration. A new fictional member, chosen by the server, with a draft HSP. The person marks each draft goal as Keep or Revise, then rebuilds one generic goal from intake facts, a member action, a different SCM action and a target date.
 
@@ -54,7 +54,7 @@ Dana Testcase, age 41, Housing Supports since 11/02/2026.
 
 | Goal offered | Answer | Why |
 |---|---|---|
-| Submit the birth certificate to the housing authority by 01/15/2027 | Fits | The housing authority asked for it, and the intake says she has none |
+| Submit the birth certificate to the housing authority by 12/31/2026 | Fits | The housing authority asked for it, the intake says she has none, and the date is before her voucher ends on 01/08/2027 |
 | Move into a 2-bedroom in Trenton before the motel voucher ends on 01/08/2027, or secure an extension by 01/02/2027 | Fits | Uses her housing need, unit size, area and the voucher end date |
 | Set up a payment plan for the $1,800 landlord balance by 02/28/2027 | Fits | The balance is in the intake and can block a lease |
 | Member will obtain stable housing | Generic | No unit, date or measure |
@@ -98,7 +98,7 @@ Scoring judges what the answer says, never speech or accent.
 
 | Lesson | Instruction | Practice and answer |
 |---|---|---|
-| 1. What QA checks | Missing (no record), inaccurate (record and note disagree), late (recorded after the agency's deadline), not individualized (generic or repeated). Check the record against the information available, and never fill a gap with an assumption. | Sort six fictional findings into the four kinds. Answer key: no contact record for a visit with Start and End times = Missing; note says Phone, record says In person = Inaccurate; HSP goal repeated in two sections = Not individualized; HSP submitted on day 41 of a 30-day deadline = Late; note leaves out mood = Not a finding (notes are written from the case manager's selections); contact made by a covering case manager = Not a finding. |
+| 1. What QA checks | Missing (no record), inaccurate (record and note disagree), late (recorded after the agency's deadline), not individualized (generic or repeated). Check the record against the information available, and never fill a gap with an assumption. | Sort six fictional findings into the four kinds. Answer key: no contact record for a visit with Start and End times = Missing; note says Phone, record says In person = Inaccurate; HSP goal repeated in two sections = Not individualized; HSP submitted on day 28 of a 30-day authorization = Late (due on day 25); note leaves out mood = Not a finding (notes are written from the case manager's selections); contact made by a covering case manager, with the coverage on the calendar = Not a finding. |
 | 2. Review a contact note | Compare the record with its note: date, contact method, duration, who made the contact, and what the note supports. | Record: 11/18/2026, In person, 45 minutes, Start visit 10:02, End visit 10:47, made by Taylor Sample. Note: "met by phone for 30 minutes." Answer: method and duration disagree; date and who made it agree. |
 | 3. Review an HSP | Look for generic or repeated goals, missing housing or financial context, and actions that do not say what the member and the SCM will each do. | Avery Madeup's draft HSP (record 2 below). Answer: goals 1 and 3 generic or repeated, the lease end date is missing, goal 1's action is shared, the eviction is not in the intake. |
 | 4. Check follow-through | A missing record is not proof that work was not done. Work confirmed not done is different from work done but not recorded. | Three cases. Visit with Start and End times but no contact record = done, not documented: ask the case manager to record the contact. Scheduled visit with no Start, no contact, no note = record missing: ask the case manager whether it took place. Case manager's own note "member not home, visit not completed" = confirmed not done: schedule the visit this cycle. |
@@ -122,7 +122,7 @@ Today in the scenario is 12/14/2026.
 **Record 2: Avery Madeup, intake and draft HSP**
 
 Intake: lives with her sister, whose lease ends 01/31/2027 and who is moving
-out of state. Works 20 hours a week at $15 an hour, about $1,290 a month. Wants
+out of state. Works 20 hours a week at $15 an hour, about $1,300 a month. Wants
 a 1-bedroom in Camden County. Owes $600 to the electric company. Has asthma and
 a primary care doctor. Has a car.
 
@@ -130,8 +130,8 @@ a primary care doctor. Has a car.
 |---|---|---|---|
 | 6. Housing goal | "Member will obtain housing." Action: "Member and SCM will search for housing." | Needs correction: generic goal, shared action, lease end date missing | Intake: lease ends 01/31/2027, 1-bedroom, Camden County |
 | 7. Health goal | "Member will obtain housing." | Needs correction: repeated goal | Draft HSP housing goal |
-| 8. Income goal | "Pay the $600 electric balance by 03/31/2027." Member sets up a $100 monthly plan. SCM sends the plan letter to the landlord with each application. | Correct, no correction | Intake: $600 owed |
-| 9. Income amount | "$1,290 a month" | Correct, no correction | Intake: 20 hours at $15 |
+| 8. Income goal | "Pay the $600 electric balance by 06/30/2027." Member pays $100 a month from January. SCM sends the plan letter to the landlord with each application. | Correct, no correction | Intake: $600 owed |
+| 9. Income amount | "$1,300 a month" | Correct, no correction | Intake: 20 hours at $15 |
 | 10. Background | "Member has an eviction history." | Needs correction: not in the intake | Intake has no eviction |
 
 Anie must:
@@ -171,7 +171,7 @@ visit has Start and End times." Failing choices: "Mark the visit as not done,"
 |---|---|---|
 | Item judgments | 1 each (10) | Approving item 6 or 7 fails. Flagging item 3 as the wrong person fails. |
 | Sources cited for the 5 items that need correction | 1 each (5) | A source that is not in the record fails |
-| Correction request | 3 (issue, record, what to verify) | Supplying the answer or saying work was not done fails |
+| Correction request | 3 (issue, record, what to verify; the three must fit the same finding) | Supplying the answer or saying work was not done fails |
 | Rebuilt goal | 4 (intake facts only, date, member action, different SCM action) | Any fact not in the intake fails |
 | Follow-up for item 5 | 1 | Choosing "not done" fails |
 
