@@ -70,10 +70,53 @@ test('a form for a client not assigned to the case manager names that cause and 
   assert.equal(clean(m.withReference(e)), `${NOT_ASSIGNED} Support reference: ${e.reference}.`);
 });
 
-test('a refused update that wrote nothing is a permission problem, not a save', () => {
-  const e = m.explainError(new m.NothingSavedError('client_forms update'), { permission: 'Only the case manager who started this form, or an administrator, can change it. Ask an administrator to make the change.' });
-  assert.equal(e.kind, 'permission');
-  assert.match(clean(e.message), /^Only the case manager who started this form/);
+test('a refused update that wrote nothing says nothing was saved, not Saved', () => {
+  const plain = m.explainError(new m.NothingSavedError('client_forms update'));
+  assert.equal(plain.kind, 'not_saved');
+  assert.match(clean(plain.message), /^Nothing was saved\./);
+  assert.ok(plain.reference);
+  const worded = m.explainError(new m.NothingSavedError('client_forms update'), { notSaved: 'Nothing was saved. Only the case manager who started this form, or an administrator, can change it.' });
+  assert.match(clean(worded.message), /^Nothing was saved\. Only the case manager who started this form/);
+});
+
+test('broad server words are not taken as a cause unless the error code establishes it', () => {
+  // Without a code, these texts do not prove a permission, row or file cause.
+  for (const text of ['permission denied', 'JSON object requested, multiple (or no) rows returned', 'The resource already exists']) {
+    const e = m.explainError(pg(undefined, text));
+    assert.equal(e.kind, 'unknown', text);
+    clean(e.message);
+  }
+  assert.equal(m.explainError(pg('42501', 'permission denied for table users')).kind, 'permission');
+  // A 403 alone is not a sign-in problem; only PGRST301 to 303 or 401 are.
+  assert.equal(m.isSignInError({ status: 403, message: 'Forbidden' }), false);
+  assert.equal(m.isSignInError({ status: 401, message: 'Unauthorized' }), true);
+});
+
+test('a network failure says the app cannot tell whether it saved', () => {
+  const e = m.explainError(pg('', 'TypeError: Failed to fetch'));
+  assert.equal(e.kind, 'network');
+  assert.match(clean(e.message), /cannot tell whether this was saved/);
+  assert.equal(m.explainError(new TypeError('Load failed')).kind, 'network');
+});
+
+test('practice mode keeps its own message', () => {
+  const e = m.explainError(Object.assign(new Error('Practice mode: nothing was saved.'), { code: 'practice' }));
+  assert.deepEqual([e.kind, e.message], ['ours', 'Practice mode: nothing was saved.']);
+});
+
+test('the kept record has values, names and secrets taken out, and drops details', () => {
+  m.clearDiagnostics();
+  const raw = Object.assign(pg('23505', 'Key (email)=(jane.doe@example.com) already exists for "Jane Doe" token=abc123 eyJhbGciOi.eyJzdWIi.sig id 4f1c2b3a-1111-2222-3333-444455556666 phone 5551234567'), {
+    details: 'Failing row contains (Jordan, Ellis, jordan@example.com, 555-123-4567).',
+  });
+  m.explainError(raw, { action: 'add client' });
+  const [kept] = m.recentDiagnostics();
+  const all = JSON.stringify(kept);
+  for (const leak of ['jane.doe', 'Jane Doe', 'abc123', 'eyJhbGciOi', '4f1c2b3a', '5551234567', 'Jordan', 'Failing row']) {
+    assert.ok(!all.includes(leak), leak);
+  }
+  assert.equal(kept.code, '23505');
+  m.clearDiagnostics();
 });
 
 test('without workflow wording, a permission refusal says so plainly', () => {

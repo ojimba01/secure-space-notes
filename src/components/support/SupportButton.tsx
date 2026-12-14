@@ -4,7 +4,8 @@
 // recording of the screen, or a file. Support is emailed straight away, and
 // replies come back here, with a dot on the button when there is a new one.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { describeError } from '@/lib/errorMessages';
+import { describeError, recentDiagnostics, type Diagnostic } from '@/lib/errorMessages';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useLocation } from 'react-router-dom';
 import { FocusScope } from '@radix-ui/react-focus-scope';
 import { format } from 'date-fns';
@@ -75,6 +76,23 @@ export const SupportButton: React.FC = () => {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState<Pending[]>([]);
+  /** Errors this browser kept, already redacted, and the ones the person chose to send. */
+  const [errorRecords, setErrorRecords] = useState<Diagnostic[]>([]);
+  const [chosenRefs, setChosenRefs] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (open) setErrorRecords(recentDiagnostics());
+  }, [open]);
+  // A reference typed into the description is one the person means to send.
+  // Each is ticked once; unticking it afterwards sticks.
+  const autoTicked = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const typed = errorRecords.filter(
+      (d) => message.toUpperCase().includes(d.reference) && !autoTicked.current.has(d.reference),
+    );
+    if (!typed.length) return;
+    typed.forEach((d) => autoTicked.current.add(d.reference));
+    setChosenRefs((all) => new Set([...all, ...typed.map((d) => d.reference)]));
+  }, [message, errorRecords]);
   const [sending, setSending] = useState(false);
   const [askAttach, setAskAttach] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -295,9 +313,10 @@ export const SupportButton: React.FC = () => {
     try {
       const attachments: Attachment[] = [];
       for (const p of pending) attachments.push(await uploadAttachment(user.id, p.blob, p.kind, p.name));
-      await openTicket(title, message, attachments);
+      await openTicket(title, message, attachments, errorRecords.filter((d) => chosenRefs.has(d.reference)));
       pending.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
       setPending([]);
+      setChosenRefs(new Set());
       setTitle('');
       setMessage('');
       await refresh();
@@ -593,6 +612,32 @@ export const SupportButton: React.FC = () => {
                             <X className="h-4 w-4" />
                           </Button>
                         </div>
+                      ))}
+                    </div>
+                  )}
+                  {errorRecords.length > 0 && (
+                    <div className="space-y-1.5" id="support-error-references">
+                      <div className="text-sm font-medium">Error references</div>
+                      {errorRecords.map((d) => (
+                        <label key={d.reference} className="flex items-start gap-2 rounded-md border p-2 text-sm">
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={chosenRefs.has(d.reference)}
+                            onCheckedChange={(v) =>
+                              setChosenRefs((all) => {
+                                const next = new Set(all);
+                                if (v === true) next.add(d.reference);
+                                else next.delete(d.reference);
+                                return next;
+                              })
+                            }
+                          />
+                          <span className="min-w-0">
+                            <span className="font-medium">{d.reference}</span>
+                            <span className="text-muted-foreground"> · {new Date(d.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                            {d.shown && <span className="block text-xs text-muted-foreground">{d.shown}</span>}
+                          </span>
+                        </label>
                       ))}
                     </div>
                   )}

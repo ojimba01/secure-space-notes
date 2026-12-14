@@ -342,6 +342,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
         .single();
       if (error) throw error;
 
+      let versionFailed = false;
       try {
         await recordFormVersion({
           clientFormId: inserted.id,
@@ -353,6 +354,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
           fileSize: file.size,
         });
       } catch (versionErr) {
+        versionFailed = true;
         toast({
           title: 'Form saved, but its edit history was not updated',
           description: withReference({
@@ -367,10 +369,14 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
       // nobody waits on a scan. See documentQueue.ts.
       startDocumentQueue();
 
-      toast({
-        title: 'Document uploaded',
-        description: 'Saved to the client record.',
-      });
+      // Only one popup shows at a time; the edit history popup already says
+      // the form is saved.
+      if (!versionFailed) {
+        toast({
+          title: 'Document uploaded',
+          description: 'Saved to the client record.',
+        });
+      }
       finishTask('completed');
       reset();
       onSubmitted();
@@ -385,6 +391,8 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
           permission: isAdmin && !isViewingAs
             ? 'Your account could not save this form. Send a Support request and give the reference below.'
             : 'This client is not assigned to you, so you cannot save forms for them. Ask an administrator to assign the client to you.',
+          network: 'The app did not get an answer from the server, so it cannot tell whether the form was saved. Check your internet connection. Then look in the client’s Forms list in another tab before you submit again, so the form is not filed twice.',
+          unknown: 'Something went wrong, and the app could not tell whether the form was saved. Look in the client’s Forms list in another tab before you submit again, so the form is not filed twice.',
         })),
         variant: 'destructive',
       });

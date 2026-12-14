@@ -248,9 +248,12 @@ function TicketDiagnostics({ ticketId }: { ticketId: string }) {
             <div className="font-sans font-medium">
               {d.reference} · {format(new Date(d.at), "MMM d, h:mm a")}{d.action ? ` · ${d.action}` : ''}
             </div>
-            <div>{[d.code, d.status].filter(Boolean).join(' ')} {d.message}</div>
-            {d.details && <div>{d.details}</div>}
-            {d.hint && <div>{d.hint}</div>}
+            {d.shown && <div className="font-sans">Shown: {d.shown}</div>}
+            <div>{[d.code, d.status, d.kind].filter(Boolean).join(' · ')}</div>
+            {(d.table || d.column || d.constraint) && (
+              <div>{[d.table && `table ${d.table}`, d.column && `column ${d.column}`, d.constraint && `constraint ${d.constraint}`].filter(Boolean).join(' · ')}</div>
+            )}
+            <div>{d.message}</div>
             {d.page && <div className="text-muted-foreground">{d.page}</div>}
           </li>
         ))}

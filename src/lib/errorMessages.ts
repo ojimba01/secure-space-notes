@@ -2,10 +2,11 @@
 //
 // The server's own words never reach the screen. They can name a table, a
 // constraint or a client, and they do not say what to do. Every error is
-// turned into a plain sentence here, and given a short Support reference. The
-// server's words are kept in this browser under that reference, and a Support
-// request sends them along (src/lib/support.ts), so Support can trace the
-// problem without anyone reading it off the screen.
+// turned into a plain sentence here, and given a short Support reference. A
+// redacted record of the server's words is kept in this browser under that
+// reference; the person chooses which references go with a Support request
+// (src/components/support/SupportButton.tsx), and Support reads them on the
+// ticket.
 //
 // Rules (docs/copy.md, "Error messages"):
 //   - Say what is wrong, then what to do, in plain words.
@@ -42,8 +43,7 @@ export type ErrorKind =
   | 'duplicate'
   | 'missing'
   | 'date'
-  | 'not_found'
-  | 'timeout'
+  | 'not_saved'
   | 'too_large'
   | 'database_rule'
   | 'unknown';
@@ -57,6 +57,12 @@ export interface ExplainOptions {
   fields?: Record<string, string>;
   /** Short name of what was being done, kept with the diagnostics. */
   action?: string;
+  /** What to say when an update changed nothing, if the caller knows why. */
+  notSaved?: string;
+  /** What to say when there was no answer, for this workflow: whether trying again is safe. */
+  network?: string;
+  /** What to say for an unrecognised error, for this workflow. */
+  unknown?: string;
 }
 
 export interface Explained {
@@ -122,71 +128,90 @@ const DATABASE_RULES: [RegExp, string][] = [
 
 export const SIGNIN_MESSAGE =
   'Your sign-in has ended. What you entered is still on this screen. Sign in again in a new tab, then come back to this tab and try again.';
-const NETWORK_MESSAGE = 'The app could not reach the server. Check your internet connection, then try again.';
+const NETWORK_MESSAGE =
+  'The app did not get an answer from the server, so it cannot tell whether this was saved. Check your internet connection, then check whether your change is there before you try again.';
+const NOT_SAVED_MESSAGE =
+  'Nothing was saved. This may have been removed, or your account may not be allowed to change it. Send a Support request and give the reference below.';
 const DUPLICATE_MESSAGE =
   'The server refused this change because it conflicts with information already saved. Refresh the page to see the current information.';
-const UNKNOWN_MESSAGE = 'Something went wrong, and the app could not tell what. Try again. If it happens again, send a Support request.';
+const UNKNOWN_MESSAGE =
+  'Something went wrong, and the app could not tell whether this was saved. Check whether your change is there before you try again. If it happens again, send a Support request.';
 
-/** Whether the error means the sign-in has run out. Records nothing. */
+/**
+ * Whether the error is a sign-in that has run out, by PostgREST's own codes
+ * for a rejected token (PGRST301 to PGRST303) or an HTTP 401. These are
+ * returned before the request touches any data, so the request wrote nothing.
+ * Records nothing.
+ */
 export function isSignInError(err: unknown): boolean {
   if (err instanceof UserFacingError) return false;
   const raw = rawOf(err);
-  const text = `${raw.message} ${raw.details ?? ''}`;
-  return raw.code === 'PGRST301' || raw.code === 'PGRST303' || raw.status === 401 ||
-    /jwt expired|invalid jwt|refresh token|session (not found|missing|expired)/i.test(text);
+  return raw.code === 'PGRST301' || raw.code === 'PGRST302' || raw.code === 'PGRST303' || raw.status === 401;
 }
 
-/** Turn any error into plain words. Never returns the server's own text. */
+/**
+ * Turn any error into plain words. Never returns the server's own text.
+ *
+ * Each rule says only what its error establishes. Rules are matched on codes
+ * and texts captured from the live database and from the browser
+ * (tests/error-messages.test.mjs lists them), not on loose words.
+ */
 export function explainError(err: unknown, options: ExplainOptions = {}): Explained {
   if (err instanceof UserFacingError) return { kind: 'ours', message: err.message, column: err.field };
 
   const raw = rawOf(err);
-  const text = `${raw.message} ${raw.details ?? ''}`;
+  const text = raw.message ?? '';
+  // Practice mode and an administrator's preview stop writes on purpose, with
+  // the app's own words (src/lib/practiceMode.ts, src/lib/previewGuard.ts).
+  if (raw.code === 'practice' || raw.code === 'preview') return { kind: 'ours', message: text };
   const withRef = (kind: ErrorKind, message: string, column?: string): Explained => {
-    const reference = recordDiagnostic(raw, options.action);
+    const reference = recordDiagnostic(raw, { action: options.action, kind, shown: message });
     return { kind, message, column, reference };
   };
 
-  if (err instanceof NothingSavedError || raw.code === '42501' || /row-level security|permission denied/i.test(text) || raw.status === 403) {
+  // The update matched no row: nothing changed. Why is known only to the
+  // caller, from what it knows about the row and the person.
+  if (err instanceof NothingSavedError) {
+    return withRef('not_saved', options.notSaved ?? NOT_SAVED_MESSAGE);
+  }
+  // 42501, as "new row violates row-level security policy for table ..." or
+  // "permission denied for table ...": the database refused this person.
+  if (raw.code === '42501' || /^new row violates row-level security policy|^permission denied for /i.test(text)) {
     return withRef('permission', options.permission ?? 'Your account does not have permission to make this change.');
   }
-  if (/failed to fetch|networkerror|load failed|network request failed/i.test(text)) {
-    return withRef('network', NETWORK_MESSAGE);
+  // The browser got no answer. The server may or may not have acted.
+  if (/^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?)$/i.test(text)) {
+    return withRef('network', options.network ?? NETWORK_MESSAGE);
   }
   if (isSignInError(err)) {
     return withRef('signin', SIGNIN_MESSAGE);
   }
-  if (raw.code === '23505' || /duplicate key value/i.test(text)) {
+  if (raw.code === '23505') {
     const constraint = /unique constraint "([^"]+)"/.exec(text)?.[1];
     const known = constraint ? options.constraints?.[constraint] : undefined;
     return withRef('duplicate', known ?? DUPLICATE_MESSAGE);
   }
-  if (raw.code === '23502' || /null value in column/i.test(text)) {
+  if (raw.code === '23502') {
     const column = /null value in column "([^"]+)"/.exec(text)?.[1];
     const label = column ? options.fields?.[column] : undefined;
     if (label) return withRef('missing', `The ${label} box is empty. Fill it in, then try again.`, column);
     return withRef('missing', 'Some required information is missing, so nothing was saved. Check that every box is filled in, then try again.');
   }
-  if (raw.code === '22007' || raw.code === '22008' || /invalid input syntax for type (date|timestamp)|date\/time field value out of range/i.test(text)) {
-    return withRef('date', 'One of the dates could not be read. Check each date, then try again.');
+  if (raw.code === '22007' || raw.code === '22008') {
+    return withRef('date', 'One of the dates could not be read, so nothing was saved. Check each date, then try again.');
   }
-  if (raw.code === 'PGRST116' || /JSON object requested, multiple \(or no\) rows returned/i.test(text)) {
-    return withRef('not_found', 'The app could not find what you were working on. It may have been removed or changed. Refresh the page.');
-  }
-  if (raw.code === '57014' || raw.status === 504 || /statement timeout|gateway timeout/i.test(text)) {
-    return withRef('timeout', 'The server took too long to answer. Wait a minute, then try again.');
-  }
-  if (raw.status === 413 || /payload too large|entity too large|exceeded the maximum allowed size/i.test(text)) {
+  if (raw.status === 413) {
     return withRef('too_large', 'The file is too large to upload. Use a smaller file.');
   }
   if (raw.code === 'P0001' || !raw.code) {
     for (const [pattern, said] of DATABASE_RULES) {
-      if (pattern.test(raw.message.trim())) {
+      if (pattern.test(text.trim())) {
         return said === 'SIGNIN' ? withRef('signin', SIGNIN_MESSAGE) : withRef('database_rule', said);
       }
     }
   }
-  return withRef('unknown', UNKNOWN_MESSAGE);
+  // Anything else, including a timeout: the app cannot tell what happened.
+  return withRef('unknown', options.unknown ?? UNKNOWN_MESSAGE);
 }
 
 /** The description for a popup: the message, then the reference when there is one. */
@@ -202,16 +227,49 @@ export function withReference(explained: Explained): string {
 
 // ---- diagnostics kept for Support ------------------------------------------
 
+/**
+ * What Support gets for one reference. Only the redacted server message is
+ * kept: details and hints are dropped (they carry the values of the row, such
+ * as "Key (member_id)=(...)"), and anything that could be a value, a name, an
+ * address or a credential is replaced (redactServerText).
+ */
 export interface Diagnostic {
   reference: string;
   at: string;
   page: string;
   action?: string;
+  /** How the app classed the error. */
+  kind?: ErrorKind;
+  /** The plain message the person saw. */
+  shown?: string;
   code?: string;
   status?: number;
+  /** Database names the error mentions: constraint, table, column. Never values. */
+  constraint?: string;
+  table?: string;
+  column?: string;
+  /** The server message with every value replaced. */
   message: string;
-  details?: string;
-  hint?: string;
+}
+
+const IDENTIFIER = /^[a-z_][a-z0-9_.]*$/;
+
+/**
+ * The server's words with anything that could identify a person or unlock
+ * something taken out. What stays is the shape of the message and lower-case
+ * database names (tables, columns, constraints), which identify nobody.
+ */
+export function redactServerText(text: string): string {
+  return text
+    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]')
+    .replace(/\b(bearer|apikey|api_key|token|password|secret|authorization)\b\s*[:=]?\s*\S+/gi, '$1 [secret]')
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[id]')
+    .replace(/"([^"]*)"/g, (_m, inner: string) => (IDENTIFIER.test(inner) ? `"${inner}"` : '"[value]"'))
+    .replace(/'([^']*)'/g, (_m, inner: string) => (IDENTIFIER.test(inner) ? `'${inner}'` : "'[value]'"))
+    .replace(/=\(([^)]*)\)/g, '=([value])')
+    .replace(/\d{3,}/g, '[number]')
+    .slice(0, 300);
 }
 
 const STORE_KEY = 'error-diagnostics';
@@ -235,18 +293,26 @@ function storage(): Storage | null {
   }
 }
 
-function recordDiagnostic(raw: Raw, action?: string): string {
+function recordDiagnostic(raw: Raw, about: { action?: string; kind: ErrorKind; shown: string }): string {
   const reference = newReference();
+  const text = raw.message ?? '';
+  const name = (re: RegExp) => {
+    const found = re.exec(text)?.[1];
+    return found && IDENTIFIER.test(found) ? found : undefined;
+  };
   const entry: Diagnostic = {
     reference,
     at: new Date().toISOString(),
     page: typeof location === 'undefined' ? '' : location.pathname,
-    action,
+    action: about.action,
+    kind: about.kind,
+    shown: about.shown,
     code: raw.code,
     status: raw.status,
-    message: raw.message,
-    details: raw.details,
-    hint: raw.hint,
+    constraint: name(/constraint "([^"]+)"/),
+    table: name(/(?:for table|relation) "([^"]+)"/),
+    column: name(/column "([^"]+)"/),
+    message: redactServerText(text),
   };
   const store = storage();
   if (store) {
@@ -260,7 +326,7 @@ function recordDiagnostic(raw: Raw, action?: string): string {
   return reference;
 }
 
-/** The errors this browser saw in the last 7 days, newest first. Sent with a Support request. */
+/** The errors this browser saw in the last 7 days, newest first, already redacted. The person picks which go with a Support request. */
 export function recentDiagnostics(): Diagnostic[] {
   const store = storage();
   if (!store) return [];
@@ -281,3 +347,12 @@ export function clearDiagnostics(): void {
     // Nothing kept, nothing to clear.
   }
 }
+
+/**
+ * Billing saves write the same values again when repeated, so trying again
+ * is safe and is what the person is told.
+ */
+export const BILLING_RETRY_IS_SAFE: Pick<ExplainOptions, 'network' | 'unknown'> = {
+  network: 'The app did not get an answer from the server. Check your internet connection, then try again. Trying again saves the same change, not a second one.',
+  unknown: 'Something went wrong, and the app could not tell what. Try again. Trying again saves the same change, not a second one. If it happens again, send a Support request.',
+};

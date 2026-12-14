@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT } from '@/lib/validationSchemas';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/components/AuthProvider';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
@@ -187,8 +188,8 @@ export const AccountDialog: React.FC<{
   };
 
   const changePassword = async () => {
-    if (password.length < 8) {
-      toast({ title: 'Use at least 8 characters', variant: 'destructive' });
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      toast({ title: 'Could not change the password', description: PASSWORD_TOO_SHORT, variant: 'destructive' });
       return;
     }
     setBusy(true);

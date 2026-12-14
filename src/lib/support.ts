@@ -1,7 +1,7 @@
 // Support tickets (docs/support-tickets.sql): opened from the Support button,
 // answered on the Support tickets page.
 import { supabase } from '@/integrations/supabase/client';
-import { recentDiagnostics, type Diagnostic } from '@/lib/errorMessages';
+import type { Diagnostic } from '@/lib/errorMessages';
 
 // The tables are newer than the generated types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -105,7 +105,16 @@ export const ticketTitle = (t: Pick<Ticket, 'title' | 'message'>): string => {
   return first.length > 60 ? `${first.slice(0, 57)}…` : first;
 };
 
-export async function openTicket(title: string, message: string, attachments: Attachment[]): Promise<Ticket> {
+/**
+ * diagnostics: the redacted error records the person chose to send
+ * (recentDiagnostics, src/lib/errorMessages.ts). Nothing is sent unless chosen.
+ */
+export async function openTicket(
+  title: string,
+  message: string,
+  attachments: Attachment[],
+  diagnostics: Diagnostic[] = [],
+): Promise<Ticket> {
   const base = {
     title: title.trim(),
     message: message.trim(),
@@ -113,10 +122,8 @@ export async function openTicket(title: string, message: string, attachments: At
     page_url: window.location.href,
     user_agent: navigator.userAgent,
   };
-  // The details behind each Support reference the person saw go with the
-  // request, for Support only. Until the diagnostics column exists
-  // (docs/support-diagnostics.sql), the request is sent without them.
-  const diagnostics = recentDiagnostics();
+  // Until the diagnostics column exists (docs/support-diagnostics.sql), the
+  // request is sent without them.
   let result = await db('support_tickets')
     .insert(diagnostics.length ? { ...base, diagnostics } : base)
     .select(TICKET_COLUMNS)

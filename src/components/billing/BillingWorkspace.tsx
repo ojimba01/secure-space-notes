@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Check, ChevronLeft, ChevronRight, Pencil, PlayCircle, Undo2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { explainError, withReference } from '@/lib/errorMessages';
+import { BILLING_RETRY_IS_SAFE, explainError, withReference } from '@/lib/errorMessages';
 import { BillingNotRebuiltError } from '@/hooks/useBilling';
 import { useBilling, BillingClient, RECOVERY_WINDOW_DAYS } from '@/hooks/useBilling';
 import { BillingCycle, isCycleResolved, daysToFinalDeadline, normalizeLevel, findPossibleDuplicates, needsExtensionReview, daysUntil150End, projected180Start, todayAgency } from '@/lib/billing';
@@ -162,7 +162,7 @@ export function BillingWorkspace() {
       });
       return;
     }
-    toast.error('Could not save the change',{description:withReference(explainError(e,{action:'billing: save client',permission:'Your account could not change this client. Send a Support request and give the reference below.'}))});
+    toast.error('Could not save the change',{description:withReference(explainError(e,{action:'billing: save client',permission:'Your account could not change this client. Send a Support request and give the reference below.',...BILLING_RETRY_IS_SAFE}))});
   };
 
 

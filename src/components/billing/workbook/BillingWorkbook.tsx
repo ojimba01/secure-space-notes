@@ -65,7 +65,7 @@ import {
   type WbClient,
 } from './columns';
 import { enteredDateProblem } from '@/lib/dateSanity';
-import { explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
+import { BILLING_RETRY_IS_SAFE, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
 import { withFreshSession } from '@/lib/freshSession';
 
 type Sheet = 'master' | 'pending' | 'approved' | 'closed' | 'tracker' | 'second';
@@ -553,6 +553,7 @@ export const BillingWorkbook: React.FC<Props> = ({ cycles, onChanged }) => {
         description: withReference(explainError(e, {
           action: 'billing workbook: save cell',
           permission: 'Your account could not change this client. Send a Support request and give the reference below.',
+          ...BILLING_RETRY_IS_SAFE,
         })),
       });
       void load();

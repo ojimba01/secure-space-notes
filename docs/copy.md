@@ -495,15 +495,20 @@ The description says what is wrong, then what to do, in plain words and
 complete sentences. The server's own words never appear on screen, not even in
 brackets: they can name a client or a table. `src/lib/errorMessages.ts` turns
 every error into a sentence and a **Support reference** (six letters and
-numbers, such as `Support reference: 7KQ3PM.`). The server's words are kept in
-the person's browser under that reference for 7 days, cleared at sign-out, and
-go with their next Support request, where Support sees them under **Error
-references** on the ticket. (The ticket column is `docs/support-diagnostics.sql`,
-not yet applied.)
+numbers, such as `Support reference: 7KQ3PM.`). Under that reference the
+person's browser keeps a redacted record for 7 days, cleared at sign-out: the
+error code, the table, column or constraint name, the message the person saw,
+and the server's words with every value, email, id, number, token and secret
+replaced. The server's details (which can list a whole row) are dropped. When
+the person sends a Support request, they tick which **Error references** go
+with it (none are ticked unless they type the reference in the description).
+Support sees the chosen records on the ticket. (The ticket column is
+`docs/support-diagnostics.sql`, not yet applied.)
 
 Rules the translator keeps:
 
-- **Specific only when certain.** A duplicate names its cause only for a known
+- **Specific only when certain.** The cause comes from the error code, never
+  from loose words in the server text. A duplicate names its cause only for a known
   constraint (`clients_case_number_key` is the Member ID). An empty column names
   a box only when the screen maps that column to a box. Anything else gets a
   neutral sentence and the reference.
@@ -514,16 +519,24 @@ Rules the translator keeps:
   so the message asks for a Support request.
 - **A refused update is not a save.** The database reports no error when it
   refuses an update; it changes nothing. Saves on forms and billing ask for the
-  changed row back and treat none as a refusal.
+  changed row back and treat none as "Nothing was saved", with the reason the
+  workflow allows for that role.
+- **No answer from the server.** "The app did not get an answer from the
+  server, so it cannot tell whether this was saved. Check your internet
+  connection, then check whether your change is there before you try again."
+  Billing saves, which are safe to repeat, say so instead.
 - **Sign-in.** A run-out sign-in is renewed once, quietly, and the save tried
-  again. Only if that fails: "Your sign-in has ended. What you entered is still
+  again. The renewal only follows errors the server raises before it runs the
+  save, so nothing is saved twice. Only if renewal fails: "Your sign-in has ended. What you entered is still
   on this screen. Sign in again in a new tab, then come back to this tab and try
   again."
 - **Partial saves** say what saved, what did not, and offer **Try again** only
   where the missing step is safe to repeat (setting up billing and touchpoints
   after Add New Client; filling the client's intake details from a submitted
   Client Intake; rebuilding billing after a billing change). Never "save again"
-  in general: it can file a form twice.
+  in general: it can file a form twice. Inside a dialog the **Try again**
+  button sits in a red box at the top of the dialog, because a popup button
+  cannot be pressed while a dialog is open.
 - **A problem with a box shows in red under that box**, what was typed stays,
   and the first problem gets the cursor. The popup only summarises: "2 dates
   need correcting. Each one is marked in red under its box."
@@ -534,8 +547,12 @@ such as 09/15/1985." · "…which is after today. Check the date of birth and
 correct it." · "…which is more than 3 years from today. Check the year and
 correct it."
 
-Unrecognised errors: "Something went wrong, and the app could not tell what.
-Try again. If it happens again, send a Support request."
+Unrecognised errors: "Something went wrong, and the app could not tell whether
+this was saved. Check whether your change is there before you try again. If it
+happens again, send a Support request."
+
+Passwords need at least 8 characters on sign-up, reset and Account: "Use at
+least 8 characters for the password." (8 is pending the owner's decision.)
 
 The translator is in use on Add New Client, form submission (filling and
 uploading) and billing (the workbook and the client profile). Other screens

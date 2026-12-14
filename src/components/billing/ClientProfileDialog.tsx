@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import { Pencil } from 'lucide-react';
@@ -14,7 +14,7 @@ import {
   syncAuthorizationsFromLegacyColumns,
 } from '@/lib/authorizations';
 import { enteredDateProblem } from '@/lib/dateSanity';
-import { explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
+import { BILLING_RETRY_IS_SAFE, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
 import { withFreshSession } from '@/lib/freshSession';
 
 interface ClientRow {
@@ -68,6 +68,16 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
   const [staff, setStaff] = useState<string | null>(null);
   /** An impossible 30-day start, shown under its box until the box changes. */
   const [startProblem, setStartProblem] = useState<string | null>(null);
+  /** A saved profile whose billing was not rebuilt, with the step to run again. */
+  const [rebuild, setRebuild] = useState<{ message: string; run: () => Promise<void> } | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+  const rebuildRef = useRef<HTMLDivElement>(null);
+  // The dialog scrolls; the notice is brought into view and its button focused.
+  useEffect(() => {
+    if (!rebuild) return;
+    rebuildRef.current?.scrollIntoView({ block: 'nearest' });
+    rebuildRef.current?.querySelector('button')?.focus();
+  }, [rebuild]);
   const [cycleCount, setCycleCount] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -96,6 +106,8 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
   };
 
   useEffect(() => {
+    setRebuild(null);
+    setStartProblem(null);
     if (!clientId) { setClient(null); setEditing(false); return; }
     let cancelled = false;
     (async () => { if (!cancelled) await load(clientId); })();
@@ -150,6 +162,7 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
         description: withReference(explainError(err, {
           action: 'billing: save client profile',
           permission: 'Your account could not change this client. Send a Support request and give the reference below.',
+          ...BILLING_RETRY_IS_SAFE,
         })),
       });
       return;
@@ -162,20 +175,15 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
       await syncAuthorizationsFromLegacyColumns(clientId);
       await resyncDerivedSchedules(clientId);
     };
+    // The popups sit outside this dialog, where a modal dialog blocks clicks,
+    // so Try again is shown inside the dialog instead.
     const reportFollowUp = (err: unknown) => {
-      toast.error('Profile saved, but billing was not updated', {
-        description: withReference({
-          ...explainError(err, { action: 'billing: rebuild after profile save' }),
-          message: `${name}’s profile is saved. Their authorizations and billing periods were not updated from it. Press Try again.`,
-        }),
-        duration: Infinity,
-        action: {
-          label: 'Try again',
-          onClick: () => {
-            followUp().then(() => toast.success('Billing updated')).catch(reportFollowUp);
-          },
-        },
+      const message = withReference({
+        ...explainError(err, { action: 'billing: rebuild after profile save' }),
+        message: `${name}’s profile is saved. Their authorizations and billing periods were not updated from it. Press Try again.`,
       });
+      setRebuild({ message, run: followUp });
+      toast.error('Profile saved, but billing was not updated');
     };
     try {
       await followUp();
@@ -198,6 +206,37 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
             {client ? `${client.first_name} ${client.last_name}` : 'Client profile'}
           </DialogTitle>
         </DialogHeader>
+        {rebuild && (
+          <div ref={rebuildRef} role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
+            <div className="font-medium text-destructive">Profile saved, but billing was not updated</div>
+            <p>{rebuild.message}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={rebuilding}
+              onClick={async () => {
+                setRebuilding(true);
+                try {
+                  await rebuild.run();
+                  setRebuild(null);
+                  toast.success('Billing updated');
+                } catch (again) {
+                  setRebuild({
+                    message: withReference({
+                      ...explainError(again, { action: 'billing: rebuild after profile save, again' }),
+                      message: rebuild.message.replace(/ Support reference: \w+\.$/, ''),
+                    }),
+                    run: rebuild.run,
+                  });
+                } finally {
+                  setRebuilding(false);
+                }
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
         {!client ? (
           <p className="text-sm text-muted-foreground">Loading client profile…</p>
         ) : (

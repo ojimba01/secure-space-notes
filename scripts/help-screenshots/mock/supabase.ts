@@ -112,6 +112,11 @@ export const supabase: any = {
     },
     signInWithPassword: () => Promise.resolve({ data: { session }, error: null }),
     signOut: () => Promise.resolve({ error: null }),
+    // A made-up failed renewal, for showing a sign-in that has ended.
+    refreshSession: () =>
+      Promise.resolve((globalThis as any).__helpRefreshFails
+        ? { data: { session: null }, error: { message: 'Refresh failed' } }
+        : { data: { session }, error: null }),
     signUp: () => Promise.resolve({ data: {}, error: null }),
     resetPasswordForEmail: () => Promise.resolve({ data: {}, error: null }),
     updateUser: () => Promise.resolve({ data: {}, error: null }),

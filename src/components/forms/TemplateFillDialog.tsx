@@ -569,21 +569,35 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
     });
   };
 
-  /** What to say when the database refuses this form, for this person and this form. Matches the client_forms rules. */
-  const formPermissionMessage = (): string => {
+  /**
+   * What to say when saving this form fails, for this person and this form.
+   * Each cause named here is one the client_forms rules establish for a case
+   * manager: inserting needs the client assigned to them; updating needs the
+   * form to be theirs and not approved. Anything else is not guessed at.
+   */
+  const formSaveWording = () => {
+    const isStaff = !isAdmin || isViewingAs;
     const support = 'Your account could not save this form. Send a Support request and give the reference below.';
-    if (isAdmin && !isViewingAs) return support;
-    if (existing) {
-      if (existing.status === 'approved') {
-        return 'This form is approved, so only an administrator can change it. Ask an administrator to make the change.';
-      }
-      if (existing.employee_id && existing.employee_id !== profileId) {
-        return 'Only the case manager who started this form, or an administrator, can change it. Ask an administrator to make the change.';
-      }
-      return support;
+    const updating = !!existing || !!savedIdRef.current;
+    let notSaved: string | undefined;
+    if (isStaff && existing?.status === 'approved') {
+      notSaved = 'This form is approved, so only an administrator can change it. Ask an administrator to make the change.';
+    } else if (isStaff && existing?.employee_id && existing.employee_id !== profileId) {
+      notSaved = 'Only the case manager who started this form, or an administrator, can change it. Ask an administrator to make the change.';
     }
-    if (savedIdRef.current) return support;
-    return 'This client is not assigned to you, so you cannot save forms for them. Ask an administrator to assign the client to you.';
+    // Once the form has a record, saving again updates that record, so it
+    // cannot file the form twice. Before that, a lost answer may have filed it.
+    const unsure = updating
+      ? 'Check your internet connection, then save again. Saving again updates the same form.'
+      : 'Check your internet connection. Then look in the client’s Forms list in another tab before you submit again, so the form is not filed twice.';
+    return {
+      permission: isStaff && !updating
+        ? 'This client is not assigned to you, so you cannot save forms for them. Ask an administrator to assign the client to you.'
+        : support,
+      notSaved,
+      network: `The app did not get an answer from the server, so it cannot tell whether the form was saved. ${unsure}`,
+      unknown: `Something went wrong, and the app could not tell whether the form was saved. ${unsure}`,
+    };
   };
 
   /** The current PDF bytes including everything typed into the form fields. */
@@ -659,7 +673,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
     } catch (err) {
       toast({
         title: asDraft ? 'Could not save the draft' : 'Could not submit the form',
-        description: withReference(explainError(err, { action: 'submit form', permission: formPermissionMessage() })),
+        description: withReference(explainError(err, { action: 'submit form', ...formSaveWording() })),
         variant: 'destructive',
       });
     } finally {
@@ -788,6 +802,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
         return;
       }
 
+      const afterSave: (() => void)[] = [];
       // Every file the form has ever pointed at stays downloadable from
       // history; a failed version write is surfaced, never swallowed.
       try {
@@ -800,14 +815,15 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
           fileSize: blob.size,
         });
       } catch (versionErr) {
-        toast({
+        // Shown after the success popup, which would otherwise replace it.
+        afterSave.push(() => toast({
           title: 'Form saved, but its edit history was not updated',
           description: withReference({
             ...explainError(versionErr, { action: 'record form version' }),
             message: 'The form is saved. Its edit history will not list this version. Nothing else needs to be done.',
           }),
           variant: 'destructive',
-        });
+        }));
       }
 
       // A submitted Client Intake is also the client's intake record. The PDF is
@@ -842,7 +858,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
         try {
           await updateRecordFromIntake(blob);
         } catch (intakeErr) {
-          reportIntakeNotApplied(blob, intakeErr);
+          afterSave.push(() => reportIntakeNotApplied(blob, intakeErr));
         }
       }
 
@@ -857,6 +873,8 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
           : 'Saved to the client record. To change it later, select Edit on it under Forms.',
       });
       reportCorrections();
+      // Only one popup shows at a time: what did not save is shown last.
+      afterSave.forEach((report) => report());
       finishTask(asDraft ? 'draft' : 'completed');
       onSubmitted();
       onClose();
@@ -1286,7 +1304,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
       } catch (err: unknown) {
         toast({
           title: 'Could not save the form',
-          description: withReference(explainError(err, { action: 'save form on close', permission: formPermissionMessage() })),
+          description: withReference(explainError(err, { action: 'save form on close', ...formSaveWording() })),
           variant: 'destructive',
         });
       } finally {

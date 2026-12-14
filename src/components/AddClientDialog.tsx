@@ -377,13 +377,15 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
    * steps, which are safe to repeat. Saving the client again from its record
    * does not run them when no date changed, so that is not offered.
    */
-  const reportScheduleNotSetUp = (clientId: string, name: string, err: unknown) => {
+  const reportScheduleNotSetUp = (clientId: string, name: string, err: unknown, documentsToo = false) => {
     const explained = explainError(err, { action: 'add client: set up schedule' });
     toast({
       title: 'Client added, but billing and touchpoints were not set up',
       description: withReference({
         ...explained,
-        message: `${name} is saved. Their billing periods and touchpoints were not set up from the dates. Press Try again.`,
+        message: `${name} is saved. Their billing periods and touchpoints were not set up from the dates. Press Try again.${
+          documentsToo ? ' The documents you added were not filed either. Add them from the client’s Forms tab.' : ''
+        }`,
       }),
       variant: 'destructive',
       duration: Infinity,
@@ -532,12 +534,17 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       // touchpoints derived from them. Doing one without the other is the
       // single most repeated source of defects in this app, so both helpers
       // are called, in this order, exactly as everywhere else.
+      // Only one popup shows at a time, so a failure here is reported last,
+      // after the documents step, where nothing can cover its Try again.
+      let scheduleError: unknown = null;
+      let scheduleFailed = false;
       if (inserted?.id) {
         try {
           await syncAuthorizationsFromLegacyColumns(inserted.id);
           await resyncDerivedSchedules(inserted.id);
         } catch (err) {
-          reportScheduleNotSetUp(inserted.id, `${data.first_name} ${data.last_name}`.trim(), err);
+          scheduleError = err;
+          scheduleFailed = true;
         }
         // Spread the new client into the assigned case manager's existing
         // schedule rather than leaving it bunched.
@@ -556,19 +563,25 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       if (user?.id) await deleteClientDraft(user.id).catch(() => {});
       setHasDraft(false);
 
-      toast({
-        title: 'Client added',
-        description: `${data.first_name} ${data.last_name} is now on the client list.`,
-      });
+      // Only one popup shows at a time: a schedule that was not set up must
+      // not be replaced by "Client added". Its own popup says the client is saved.
+      if (!scheduleFailed) {
+        toast({
+          title: 'Client added',
+          description: `${data.first_name} ${data.last_name} is now on the client list.`,
+        });
+      }
 
       // The documents that filled this form belong on the client they made.
       // A failure here must not lose the client that was just created, so it
       // is reported and the rest carries on.
+      let documentsFailed = false;
       if (readings.length && profileId) {
         try {
           await applyIntake(inserted.id, profileId, readings, {});
         } catch (err) {
-          toast({
+          documentsFailed = true;
+          if (!scheduleFailed) toast({
             title: 'Client added, but the documents were not added to Forms',
             description: withReference({
               ...explainError(err, { action: 'add client: file documents' }),
@@ -577,6 +590,10 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
             variant: 'destructive',
           });
         }
+      }
+
+      if (scheduleFailed) {
+        reportScheduleNotSetUp(inserted.id, `${data.first_name} ${data.last_name}`.trim(), scheduleError, documentsFailed);
       }
 
       const created = {
@@ -593,6 +610,10 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       const explained = explainError(error, {
         action: 'add client',
         permission: 'Your account could not add this client. Send a Support request and give the reference below.',
+        // The insert's answer was lost: the client may exist now. Adding
+        // again could make a second record, so the person checks first.
+        network: 'The app did not get an answer from the server, so it cannot tell whether the client was added. Check your internet connection. Then search for the client on the Clients page in another tab before you add them again. What you entered is still here.',
+        unknown: 'Something went wrong, and the app could not tell whether the client was added. Search for the client on the Clients page in another tab before you add them again. What you entered is still here.',
         fields: COLUMN_BOX_LABELS,
         constraints: {
           clients_case_number_key: 'Another client already has this Member ID. Check the Member ID, or open the client who already has it.',

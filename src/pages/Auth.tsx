@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT } from '@/lib/validationSchemas';
 import { Navigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/components/AuthProvider';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,13 @@ const Auth = () => {
     const password = formData.get('password') as string;
     const firstName = formData.get('firstName') as string;
     const lastName = formData.get('lastName') as string;
+
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      toast({ title: 'Could not create the account', description: PASSWORD_TOO_SHORT, variant: 'destructive' });
+      document.getElementById('signup-password')?.focus();
+      setIsSubmitting(false);
+      return;
+    }
 
     // Validate email domain (if configured), allowing the named exceptions
     const allowed =
@@ -286,7 +294,8 @@ const Auth = () => {
                     type="password"
                     placeholder="Create a password"
                     required
-                    minLength={6}
+                    minLength={MIN_PASSWORD_LENGTH}
+                    title={PASSWORD_TOO_SHORT}
                   />
                 </div>
                 <Button type="submit" className="h-11 w-full" disabled={isSubmitting}>
