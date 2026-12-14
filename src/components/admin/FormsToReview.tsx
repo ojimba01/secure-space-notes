@@ -19,9 +19,8 @@ const HSP = 'Housing Stabilization Plan (HSP)';
 const DAYS = 30;
 const PAGE = 5;
 
-/** Admins review the Client Intake and the HSP only. */
-type Filter = 'intakes' | 'hsps';
-const TYPE_OF: Record<Filter, string> = { intakes: INTAKE, hsps: HSP };
+/** Admins review the Client Intake and the HSP only, in one list. */
+const SHORT: Record<string, string> = { [INTAKE]: 'Intake', [HSP]: 'HSP' };
 
 interface Submitted {
   id: string;
@@ -50,7 +49,6 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
   const profileId = useEffectiveProfileId();
   const [rows, setRows] = useState<Submitted[] | null>(null);
   const [staff, setStaff] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<Filter>('intakes');
   const [page, setPage] = useState(0);
   const [opening, setOpening] = useState<Submitted | null>(null);
   const [signerName, setSignerName] = useState('Admin');
@@ -110,11 +108,9 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
   }, [profileId]);
 
   const shown = useMemo(
-    () => (rows ?? []).filter((f) => f.form_type === TYPE_OF[filter]),
-    [rows, filter],
+    () => rows ?? [],
+    [rows],
   );
-  const intakes = (rows ?? []).filter((f) => f.form_type === INTAKE).length;
-  const hsps = (rows ?? []).filter((f) => f.form_type === HSP).length;
 
   const markReviewed = async (ids: string[]) => {
     if (!ids.length) return;
@@ -135,7 +131,7 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
     <Card className="h-full">
       <CardHeader className="space-y-3 pb-3">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-lg">Forms to review</CardTitle>
+          <CardTitle className="text-lg">Forms to review{rows && rows.length > 0 ? ` (${rows.length})` : ''}</CardTitle>
           {shown.length > 1 && (
             <Button
               variant="link"
@@ -147,33 +143,13 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
             </Button>
           )}
         </div>
-        <div className="flex w-fit rounded-lg border bg-muted/40 p-0.5 text-sm">
-          {(
-            [
-              ['intakes', `Intakes (${intakes})`],
-              ['hsps', `HSPs (${hsps})`],
-            ] as [Filter, string][]
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setFilter(key);
-                setPage(0);
-              }}
-              className={`rounded-md px-3 py-1 ${filter === key ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {rows === null ? (
           <p className="text-sm text-muted-foreground">Loading.</p>
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {filter === 'intakes' ? 'No new intakes to review.' : 'No new HSPs to review.'}
+            No Intakes or HSPs to review.
           </p>
         ) : (
           <div className="divide-y rounded-md border">
@@ -189,6 +165,7 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
                     {f.clients ? `${f.clients.first_name} ${f.clients.last_name}` : 'Client'}
                   </button>
                   <p className="truncate text-xs text-muted-foreground">
+                    <span className="font-semibold text-foreground">{SHORT[f.form_type] ?? f.form_type}</span> ·{' '}
                     {staff[f.employee_id] ?? 'Staff'}
                     {f.signed_at ? ` · ${formatDistanceToNow(new Date(f.signed_at), { addSuffix: true })}` : ''}
                   </p>

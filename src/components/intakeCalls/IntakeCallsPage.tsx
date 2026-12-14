@@ -62,7 +62,7 @@ export const STATUS_CLASS: Record<IntakeStatus, string> = {
 /** The four columns every row shares: client, status, case manager, actions. */
 const ROW_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_180px_200px_312px]';
 
-type Filter = IntakeStatus | 'calls';
+type Filter = IntakeStatus | 'calls' | 'no_answer' | 'started';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'calls', label: 'Calls to make' },
   { id: 'not_called', label: INTAKE_STATUS_SHORT.not_called },
@@ -70,11 +70,26 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'review', label: INTAKE_STATUS_SHORT.review },
   { id: 'reviewed', label: INTAKE_STATUS_SHORT.reviewed },
 ];
-/** Admins step through the four stages; Calls to make (the first two together) is for staff. */
-const ADMIN_FILTERS = FILTERS.filter((f) => f.id !== 'calls');
+/**
+ * Admins follow the calls only: who still needs a first call, who did not
+ * answer, and whose intake has started. Reviewing the finished forms happens
+ * in Forms to review, not here.
+ */
+const ADMIN_FILTERS: { id: Filter; label: string }[] = [
+  { id: 'not_called', label: 'Needs first call' },
+  { id: 'no_answer', label: 'No answer' },
+  { id: 'started', label: 'Intake in progress' },
+];
 /** Rows a page inside the admin dashboard. */
 const EMBEDDED_PAGE = 5;
-const inFilter = (r: IntakeListRow, f: Filter) => (f === 'calls' ? r.status === 'not_called' || r.status === 'waiting' : r.status === f);
+const inFilter = (r: IntakeListRow, f: Filter) =>
+  f === 'calls'
+    ? r.status === 'not_called' || r.status === 'waiting'
+    : f === 'no_answer'
+      ? r.status === 'waiting' && !r.intakeStarted
+      : f === 'started'
+        ? r.status === 'waiting' && r.intakeStarted
+        : r.status === f;
 
 /** The detail under a client's status. */
 export function statusDetail(r: IntakeListRow): string {
@@ -122,7 +137,7 @@ export const IntakeCallsPage: React.FC<{
   const [page, setPage] = useState(0);
 
   // Admins land on the packages to review, staff on their calls to make.
-  const active: Filter = filter ?? (isAdmin ? 'review' : 'calls');
+  const active: Filter = filter ?? (isAdmin ? 'not_called' : 'calls');
 
   const load = useCallback(() => {
     void loadIntakeList()
@@ -152,6 +167,18 @@ export const IntakeCallsPage: React.FC<{
   const pageNow = Math.min(page, pages - 1);
   const shown = matching.slice(pageNow * pageSize, (pageNow + 1) * pageSize);
   const filters = isAdmin ? ADMIN_FILTERS : FILTERS;
+  const noAnswerByStaff = useMemo(() => {
+    const by = new Map<string, { id: string; name: string; clients: number; calls: number }>();
+    for (const r of rows ?? []) {
+      if (!inFilter(r, 'no_answer')) continue;
+      const id = r.managerId ?? 'none';
+      const x = by.get(id) ?? { id, name: (r.managerId && staffName.get(r.managerId)) || 'Unassigned', clients: 0, calls: 0 };
+      x.clients += 1;
+      x.calls += r.calls.length;
+      by.set(id, x);
+    }
+    return [...by.values()].sort((a, b) => b.calls - a.calls);
+  }, [rows, staffName]);
   /** Forms shown on a row: an admin sees the ones they review, staff all four. */
   const chipsFor = (r: IntakeListRow) => (isAdmin ? r.forms.filter((f) => f.review) : r.forms);
 
@@ -205,7 +232,7 @@ export const IntakeCallsPage: React.FC<{
     <div className={embedded ? 'space-y-4 rounded-xl border bg-card p-4 md:p-6' : 'mx-auto max-w-[1280px] space-y-6 p-4 md:px-9 md:py-8'}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {embedded ? (
-          <h2 className="text-[17px] font-semibold text-foreground">Intake calls</h2>
+          <h2 className="text-[17px] font-semibold text-foreground">{isAdmin ? 'New referrals' : 'Intake calls'}</h2>
         ) : (
           <h1 className="animate-rise text-2xl md:text-[32px] font-semibold tracking-tight text-foreground">Intake calls</h1>
         )}
@@ -251,15 +278,30 @@ export const IntakeCallsPage: React.FC<{
             ? 'No packages to review.'
             : active === 'reviewed'
               ? 'No packages reviewed in the last two weeks.'
-              : 'No intake calls to make.'}
+              : active === 'no_answer'
+                ? 'No staff member has reported an unanswered call.'
+                : active === 'started'
+                  ? 'No intakes in progress.'
+                  : 'No intake calls to make.'}
         </p>
       ) : (
         <div data-intake-list={active}>
+          {/* Unanswered calls by staff member: who is calling, and how often. */}
+          {isAdmin && active === 'no_answer' && (
+            <div className="flex flex-wrap gap-2 border-b border-border px-5 py-2.5 text-sm" data-call-report>
+              {noAnswerByStaff.map((x) => (
+                <span key={x.id} className="rounded-md bg-attention-soft px-2.5 py-1 text-attention">
+                  <span className="font-semibold">{x.name}</span> · {x.clients} {x.clients === 1 ? 'client' : 'clients'} · {x.calls}{' '}
+                  {x.calls === 1 ? 'call' : 'calls'}
+                </span>
+              ))}
+            </div>
+          )}
           {/* Every row shares these four columns, so status, case manager and
               buttons line up whatever the name or the buttons are. */}
           <div className={`hidden border-b border-border bg-muted/50 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:gap-4 ${ROW_COLUMNS}`}>
             <span>Client</span>
-            <span>{active === 'review' || active === 'reviewed' ? 'Forms' : 'Status'}</span>
+            <span>{active === 'review' || active === 'reviewed' ? 'Forms' : active === 'no_answer' ? 'Calls' : 'Status'}</span>
             <span>Case manager</span>
             <span className="text-right">Actions</span>
           </div>
