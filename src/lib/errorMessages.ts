@@ -228,19 +228,21 @@ export function withReference(explained: Explained): string {
 // ---- diagnostics kept for Support ------------------------------------------
 
 /**
- * What Support gets for one reference. Only the redacted server message is
- * kept: details and hints are dropped (they carry the values of the row, such
- * as "Key (member_id)=(...)"), and anything that could be a value, a name, an
- * address or a credential is replaced (redactServerText).
+ * What Support gets for one reference. No server text is kept: not the
+ * message, details or hint, which can carry a row's values. The record holds
+ * only the error code, the HTTP status, the app's own classification and
+ * message, and lower-case database names (table, column, constraint) taken
+ * from the error, which identify nobody. Ids in the page address are replaced.
  */
 export interface Diagnostic {
   reference: string;
   at: string;
+  /** The page address with every id replaced by [id]. */
   page: string;
   action?: string;
   /** How the app classed the error. */
   kind?: ErrorKind;
-  /** The plain message the person saw. */
+  /** The app's own message the person saw (never server text). */
   shown?: string;
   code?: string;
   status?: number;
@@ -248,34 +250,30 @@ export interface Diagnostic {
   constraint?: string;
   table?: string;
   column?: string;
-  /** The server message with every value replaced. */
-  message: string;
 }
 
 const IDENTIFIER = /^[a-z_][a-z0-9_.]*$/;
 
-/**
- * The server's words with anything that could identify a person or unlock
- * something taken out. What stays is the shape of the message and lower-case
- * database names (tables, columns, constraints), which identify nobody.
- */
-export function redactServerText(text: string): string {
-  return text
-    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]')
-    .replace(/\b(bearer|apikey|api_key|token|password|secret|authorization)\b\s*[:=]?\s*\S+/gi, '$1 [secret]')
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[id]')
-    .replace(/"([^"]*)"/g, (_m, inner: string) => (IDENTIFIER.test(inner) ? `"${inner}"` : '"[value]"'))
-    .replace(/'([^']*)'/g, (_m, inner: string) => (IDENTIFIER.test(inner) ? `'${inner}'` : "'[value]'"))
-    .replace(/=\(([^)]*)\)/g, '=([value])')
-    .replace(/\d{3,}/g, '[number]')
-    .slice(0, 300);
+/** Only the fields listed in Diagnostic, so nothing else is ever sent. */
+export const DIAGNOSTIC_FIELDS = ['reference', 'at', 'page', 'action', 'kind', 'shown', 'code', 'status', 'constraint', 'table', 'column'] as const;
+function minimal(d: Diagnostic): Diagnostic {
+  const out: Record<string, unknown> = {};
+  for (const k of DIAGNOSTIC_FIELDS) if (d[k] !== undefined) out[k] = d[k];
+  return out as unknown as Diagnostic;
+}
+
+/** A page address with ids and query values taken out. */
+export function redactPage(path: string): string {
+  return path
+    .split(/[?#]/)[0]
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]')
+    .replace(/\/\d+(?=\/|$)/g, '/[id]');
 }
 
 const STORE_KEY = 'error-diagnostics';
 const KEEP = 20;
-// Prototype assumption (decision 2): 7 days, cleared at sign-out.
-const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+// Prototype assumption: 24 hours, cleared at sign-out.
+const KEEP_MS = 24 * 60 * 60 * 1000;
 // No 0, O, 1, I or L, so a reference read aloud is not misheard.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -303,7 +301,7 @@ function recordDiagnostic(raw: Raw, about: { action?: string; kind: ErrorKind; s
   const entry: Diagnostic = {
     reference,
     at: new Date().toISOString(),
-    page: typeof location === 'undefined' ? '' : location.pathname,
+    page: typeof location === 'undefined' ? '' : redactPage(location.pathname),
     action: about.action,
     kind: about.kind,
     shown: about.shown,
@@ -312,7 +310,6 @@ function recordDiagnostic(raw: Raw, about: { action?: string; kind: ErrorKind; s
     constraint: name(/constraint "([^"]+)"/),
     table: name(/(?:for table|relation) "([^"]+)"/),
     column: name(/column "([^"]+)"/),
-    message: redactServerText(text),
   };
   const store = storage();
   if (store) {
@@ -326,14 +323,14 @@ function recordDiagnostic(raw: Raw, about: { action?: string; kind: ErrorKind; s
   return reference;
 }
 
-/** The errors this browser saw in the last 7 days, newest first, already redacted. The person picks which go with a Support request. */
+/** The errors this browser saw in the last 24 hours, newest first, with no server text. The person picks which go with a Support request. */
 export function recentDiagnostics(): Diagnostic[] {
   const store = storage();
   if (!store) return [];
   try {
     const list = JSON.parse(store.getItem(STORE_KEY) ?? '[]') as Diagnostic[];
     const cutoff = Date.now() - KEEP_MS;
-    return Array.isArray(list) ? list.filter((d) => Date.parse(d.at) >= cutoff) : [];
+    return Array.isArray(list) ? list.filter((d) => Date.parse(d.at) >= cutoff).map(minimal) : [];
   } catch {
     return [];
   }
@@ -349,10 +346,29 @@ export function clearDiagnostics(): void {
 }
 
 /**
- * Billing saves write the same values again when repeated, so trying again
- * is safe and is what the person is told.
+ * When the app cannot tell whether a billing write went through, the person
+ * checks the client's billing before trying again. A billing retry is never
+ * assumed to be safe.
  */
-export const BILLING_RETRY_IS_SAFE: Pick<ExplainOptions, 'network' | 'unknown'> = {
-  network: 'The app did not get an answer from the server. Check your internet connection, then try again. Trying again saves the same change, not a second one.',
-  unknown: 'Something went wrong, and the app could not tell what. Try again. Trying again saves the same change, not a second one. If it happens again, send a Support request.',
+export const BILLING_UNCERTAIN: Pick<ExplainOptions, 'network' | 'unknown'> = {
+  network: 'The app did not get an answer from the server, so it cannot tell whether this was saved. Check your internet connection. Before you try again, refresh the page and check whether this client’s billing periods or Payment status changed.',
+  unknown: 'Something went wrong, and the app could not tell whether this was saved. Before you try again, refresh the page and check whether this client’s billing periods or Payment status changed. If it happens again, send a Support request.',
 };
+
+/** Whether the error leaves it unknown if the write went through. */
+export function outcomeUnknown(kind: ErrorKind): boolean {
+  return kind === 'network' || kind === 'unknown';
+}
+
+/**
+ * The message for a client change that saved while the billing rebuild after
+ * it failed. Try again is offered plainly only when the rebuild is known not
+ * to have run; otherwise the person checks first.
+ */
+export function billingNotUpdated(err: unknown, action: string, saved: string): Explained {
+  const explained = explainError(err, { action });
+  const next = outcomeUnknown(explained.kind)
+    ? 'The app cannot tell whether billing was partly updated. Refresh the page and check this client’s billing periods and Payment status before you press Try again.'
+    : 'Press Try again.';
+  return { ...explained, message: `${saved} Their authorizations and billing periods were not updated from it. ${next}` };
+}

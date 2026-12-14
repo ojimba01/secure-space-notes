@@ -14,7 +14,7 @@ import {
   syncAuthorizationsFromLegacyColumns,
 } from '@/lib/authorizations';
 import { enteredDateProblem } from '@/lib/dateSanity';
-import { BILLING_RETRY_IS_SAFE, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
+import { BILLING_UNCERTAIN, billingNotUpdated, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
 import { withFreshSession } from '@/lib/freshSession';
 
 interface ClientRow {
@@ -69,7 +69,7 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
   /** An impossible 30-day start, shown under its box until the box changes. */
   const [startProblem, setStartProblem] = useState<string | null>(null);
   /** A saved profile whose billing was not rebuilt, with the step to run again. */
-  const [rebuild, setRebuild] = useState<{ message: string; run: () => Promise<void> } | null>(null);
+  const [rebuild, setRebuild] = useState<{ message: string; saved: string; run: () => Promise<void> } | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
   const rebuildRef = useRef<HTMLDivElement>(null);
   // The dialog scrolls; the notice is brought into view and its button focused.
@@ -162,7 +162,7 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
         description: withReference(explainError(err, {
           action: 'billing: save client profile',
           permission: 'Your account could not change this client. Send a Support request and give the reference below.',
-          ...BILLING_RETRY_IS_SAFE,
+          ...BILLING_UNCERTAIN,
         })),
       });
       return;
@@ -170,7 +170,8 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
 
     // Keep the authorization history and the generated cycles in step with
     // the columns just written, exactly as the Authorizations panel does.
-    // Both steps are safe to run again, so a failure offers Try again.
+    // Both steps rebuild from the saved columns. When the failure leaves it
+    // unknown whether they ran, the person checks billing before Try again.
     const followUp = async () => {
       await syncAuthorizationsFromLegacyColumns(clientId);
       await resyncDerivedSchedules(clientId);
@@ -178,11 +179,9 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
     // The popups sit outside this dialog, where a modal dialog blocks clicks,
     // so Try again is shown inside the dialog instead.
     const reportFollowUp = (err: unknown) => {
-      const message = withReference({
-        ...explainError(err, { action: 'billing: rebuild after profile save' }),
-        message: `${name}’s profile is saved. Their authorizations and billing periods were not updated from it. Press Try again.`,
-      });
-      setRebuild({ message, run: followUp });
+      const saved = `${name}’s profile is saved.`;
+      const message = withReference(billingNotUpdated(err, 'billing: rebuild after profile save', saved));
+      setRebuild({ message, saved, run: followUp });
       toast.error('Profile saved, but billing was not updated');
     };
     try {
@@ -222,10 +221,10 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
                   toast.success('Billing updated');
                 } catch (again) {
                   setRebuild({
-                    message: withReference({
-                      ...explainError(again, { action: 'billing: rebuild after profile save, again' }),
-                      message: rebuild.message.replace(/ Support reference: \w+\.$/, ''),
-                    }),
+                    message: withReference(
+                      billingNotUpdated(again, 'billing: rebuild after profile save, again', rebuild.saved),
+                    ),
+                    saved: rebuild.saved,
                     run: rebuild.run,
                   });
                 } finally {

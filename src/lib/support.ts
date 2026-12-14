@@ -125,7 +125,7 @@ export async function openTicket(
   // Until the diagnostics column exists (docs/support-diagnostics.sql), the
   // request is sent without them.
   let result = await db('support_tickets')
-    .insert(diagnostics.length ? { ...base, diagnostics } : base)
+    .insert(diagnostics.length ? { ...base, diagnostics: diagnostics.slice(0, 5) } : base)
     .select(TICKET_COLUMNS)
     .single();
   if (result.error && diagnostics.length && /diagnostics/i.test(result.error.message)) {

@@ -31,7 +31,7 @@ import {
   type DocumentReading,
 } from '@/lib/documentIntake';
 import { enteredDateProblems } from '@/lib/dateSanity';
-import { explainError, isSignInError, withReference } from '@/lib/errorMessages';
+import { explainError, isSignInError, outcomeUnknown, withReference } from '@/lib/errorMessages';
 import { ToastAction } from '@/components/ui/toast';
 import { withFreshSession } from '@/lib/freshSession';
 import { deleteClientDraft, loadClientDraft, saveClientDraft } from '@/lib/clientDrafts';
@@ -374,7 +374,8 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   /**
    * The client is saved, but its authorizations, billing periods and
    * touchpoints were not set up from the dates. Try again runs the same two
-   * steps, which are safe to repeat. Saving the client again from its record
+   * steps. When the failure leaves it unknown whether they ran, the person
+   * checks billing first. Saving the client again from its record
    * does not run them when no date changed, so that is not offered.
    */
   const reportScheduleNotSetUp = (clientId: string, name: string, err: unknown, documentsToo = false) => {
@@ -383,7 +384,11 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       title: 'Client added, but billing and touchpoints were not set up',
       description: withReference({
         ...explained,
-        message: `${name} is saved. Their billing periods and touchpoints were not set up from the dates. Press Try again.${
+        message: `${name} is saved. Their billing periods and touchpoints were not set up from the dates. ${
+          outcomeUnknown(explained.kind)
+            ? 'The app cannot tell whether they were partly set up. Open the client and check their billing periods before you press Try again.'
+            : 'Press Try again.'
+        }${
           documentsToo ? ' The documents you added were not filed either. Add them from the client’s Forms tab.' : ''
         }`,
       }),

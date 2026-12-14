@@ -623,6 +623,7 @@ export const SupportButton: React.FC = () => {
                           <Checkbox
                             className="mt-0.5"
                             checked={chosenRefs.has(d.reference)}
+                            disabled={!chosenRefs.has(d.reference) && chosenRefs.size >= 5}
                             onCheckedChange={(v) =>
                               setChosenRefs((all) => {
                                 const next = new Set(all);

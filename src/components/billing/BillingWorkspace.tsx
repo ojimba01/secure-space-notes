@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Check, ChevronLeft, ChevronRight, Pencil, PlayCircle, Undo2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { BILLING_RETRY_IS_SAFE, explainError, withReference } from '@/lib/errorMessages';
+import { BILLING_UNCERTAIN, billingNotUpdated, explainError, withReference } from '@/lib/errorMessages';
 import { BillingNotRebuiltError } from '@/hooks/useBilling';
 import { useBilling, BillingClient, RECOVERY_WINDOW_DAYS } from '@/hooks/useBilling';
 import { BillingCycle, isCycleResolved, daysToFinalDeadline, normalizeLevel, findPossibleDuplicates, needsExtensionReview, daysUntil150End, projected180Start, todayAgency } from '@/lib/billing';
@@ -156,13 +156,13 @@ export function BillingWorkspace() {
       const name=clients.find(c=>c.id===e.clientId);
       const who=name?`${name.first_name} ${name.last_name}`.trim():'The client';
       toast.error('Change saved, but billing was not updated',{
-        description:withReference({...explainError(e.cause,{action:'billing: rebuild after save'}),message:`${who}’s change is saved. Their authorizations and billing periods were not updated from it. Press Try again.`}),
+        description:withReference(billingNotUpdated(e.cause,'billing: rebuild after save',`${who}’s change is saved.`)),
         duration:Infinity,
         action:{label:'Try again',onClick:()=>{rebuildBilling(e.clientId).then(()=>toast.success('Billing updated')).catch(again=>reportClientSaveError(new BillingNotRebuiltError(e.clientId,again)));}},
       });
       return;
     }
-    toast.error('Could not save the change',{description:withReference(explainError(e,{action:'billing: save client',permission:'Your account could not change this client. Send a Support request and give the reference below.',...BILLING_RETRY_IS_SAFE}))});
+    toast.error('Could not save the change',{description:withReference(explainError(e,{action:'billing: save client',permission:'Your account could not change this client. Send a Support request and give the reference below.',...BILLING_UNCERTAIN}))});
   };
 
 

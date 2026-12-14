@@ -496,14 +496,14 @@ complete sentences. The server's own words never appear on screen, not even in
 brackets: they can name a client or a table. `src/lib/errorMessages.ts` turns
 every error into a sentence and a **Support reference** (six letters and
 numbers, such as `Support reference: 7KQ3PM.`). Under that reference the
-person's browser keeps a redacted record for 7 days, cleared at sign-out: the
-error code, the table, column or constraint name, the message the person saw,
-and the server's words with every value, email, id, number, token and secret
-replaced. The server's details (which can list a whole row) are dropped. When
-the person sends a Support request, they tick which **Error references** go
-with it (none are ticked unless they type the reference in the description).
-Support sees the chosen records on the ticket. (The ticket column is
-`docs/support-diagnostics.sql`, not yet applied.)
+person's browser keeps a minimal record for 24 hours, cleared at sign-out: the
+error code, HTTP status, the app's classification and its own message, the
+table, column or constraint name, and the page address with ids replaced. No
+server text is kept, not even redacted. When the person sends a Support
+request, they tick up to 5 **Error references** to send (none are ticked
+unless they type the reference in the description). Support sees the chosen
+records on the ticket. The ticket column is `docs/support-diagnostics.sql`,
+not yet applied; a check on the column refuses any other field.
 
 Rules the translator keeps:
 
@@ -524,7 +524,10 @@ Rules the translator keeps:
 - **No answer from the server.** "The app did not get an answer from the
   server, so it cannot tell whether this was saved. Check your internet
   connection, then check whether your change is there before you try again."
-  Billing saves, which are safe to repeat, say so instead.
+  Billing never calls a retry safe: "…Before you try again, refresh the page
+  and check whether this client’s billing periods or Payment status changed."
+  A partial save offers a plain **Try again** only when the error shows the
+  missing step did not run; otherwise it asks the person to check first.
 - **Sign-in.** A run-out sign-in is renewed once, quietly, and the save tried
   again. The renewal only follows errors the server raises before it runs the
   save, so nothing is saved twice. Only if renewal fails: "Your sign-in has ended. What you entered is still

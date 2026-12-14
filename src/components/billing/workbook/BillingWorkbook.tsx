@@ -65,7 +65,7 @@ import {
   type WbClient,
 } from './columns';
 import { enteredDateProblem } from '@/lib/dateSanity';
-import { BILLING_RETRY_IS_SAFE, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
+import { BILLING_UNCERTAIN, billingNotUpdated, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
 import { withFreshSession } from '@/lib/freshSession';
 
 type Sheet = 'master' | 'pending' | 'approved' | 'closed' | 'tracker' | 'second';
@@ -553,7 +553,7 @@ export const BillingWorkbook: React.FC<Props> = ({ cycles, onChanged }) => {
         description: withReference(explainError(e, {
           action: 'billing workbook: save cell',
           permission: 'Your account could not change this client. Send a Support request and give the reference below.',
-          ...BILLING_RETRY_IS_SAFE,
+          ...BILLING_UNCERTAIN,
         })),
       });
       void load();
@@ -561,7 +561,8 @@ export const BillingWorkbook: React.FC<Props> = ({ cycles, onChanged }) => {
       return;
     }
     // The change is saved. What follows rebuilds authorizations and billing
-    // periods from it, and is safe to run again.
+    // periods from it. When a failure leaves it unknown whether it ran, the
+    // person checks billing before Try again.
     const followUp = async () => {
       if (touchesAuthorizationData(patch)) await syncAuthorizationsFromLegacyColumns(client.id);
       if (touchesAuthorizationData(patch) || 'level_of_need' in patch) await resyncDerivedSchedules(client.id);
@@ -569,10 +570,9 @@ export const BillingWorkbook: React.FC<Props> = ({ cycles, onChanged }) => {
     };
     const reportFollowUp = (e: unknown) => {
       toast.error('Change saved, but billing was not updated', {
-        description: withReference({
-          ...explainError(e, { action: 'billing workbook: rebuild billing' }),
-          message: `${name}’s ${col.label} is saved. Their authorizations and billing periods were not updated from it. Press Try again.`,
-        }),
+        description: withReference(
+          billingNotUpdated(e, 'billing workbook: rebuild billing', `${name}’s ${col.label} is saved.`),
+        ),
         duration: Infinity,
         action: {
           label: 'Try again',

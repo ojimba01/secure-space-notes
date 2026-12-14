@@ -253,7 +253,6 @@ function TicketDiagnostics({ ticketId }: { ticketId: string }) {
             {(d.table || d.column || d.constraint) && (
               <div>{[d.table && `table ${d.table}`, d.column && `column ${d.column}`, d.constraint && `constraint ${d.constraint}`].filter(Boolean).join(' · ')}</div>
             )}
-            <div>{d.message}</div>
             {d.page && <div className="text-muted-foreground">{d.page}</div>}
           </li>
         ))}

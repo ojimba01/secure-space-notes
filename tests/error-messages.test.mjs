@@ -104,7 +104,7 @@ test('practice mode keeps its own message', () => {
   assert.deepEqual([e.kind, e.message], ['ours', 'Practice mode: nothing was saved.']);
 });
 
-test('the kept record has values, names and secrets taken out, and drops details', () => {
+test('the kept record holds no server text, only codes and database names', () => {
   m.clearDiagnostics();
   const raw = Object.assign(pg('23505', 'Key (email)=(jane.doe@example.com) already exists for "Jane Doe" token=abc123 eyJhbGciOi.eyJzdWIi.sig id 4f1c2b3a-1111-2222-3333-444455556666 phone 5551234567'), {
     details: 'Failing row contains (Jordan, Ellis, jordan@example.com, 555-123-4567).',
@@ -116,6 +116,8 @@ test('the kept record has values, names and secrets taken out, and drops details
     assert.ok(!all.includes(leak), leak);
   }
   assert.equal(kept.code, '23505');
+  assert.deepEqual(Object.keys(kept).filter((k) => !m.DIAGNOSTIC_FIELDS.includes(k)), []);
+  assert.equal(m.redactPage('/clients/4f1c2b3a-1111-2222-3333-444455556666/forms?name=Jane'), '/clients/[id]/forms');
   m.clearDiagnostics();
 });
 
@@ -161,14 +163,15 @@ test('messages the database raises on purpose are reworded, never shown as raise
   assert.equal(m.explainError(pg('P0001', 'Not signed in')).kind, 'signin');
 });
 
-test('the server words are kept for Support under the reference, and cleared at sign-out', () => {
+test('a minimal record is kept for Support under the reference, and cleared at sign-out', () => {
   m.clearDiagnostics();
   const e = m.explainError(RAW.formsRls, { action: 'submit form' });
   const kept = m.recentDiagnostics();
   assert.equal(kept[0].reference, e.reference);
   assert.equal(kept[0].code, '42501');
   assert.equal(kept[0].action, 'submit form');
-  assert.match(kept[0].message, /row-level security/);
+  assert.equal(kept[0].table, 'client_forms');
+  assert.equal(kept[0].message, undefined);
   m.clearDiagnostics();
   assert.deepEqual(m.recentDiagnostics(), []);
 });
@@ -243,4 +246,16 @@ test('other errors are not retried, and a failed renewal reports the first error
   refreshResult = { error: new Error('refresh failed') };
   const expired = pg('PGRST301', 'JWT expired');
   await assert.rejects(m.withFreshSession(async () => { throw expired; }), expired);
+});
+
+// ---- billing: uncertain writes ------------------------------------------
+
+test('billing never says a retry is safe when the outcome is unknown', () => {
+  const lost = m.explainError(new TypeError('Failed to fetch'), m.BILLING_UNCERTAIN);
+  assert.match(clean(lost.message), /Before you try again, refresh the page and check whether this client’s billing periods or Payment status changed/);
+  assert.doesNotMatch(lost.message, /safe|same change/);
+  const partUnknown = m.billingNotUpdated(new TypeError('Failed to fetch'), 'test', 'Grace Holloway’s profile is saved.');
+  assert.match(partUnknown.message, /check this client’s billing periods and Payment status before you press Try again/);
+  const partKnown = m.billingNotUpdated(RAW.billingRls, 'test', 'Grace Holloway’s profile is saved.');
+  assert.match(partKnown.message, /Press Try again\.$/);
 });
