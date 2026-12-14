@@ -9,18 +9,45 @@ import { IntakeCallsPage } from '@/components/intakeCalls/IntakeCallsPage';
 import { useSuperadminCompliance } from '@/hooks/useSuperadminCompliance';
 import { todayAgency } from '@/lib/compliance';
 import {
-  loadExpiringClaims,
+  loadClaimQueues,
   loadHspPicture,
   loadStaffTouchpointRows,
   setStaffGoLive,
-  type ExpiringClaim,
+  type ClaimQueues,
   type HspPicture,
   type StaffTouchpointRow,
 } from '@/lib/adminDashboard';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import { DEADLINE_WARNING_DAYS } from '@/lib/billing';
+import { usDate } from '@/lib/availity';
+import { followUpBreakdown, type FollowUpSummary } from '@/lib/intakeCalls';
 
 interface Props {
   onOpenClient: (clientId: string) => void;
+  /** Opens the client's Billing tab on one billing period. */
+  onOpenClaim: (clientId: string, cycleId: string) => void;
 }
+
+/** One count at the top of the overview. Pressing it goes to its section. */
+const Tile: React.FC<{ id: string; label: string; count: number | null; detail: string; target: string }> = ({
+  id,
+  label,
+  count,
+  detail,
+  target,
+}) => (
+  <button
+    type="button"
+    data-tile={id}
+    onClick={() => document.querySelector(`[data-dashboard="${target}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+    className="rounded-xl border bg-card p-4 text-left transition-all hover:border-primary/40 hover:shadow-sm"
+  >
+    <span className="block text-sm font-medium">{label}</span>
+    <span className="mt-1 block text-3xl font-semibold tabular-nums">{count ?? '–'}</span>
+    <span className="block text-sm text-muted-foreground">{detail}</span>
+  </button>
+);
 
 /** Five claims at a time. The whole list is in Billing. */
 const PAGE = 5;
@@ -35,10 +62,13 @@ const money = (n: number | null) =>
  * touchpoint missed this week can be made up. A plan submitted late is already
  * late, but the next one need not be.
  */
-export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
+export const ShadeDashboard: React.FC<Props> = ({ onOpenClient, onOpenClaim }) => {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const compliance = useSuperadminCompliance();
-  const [claims, setClaims] = useState<ExpiringClaim[]>([]);
+  const [queues, setQueues] = useState<ClaimQueues | null>(null);
+  const [followUp, setFollowUp] = useState<FollowUpSummary | null>(null);
+  const [formCount, setFormCount] = useState<{ total: number; intake: number; hsp: number } | null>(null);
   const [hsp, setHsp] = useState<HspPicture | null>(null);
   const [staff, setStaff] = useState<StaffTouchpointRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,11 +88,11 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
     setLoading(true);
     try {
       const [claimRows, hspPicture, staffRows] = await Promise.all([
-        loadExpiringClaims(60),
+        loadClaimQueues(),
         loadHspPicture(),
         loadStaffTouchpointRows(overdueByStaff),
       ]);
-      setClaims(claimRows);
+      setQueues(claimRows);
       setHsp(hspPicture);
       setStaff(staffRows);
     } catch (err: any) {
@@ -92,9 +122,9 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
   };
 
   const today = todayAgency();
-  const past = claims.filter((c) => c.daysLeft < 0);
-  const within30 = claims.filter((c) => c.daysLeft >= 0 && c.daysLeft <= 30);
-  const valueWithin30 = within30.reduce((sum, c) => sum + Number(c.amount ?? 0), 0);
+  const claims = queues?.toSubmit ?? [];
+  const claimsValue = claims.reduce((sum, c) => sum + c.amount, 0);
+  const openBillingList = (billingView: 'missed' | 'dates') => navigate('/billing', { state: { billingView } });
 
   // Who has been through the walkthrough since Shade last looked. A banner
   // rather than a dialog: it is news, not a decision, and a dialog on every
@@ -120,12 +150,68 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
           </Button>
         </div>
       )}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-dashboard="tiles">
+        <Tile
+          id="calls"
+          label="Calls needing follow-up"
+          count={followUp?.needing ?? null}
+          detail={followUp ? followUpBreakdown(followUp) : 'Loading'}
+          target="intake"
+        />
+        <Tile
+          id="forms"
+          label="Forms awaiting review"
+          count={formCount?.total ?? null}
+          detail={formCount ? `Intake ${formCount.intake} · HSP ${formCount.hsp}` : 'Loading'}
+          target="forms"
+        />
+        <Tile
+          id="hsps"
+          label="HSPs overdue or due soon"
+          count={hsp ? hsp.overdue.length + hsp.dueSoon.length : null}
+          detail={hsp ? `${hsp.overdue.length} overdue · ${hsp.dueSoon.length} due soon` : 'Loading'}
+          target="hsps"
+        />
+        <Tile
+          id="claims"
+          label="Claims to submit"
+          count={queues ? claims.length : null}
+          detail={queues ? `Within ${DEADLINE_WARNING_DAYS} days · ${money(claimsValue)}` : 'Loading'}
+          target="claims"
+        />
+      </div>
+
+      {queues && (queues.dateErrors.claims > 0 || queues.missed.claims > 0) && (
+        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm" data-dashboard="billing-exceptions">
+          {queues.dateErrors.claims > 0 && (
+            <span className="inline-flex items-center gap-2">
+              <span className="font-medium text-orange-900">
+                Dates to correct: {queues.dateErrors.clients} client{queues.dateErrors.clients === 1 ? '' : 's'},{' '}
+                {queues.dateErrors.claims} claim{queues.dateErrors.claims === 1 ? '' : 's'}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => openBillingList('dates')}>Review</Button>
+            </span>
+          )}
+          {queues.missed.claims > 0 && (
+            <span className="inline-flex items-center gap-2">
+              <span className="font-medium text-red-800">
+                Missed billing deadlines: {queues.missed.claims} claim{queues.missed.claims === 1 ? '' : 's'},{' '}
+                {money(queues.missed.amount)}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => openBillingList('missed')}>Review</Button>
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Intake calls across the top: from referral to reviewed package. */}
-      <IntakeCallsPage embedded onOpenClient={onOpenClient} />
+      <div data-dashboard="intake">
+        <IntakeCallsPage embedded onOpenClient={onOpenClient} onFollowUpSummary={setFollowUp} />
+      </div>
       {/* The three short lists side by side, so every part of the dashboard
           shows without a long scroll; the Touchpoints table below them. */}
-      <div className="grid items-stretch gap-4 lg:grid-cols-3 [&>*]:h-full">
-        <div data-dashboard="forms"><FormsToReview onOpenClient={onOpenClient} /></div>
+      <div className="grid items-stretch gap-4 lg:grid-cols-2 [&>*]:h-full">
+        <div data-dashboard="forms"><FormsToReview onOpenClient={onOpenClient} onCount={setFormCount} /></div>
 
       {/* ---------------------------------------------------- HSP --------- */}
       <Card data-dashboard="hsps">
@@ -182,73 +268,51 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
           )}
         </CardContent>
       </Card>
+      </div>
+
       {/* ------------------------------------------------ claims ---------- */}
       <Card data-dashboard="claims">
-        <CardHeader>
-          <CardTitle data-tutorial="urgent-claims" className="text-lg">Urgent claims</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+          <CardTitle data-tutorial="urgent-claims" className="text-lg">
+            Claims to submit before deadline{queues ? ` (${claims.length})` : ''}
+          </CardTitle>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => navigate('/billing')}>
+            See all in Billing
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Button>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-sm">
-            {past.length} past the deadline. {within30.length} within 30 days,{' '}
-            {money(valueWithin30)}.
-          </p>
-
-          {loading ? (
+          {loading && !queues ? (
             <p className="text-sm text-muted-foreground">Loading.</p>
           ) : claims.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nothing is due to expire in the next 60 days.
-            </p>
+            <p className="text-sm text-muted-foreground">No claims are due in the next {DEADLINE_WARNING_DAYS} days.</p>
           ) : (
             <div className="divide-y rounded-md border">
               {claims.slice(page * PAGE, page * PAGE + PAGE).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onOpenClient(c.clientId)}
-                  className="flex w-full flex-wrap items-center justify-between gap-2 p-2.5 text-left text-sm hover:bg-muted/50"
-                >
-                  <span className="min-w-0 truncate">
-                    {c.clientName}
+                <div key={c.id} data-claim-row={c.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-sm">
+                  <span className="min-w-0">
+                    <span className="font-medium">{c.clientName}</span>
                     <span className="text-muted-foreground">
-                      {' '}· cycle {c.cycleNumber ?? '—'} · {money(c.amount)}
+                      {' '}· cycle {c.cycleNumber ?? '–'} · {money(c.amount)} · deadline {usDate(c.deadline)}
                     </span>
                   </span>
-                  <Badge
-                    variant="secondary"
-                    className={
-                      c.daysLeft < 0
-                        ? 'bg-destructive/15 text-destructive'
-                        : c.daysLeft <= 30
-                          ? 'bg-amber-100 text-amber-900'
-                          : ''
-                    }
-                  >
-                    {c.daysLeft < 0
-                      ? `${Math.abs(c.daysLeft)} days past`
-                      : `${c.daysLeft} days left`}
-                  </Badge>
-                </button>
+                  <span className="flex items-center gap-2">
+                    <Badge variant="secondary" className={c.daysLeft <= 7 ? 'bg-destructive/15 text-destructive' : 'bg-amber-100 text-amber-900'}>
+                      {c.daysLeft === 0 ? 'Due today' : `${c.daysLeft} day${c.daysLeft === 1 ? '' : 's'} left`}
+                    </Badge>
+                    <Button size="sm" onClick={() => onOpenClaim(c.clientId, c.id)}>Open claim</Button>
+                  </span>
+                </div>
               ))}
             </div>
           )}
 
           {claims.length > PAGE && (
             <div className="flex items-center gap-2 text-sm">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page === 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-              >
+              <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
                 Back
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={(page + 1) * PAGE >= claims.length}
-                onClick={() => setPage((p) => p + 1)}
-              >
+              <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= claims.length} onClick={() => setPage((p) => p + 1)}>
                 Next
               </Button>
               <span className="text-muted-foreground">
@@ -258,8 +322,6 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient }) => {
           )}
         </CardContent>
       </Card>
-
-      </div>
 
       {/* -------------------------------------------- touchpoints --------- */}
       <Card data-dashboard="touchpoints">

@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
-import { Archive, Check, ChevronLeft, ChevronRight, FileText, FileUp, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
+import { Archive, Check, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -26,7 +26,7 @@ import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
 import { useCaseManagers } from '@/hooks/useCaseManagers';
 import { PDF_TEMPLATES, TemplateFillDialog } from '@/components/forms/TemplateFillDialog';
 import { Label } from '@/components/ui/label';
-import { MCO_OPTIONS } from '@/lib/billing';
+import { MCO_OPTIONS, todayAgency } from '@/lib/billing';
 import { readReferral } from '@/lib/referralReading';
 import type { FormRow } from '@/components/forms/FormsHub';
 import {
@@ -35,6 +35,13 @@ import {
   clientsWithoutIntake,
   fileReferral,
   daysSince,
+  FOLLOW_UP_ORDER,
+  followUpLabel,
+  followUpState,
+  followUpSummary,
+  type FollowUpState,
+  type FollowUpSummary,
+  type IntakeCall,
   INTAKE_STATUS_LABEL,
   INTAKE_STATUS_SHORT,
   loadIntakeList,
@@ -102,9 +109,19 @@ export function statusDetail(r: IntakeListRow): string {
   }
   const last = r.calls[0];
   const by = last.method && last.method !== 'phone' ? ` by ${METHOD_LABEL[last.method].toLowerCase()}` : '';
-  const next = last.next_follow_up ? ` · follow up ${format(new Date(`${last.next_follow_up}T12:00:00`), 'MMM d')}` : '';
-  return `${r.calls.length} ${r.calls.length === 1 ? 'call' : 'calls'} · last ${format(new Date(last.called_at), 'MMM d')}${by} (${OUTCOME_LABEL[last.outcome]})${next}`;
+  // The follow-up date shows in the badge beside this line.
+  return `${r.calls.length} ${r.calls.length === 1 ? 'attempt' : 'attempts'} · last ${format(new Date(last.called_at), 'MMM d')}${by} (${OUTCOME_LABEL[last.outcome]})`;
 }
+
+export const FOLLOW_UP_CLASS: Record<FollowUpState, string> = {
+  overdue: 'border-transparent bg-danger/10 text-danger hover:bg-danger/10',
+  due_today: 'border-transparent bg-attention-soft text-attention hover:bg-attention-soft',
+  not_scheduled: 'border-transparent bg-orange-100 text-orange-900 hover:bg-orange-100',
+  scheduled: 'border-transparent bg-muted text-muted-foreground hover:bg-muted',
+};
+
+/** Waiting for another call: an unanswered attempt and no intake yet. */
+const awaitingAnother = (r: IntakeListRow) => r.status === 'waiting' && !r.intakeStarted && r.calls.length > 0;
 
 const FORM_CHIP: Record<PackageForm['state'], { cls: string; label: string }> = {
   not_started: { cls: 'border-dashed text-muted-foreground', label: 'Not started' },
@@ -117,7 +134,9 @@ export const IntakeCallsPage: React.FC<{
   onOpenClient: (clientId: string) => void;
   /** Inside the admin dashboard: a section, not a page. */
   embedded?: boolean;
-}> = ({ onOpenClient, embedded = false }) => {
+  /** Reports the follow-up counts for the overview's tile whenever the list changes. */
+  onFollowUpSummary?: (summary: FollowUpSummary) => void;
+}> = ({ onOpenClient, embedded = false, onFollowUpSummary }) => {
   const { toast } = useToast();
   const { isAdmin, loading: adminLoading } = useIsAdmin();
   const profileId = useEffectiveProfileId();
@@ -135,6 +154,9 @@ export const IntakeCallsPage: React.FC<{
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [signerName, setSignerName] = useState('');
   const [page, setPage] = useState(0);
+  /** The client whose call history is open. */
+  const [history, setHistory] = useState<IntakeListRow | null>(null);
+  const today = todayAgency();
 
   // Admins land on the packages to review, staff on their calls to make.
   const active: Filter = filter ?? (isAdmin ? 'not_called' : 'calls');
@@ -148,6 +170,9 @@ export const IntakeCallsPage: React.FC<{
       });
   }, [toast]);
   useEffect(load, [load]);
+  useEffect(() => {
+    if (rows) onFollowUpSummary?.(followUpSummary(rows, today));
+  }, [rows, today, onFollowUpSummary]);
 
   useEffect(() => {
     if (!profileId) return;
@@ -161,7 +186,21 @@ export const IntakeCallsPage: React.FC<{
 
   const staffName = useMemo(() => new Map(staff.map((s) => [s.id, s.name])), [staff]);
   const count = (f: Filter) => (rows ?? []).filter((r) => inFilter(r, f)).length;
-  const matching = (rows ?? []).filter((r) => inFilter(r, active));
+  // Waiting for another call: overdue first, then due today, not scheduled,
+  // and scheduled by date. Other lists keep their order.
+  const followUpRank = (r: IntakeListRow) =>
+    awaitingAnother(r) ? FOLLOW_UP_ORDER.indexOf(followUpState(r.calls[0], today)) : FOLLOW_UP_ORDER.length;
+  const matching = (rows ?? [])
+    .filter((r) => inFilter(r, active))
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) =>
+      active === 'no_answer' || active === 'waiting' || active === 'calls'
+        ? followUpRank(a.r) - followUpRank(b.r) ||
+          (a.r.calls[0]?.next_follow_up ?? '').localeCompare(b.r.calls[0]?.next_follow_up ?? '') ||
+          a.i - b.i
+        : a.i - b.i,
+    )
+    .map((x) => x.r);
   const pageSize = embedded ? EMBEDDED_PAGE : matching.length || 1;
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   const pageNow = Math.min(page, pages - 1);
@@ -356,12 +395,31 @@ export const IntakeCallsPage: React.FC<{
                     })}
                   </div>
                     )}
+                    {awaitingAnother(r) && (() => {
+                      const state = followUpState(r.calls[0], today);
+                      return (
+                        <Badge variant="secondary" data-follow-up={state} className={FOLLOW_UP_CLASS[state]}>
+                          {followUpLabel(state, r.calls[0].next_follow_up)}
+                        </Badge>
+                      );
+                    })()}
                     {statusDetail(r) && (
                       <p className="mt-1 truncate text-xs text-muted-foreground" title={[statusDetail(r), r.calls[0]?.notes].filter(Boolean).join('\n')}>
                         {statusDetail(r)}
                       </p>
                     )}
                     {r.calls[0]?.notes && <p className="mt-0.5 line-clamp-2 text-xs">{r.calls[0].notes}</p>}
+                    {r.calls.length > 0 && (
+                      <button
+                        type="button"
+                        data-call-history
+                        onClick={() => setHistory(r)}
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        <History className="h-3.5 w-3.5" />
+                        Call history
+                      </button>
+                    )}
                   </div>
                   <div className="min-w-0 text-sm">
                     {isAdmin && !inReview ? (
@@ -465,6 +523,7 @@ export const IntakeCallsPage: React.FC<{
       </div>
 
       <ReportCallDialog target={reportFor} onClose={() => setReportFor(null)} onSaved={load} />
+      <CallHistoryDialog row={history} staffName={staffName} onClose={() => setHistory(null)} />
       <CloseCaseDialog
         open={!!closing}
         onOpenChange={(o) => !o && setClosing(null)}
@@ -753,4 +812,72 @@ const AddClientDialog: React.FC<{
       </DialogContent>
     </Dialog>
   );
+};
+
+
+/** Every unanswered attempt on one client, newest first. */
+const CallHistoryDialog: React.FC<{
+  row: IntakeListRow | null;
+  staffName: Map<string, string>;
+  onClose: () => void;
+}> = ({ row, staffName, onClose }) => {
+  // Admins make calls too, and they are not in the case manager list.
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    const missing = [...new Set((row?.calls ?? []).map((c) => c.called_by).filter((id): id is string => !!id && !staffName.has(id)))];
+    if (!missing.length) return;
+    void supabase
+      .from('profiles')
+      .select('id, first_name, last_name')
+      .in('id', missing)
+      .then(({ data }) =>
+        setNames(new Map((data ?? []).map((p) => [p.id, `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim()]))),
+      );
+  }, [row, staffName]);
+  const nameOf = (id: string | null) => (id && (staffName.get(id) || names.get(id))) || 'Staff member';
+  return (
+  <Dialog open={!!row} onOpenChange={(o) => !o && onClose()}>
+    <DialogContent className="max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>Call history: {row?.name}</DialogTitle>
+      </DialogHeader>
+      <div className="max-h-[60vh] overflow-auto rounded-md border" data-call-history-list>
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-left text-xs font-medium text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2">Date</th>
+              <th className="px-3 py-2">Staff member</th>
+              <th className="px-3 py-2">Method</th>
+              <th className="px-3 py-2">Outcome</th>
+              <th className="px-3 py-2">Follow-up</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(row?.calls ?? []).map((c: IntakeCall) => (
+              <React.Fragment key={c.id}>
+                <tr className="border-t align-top">
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{format(new Date(c.called_at), 'MM/dd/yyyy h:mm a')}</td>
+                  <td className="px-3 py-2">{nameOf(c.called_by)}</td>
+                  <td className="px-3 py-2">{METHOD_LABEL[c.method] ?? 'Phone'}</td>
+                  <td className="px-3 py-2">{OUTCOME_LABEL[c.outcome]}</td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                    {c.next_follow_up ? format(new Date(`${c.next_follow_up}T12:00:00`), 'MM/dd/yyyy') : 'Not scheduled'}
+                  </td>
+                </tr>
+                {c.notes && (
+                  <tr>
+                    <td colSpan={5} className="px-3 pb-2 text-xs text-muted-foreground">{c.notes}</td>
+                  </tr>
+                )}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>Close</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+);
 };

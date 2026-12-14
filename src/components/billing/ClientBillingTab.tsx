@@ -12,6 +12,7 @@ import { rateForLevel, todayAgency } from '@/lib/billing';
 import { CLAIM_STATUS_LABEL, CLAIM_STATUS_TONE, claimStatus, lastDayToBill } from '@/lib/claims';
 import { ClaimSheet, type ClaimRequest } from '@/components/billing/ClaimSheet';
 import { PaidButton, useClaimWriter } from '@/components/billing/BillingDashboard';
+import { takeFocusCycle } from '@/lib/focusCycle';
 
 interface Details {
   date_of_birth: string | null;
@@ -61,6 +62,16 @@ export const ClientBillingTab: React.FC<{ clientId: string }> = ({ clientId }) =
     [cycles, clientId, today],
   );
 
+  // Opened from the admin overview's Open claim: go to that period.
+  const [focused, setFocused] = useState<string | null>(() => takeFocusCycle());
+  useEffect(() => {
+    if (!focused || loading || !details) return;
+    const row = document.querySelector(`[data-cycle-id="${focused}"]`);
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const t = window.setTimeout(() => setFocused(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [focused, loading, details]);
+
   if (loading || !details) return <Card className="p-6 text-sm text-muted-foreground">Loading billing…</Card>;
 
   const facts: [string, string][] = [
@@ -108,7 +119,12 @@ export const ClientBillingTab: React.FC<{ clientId: string }> = ({ clientId }) =
               </thead>
               <tbody>
                 {rows.map(({ cycle, status }) => (
-                  <tr key={cycle.id} className="border-t">
+                  <tr
+                    key={cycle.id}
+                    data-cycle-id={cycle.id}
+                    data-focused={focused === cycle.id || undefined}
+                    className={`border-t transition-colors ${focused === cycle.id ? 'bg-amber-50 ring-2 ring-inset ring-primary' : ''}`}
+                  >
                     <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">
                       {usDate(cycle.cycle_start)} – {usDate(cycle.cycle_end)}
                     </td>

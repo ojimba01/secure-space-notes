@@ -51,6 +51,7 @@ const Admin = () => {
 
         <ShadeDashboard
           onOpenClient={(id) => navigate('/', { state: { view: 'clients', clientId: id } })}
+          onOpenClaim={(id, cycleId) => navigate('/', { state: { view: 'clients', clientId: id, tab: 'billing', cycleId } })}
         />
       </div>
     </div>

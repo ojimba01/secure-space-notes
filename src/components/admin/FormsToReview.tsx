@@ -44,7 +44,11 @@ interface Submitted {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const reviews = () => (supabase.from as any)('form_reviews');
 
-export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void }> = ({ onOpenClient }) => {
+export const FormsToReview: React.FC<{
+  onOpenClient: (clientId: string) => void;
+  /** Reports the count for the overview's tile whenever the list changes. */
+  onCount?: (count: { total: number; intake: number; hsp: number }) => void;
+}> = ({ onOpenClient, onCount }) => {
   const { toast } = useToast();
   const profileId = useEffectiveProfileId();
   const [rows, setRows] = useState<Submitted[] | null>(null);
@@ -111,6 +115,15 @@ export const FormsToReview: React.FC<{ onOpenClient: (clientId: string) => void 
     () => rows ?? [],
     [rows],
   );
+
+  useEffect(() => {
+    if (!rows) return;
+    onCount?.({
+      total: rows.length,
+      intake: rows.filter((f) => f.form_type === INTAKE).length,
+      hsp: rows.filter((f) => f.form_type === HSP).length,
+    });
+  }, [rows, onCount]);
 
   const markReviewed = async (ids: string[]) => {
     if (!ids.length) return;

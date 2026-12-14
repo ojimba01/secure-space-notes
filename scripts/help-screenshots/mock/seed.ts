@@ -134,6 +134,7 @@ export function seed(): Tables {
   // bill, for Missed deadlines.
   cycles.push(
     { id: 'y-bad-year', client_id: 'c-1', cycle_number: 7, phase: '150-Day', cycle_start: '0026-12-22', cycle_end: '0027-01-20', final_deadline: '0027-07-20', billed_amount: 320, paid_amount: 0, billing_status: 'Not Billed', payment_status: 'Unpaid', claim_number: null, submitted_date: null, paid_date: null, is_auto_generated: true, is_active: true, notes: null, approval_state: null },
+    { id: 'y-due-soon', client_id: 'c-3', cycle_number: 9, phase: '150-Day', cycle_start: day(-205), cycle_end: day(-176), final_deadline: day(19), billed_amount: 320, paid_amount: 0, billing_status: 'Not Billed', payment_status: 'Unpaid', claim_number: null, submitted_date: null, paid_date: null, is_auto_generated: true, is_active: true, notes: null, approval_state: null },
     { id: 'y-missed', client_id: 'c-2', cycle_number: 8, phase: '150-Day', cycle_start: day(-260), cycle_end: day(-231), final_deadline: day(-48), billed_amount: 320, paid_amount: 0, billing_status: 'Not Billed', payment_status: 'Unpaid', claim_number: null, submitted_date: null, paid_date: null, is_auto_generated: true, is_active: true, notes: null, approval_state: null },
   );
 
@@ -186,9 +187,14 @@ export function seed(): Tables {
   const awaiting = [
     { id: 'c-aw1', first_name: 'Marisol', last_name: 'Vega', phone: '(609) 555-0181', created_at: at(-3, 9) },
     { id: 'c-aw2', first_name: 'Darnell', last_name: 'Hayes', phone: '(609) 555-0193', created_at: at(-1, 14) },
+    // Did not answer: one with no case manager and no follow-up date, one
+    // with a follow-up date next week.
+    { id: 'c-aw3', first_name: 'Lena', last_name: 'Ortiz', phone: '(609) 555-0122', created_at: at(-6, 9), assigned_employee_id: null },
+    { id: 'c-aw4', first_name: 'Kofi', last_name: 'Mensah', phone: '(609) 555-0175', created_at: at(-5, 9) },
   ].map((c) => ({
+    assigned_employee_id: 'p-staff',
     ...c, email: null, address: null, member_id: null, medicaid_id: null, insurance: null, county: null,
-    assigned_employee_id: 'p-staff', status: 'active', workflow_stage: 'referred', approval_status: null,
+    status: 'active', workflow_stage: 'referred', approval_status: null,
     level_of_need: null, intake_status: 'not_started', intake_date: null, date_of_birth: null, deleted_at: null,
     updated_at: c.created_at, intake_call_status: 'awaiting',
   }));
@@ -200,7 +206,9 @@ export function seed(): Tables {
   } as never);
   const intakeCalls = [
     { id: 'ic-1', client_id: 'c-aw1', called_by: 'p-staff', called_at: at(-2, 15), outcome: 'no_answer' },
-    { id: 'ic-2', client_id: 'c-aw1', called_by: 'p-staff', called_at: at(-1, 19), outcome: 'voicemail' },
+    { id: 'ic-2', client_id: 'c-aw1', called_by: 'p-staff', called_at: at(-1, 19), outcome: 'voicemail', method: 'phone', next_follow_up: day(0), notes: 'Left a voicemail with the office number.' },
+    { id: 'ic-5', client_id: 'c-aw3', called_by: 'p-admin', called_at: at(-4, 10), outcome: 'voicemail', method: 'phone', next_follow_up: null, notes: null },
+    { id: 'ic-6', client_id: 'c-aw4', called_by: 'p-staff', called_at: at(-2, 11), outcome: 'no_answer', method: 'text', next_follow_up: day(6), notes: 'Asked to call back next week.' },
     { id: 'ic-3', client_id: 'c-rv1', called_by: 'p-staff', called_at: at(-3, 10), outcome: 'no_answer' },
     { id: 'ic-4', client_id: 'c-rv1', called_by: 'p-staff', called_at: at(-2, 9), outcome: 'answered' },
   ];

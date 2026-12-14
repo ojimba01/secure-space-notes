@@ -513,3 +513,76 @@ export async function clientsWithoutIntake(): Promise<{ id: string; name: string
     .filter((c) => !done.has(c.id))
     .map((c) => ({ id: c.id, name: `${c.last_name}, ${c.first_name}`, managerId: c.assigned_employee_id }));
 }
+
+/**
+ * Where a client who did not answer stands with their next call, from the
+ * follow-up date on the latest unanswered attempt.
+ *   overdue        the follow-up date has passed
+ *   due_today      the follow-up date is today
+ *   not_scheduled  no follow-up date was entered: it needs scheduling, which
+ *                  is not the same as a missed date
+ *   scheduled      the follow-up date is still ahead
+ */
+export type FollowUpState = 'overdue' | 'due_today' | 'not_scheduled' | 'scheduled';
+
+export const FOLLOW_UP_ORDER: FollowUpState[] = ['overdue', 'due_today', 'not_scheduled', 'scheduled'];
+
+export function followUpState(last: Pick<IntakeCall, 'next_follow_up'>, today: string): FollowUpState {
+  const date = last.next_follow_up?.slice(0, 10);
+  if (!date) return 'not_scheduled';
+  if (date < today) return 'overdue';
+  if (date === today) return 'due_today';
+  return 'scheduled';
+}
+
+/** The words for a state; dated states carry their date (MM/dd). */
+export function followUpLabel(state: FollowUpState, date: string | null | undefined): string {
+  const md = date ? `${date.slice(5, 7)}/${date.slice(8, 10)}` : '';
+  switch (state) {
+    case 'overdue':
+      return `Overdue (${md})`;
+    case 'due_today':
+      return 'Due today';
+    case 'not_scheduled':
+      return 'No follow-up scheduled';
+    default:
+      return `Scheduled ${md}`;
+  }
+}
+
+export interface FollowUpSummary {
+  overdue: number;
+  dueToday: number;
+  notScheduled: number;
+  scheduled: number;
+  /** Overdue, due today and not scheduled: the calls needing follow-up now. */
+  needing: number;
+  /** Everyone waiting for another call, scheduled ones included. */
+  awaiting: number;
+}
+
+/** Counts over the clients waiting for another call (an unanswered call, no intake yet). */
+export function followUpSummary(rows: Pick<IntakeListRow, 'status' | 'intakeStarted' | 'calls'>[], today: string): FollowUpSummary {
+  const out: FollowUpSummary = { overdue: 0, dueToday: 0, notScheduled: 0, scheduled: 0, needing: 0, awaiting: 0 };
+  for (const r of rows) {
+    if (r.status !== 'waiting' || r.intakeStarted || !r.calls[0]) continue;
+    out.awaiting += 1;
+    const state = followUpState(r.calls[0], today);
+    if (state === 'overdue') out.overdue += 1;
+    else if (state === 'due_today') out.dueToday += 1;
+    else if (state === 'not_scheduled') out.notScheduled += 1;
+    else out.scheduled += 1;
+  }
+  out.needing = out.overdue + out.dueToday + out.notScheduled;
+  return out;
+}
+
+/** The tile's breakdown: only the parts that apply, as "1 due today · 1 not scheduled". */
+export function followUpBreakdown(s: FollowUpSummary): string {
+  const parts = [
+    s.overdue ? `${s.overdue} overdue` : '',
+    s.dueToday ? `${s.dueToday} due today` : '',
+    s.notScheduled ? `${s.notScheduled} not scheduled` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'None due';
+}
