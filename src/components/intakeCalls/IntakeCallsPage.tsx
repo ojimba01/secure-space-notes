@@ -795,6 +795,18 @@ const AddClientDialog: React.FC<{
               setTaken(null);
               document.getElementById('ic-member_id')?.focus();
             }}
+            onSamePerson={
+              referral && profileId
+                ? async (clientId, clientName) => {
+                    try {
+                      await fileReferral(clientId, referral, profileId, signerName);
+                      toast({ title: `Referral added to ${clientName}` });
+                    } catch (e) {
+                      toast({ title: 'Could not add the referral', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+                    }
+                  }
+                : undefined
+            }
           />
         )}
         <DialogFooter>

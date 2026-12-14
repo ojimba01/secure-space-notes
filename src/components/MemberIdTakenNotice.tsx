@@ -1,6 +1,7 @@
 // Shown in Add client when the member ID typed in already belongs to a
 // client: asks whether that is the same person, then opens their details or,
-// for a closed case, starts a new authorization (ReopenCaseDialog).
+// for a closed case, starts a new authorization (ReopenCaseDialog). Documents
+// uploaded in Add client are filed on that client when the answer is yes.
 import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
@@ -18,12 +19,23 @@ export const MemberIdTakenNotice: React.FC<{
   onDone: () => void;
   /** "No": the member ID was typed wrong. */
   onChangeMemberId: () => void;
-}> = ({ memberId, match, onDone, onChangeMemberId }) => {
+  /** "Yes": file what was uploaded on the existing client before opening them. */
+  onSamePerson?: (clientId: string, clientName: string) => Promise<void>;
+}> = ({ memberId, match, onDone, onChangeMemberId, onSamePerson }) => {
   const navigate = useNavigate();
   const { isAdmin } = useIsAdmin();
   const [reopening, setReopening] = useState(false);
+  const [filing, setFiling] = useState(false);
 
-  const open = (id: string) => {
+  const open = async (id: string) => {
+    if (onSamePerson && match) {
+      setFiling(true);
+      try {
+        await onSamePerson(id, match.name);
+      } finally {
+        setFiling(false);
+      }
+    }
     onDone();
     navigate('/', { state: { view: 'clients', clientId: id } });
   };
@@ -51,16 +63,16 @@ export const MemberIdTakenNotice: React.FC<{
           <div className="flex flex-wrap gap-2">
             {match.closed ? (
               isAdmin ? (
-                <Button size="sm" onClick={() => setReopening(true)}>
+                <Button size="sm" disabled={filing} onClick={() => setReopening(true)}>
                   Yes, start a new authorization
                 </Button>
               ) : (
-                <Button size="sm" onClick={() => open(match.id)}>
+                <Button size="sm" disabled={filing} onClick={() => void open(match.id)}>
                   Yes, open {match.name}
                 </Button>
               )
             ) : (
-              <Button size="sm" onClick={() => open(match.id)}>
+              <Button size="sm" disabled={filing} onClick={() => void open(match.id)}>
                 Yes, open {match.name}
               </Button>
             )}
@@ -80,7 +92,7 @@ export const MemberIdTakenNotice: React.FC<{
           newAuthorization
           onReopened={() => {
             setReopening(false);
-            open(match.id);
+            void open(match.id);
           }}
         />
       )}
