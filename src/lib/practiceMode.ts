@@ -21,6 +21,7 @@ import { supabase } from '@/integrations/supabase/client';
 import {
   isSandboxActive,
   sandboxClient,
+  TRAINING_RPCS,
   SANDBOX_PASSTHROUGH,
   SANDBOX_PASSTHROUGH_BUCKETS,
   SANDBOX_PASSTHROUGH_FUNCTIONS,
@@ -125,6 +126,7 @@ export function installPracticeGuard(): void {
 
   const rpc = client.rpc.bind(client);
   client.rpc = (fn: string, ...args: unknown[]) => {
+    if (TRAINING_RPCS.has(fn)) return rpc(fn, ...args);
     if (isSandboxActive()) return sandboxClient.rpc(fn, args[0]);
     return isPracticing() && !READ_ONLY_FUNCTIONS.has(fn) ? blockedQuery() : rpc(fn, ...args);
   };

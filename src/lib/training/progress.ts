@@ -1,9 +1,11 @@
-// Where training progress and job responsibilities are kept.
+// Training progress, attempts and job responsibilities, all kept in the
+// database (docs/required-learning-2027.sql).
 //
-// They belong in the database (docs/required-learning-2027.sql), so progress
-// follows a person to any device. Until those tables exist the same records
-// are kept in this browser, and `storageMode()` says so, so the prototype can
-// be tried without changing the live database.
+// The browser never decides a pass. Each graded step starts an attempt on the
+// server, which hands out a fictional scenario; what the person did is sent
+// back and graded there. Progress is read back from the server, so it follows
+// a person to any device. If the training tables are not installed yet,
+// `TrainingNotInstalled` is thrown and the screens say so.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabase } from '@/integrations/supabase/client';
 import { MODULES, MODULES_FOR, type Responsibility } from './modules';
@@ -12,14 +14,12 @@ export interface ModuleProgress {
   user_id: string;
   module_id: string;
   version: number;
-  /** The step to resume at. */
+  /** The step to resume at. The server never lets it pass an unpassed graded step. */
   current_step: number;
-  /** Exercise attempts, passed or not. */
+  /** Attempts started, passed or not. */
   attempts: number;
-  /** Set only when every exercise and question in the module has been passed. */
+  /** Set by the server only when every graded step has a passed attempt. */
   passed_at: string | null;
-  /** The last demonstration score, 0 to 1. */
-  last_score: number | null;
   updated_at: string;
 }
 
@@ -28,86 +28,97 @@ export interface ResponsibilityRow {
   responsibility: Responsibility;
 }
 
+export interface Attempt {
+  attemptId: string;
+  version: number;
+  scenario: Record<string, unknown>;
+}
+
+export interface Grade {
+  passed: boolean;
+  score: number;
+  missed: { id: string; improve: string }[];
+  module_passed: boolean;
+}
+
+export class TrainingNotInstalled extends Error {
+  constructor() {
+    super('Training is not set up yet.');
+  }
+}
+
 const db = supabase as any;
-let mode: 'database' | 'device' | null = null;
 
-/** Whether progress is saved to the account or, until the tables exist, to this browser. */
-export const storageMode = () => mode ?? 'device';
+/** A missing table or function reads as an error naming it. */
+const notInstalled = (error: any) =>
+  !!error && (error.code === 'PGRST202' || error.code === '42P01' || error.code === '42883' ||
+    /training_\w+|does not exist|schema cache|Could not find the function/i.test(String(error.message ?? '')));
 
-const LOCAL_PROGRESS = 'training-progress';
-const LOCAL_RESP = 'training-responsibilities';
-const readLocal = <T,>(key: string): T[] => {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? '[]') as T[];
-  } catch {
-    return [];
-  }
-};
-const writeLocal = (key: string, rows: unknown[]) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(rows));
-  } catch {
-    // Storage full or blocked: the next save tries again.
-  }
-};
-
-/** A missing table reads as an error naming it; anything else is a real failure. */
-const tableMissing = (error: any) => !!error && /training_(progress|responsibilities)|does not exist|schema cache/i.test(String(error.message ?? ''));
+function fail(error: any): never {
+  if (notInstalled(error)) throw new TrainingNotInstalled();
+  throw new Error(error?.message ?? 'Training could not be reached.');
+}
 
 export async function loadProgress(userIds?: string[]): Promise<ModuleProgress[]> {
-  if (mode !== 'device') {
-    let q = db.from('training_progress').select('*');
-    if (userIds) q = q.in('user_id', userIds);
-    const { data, error } = await q;
-    if (!error) {
-      mode = 'database';
-      return (data ?? []) as ModuleProgress[];
-    }
-    if (!tableMissing(error)) throw new Error(error.message);
-    mode = 'device';
-  }
-  const all = readLocal<ModuleProgress>(LOCAL_PROGRESS);
-  return userIds ? all.filter((r) => userIds.includes(r.user_id)) : all;
+  let q = db.from('training_progress').select('*');
+  if (userIds) q = q.in('user_id', userIds);
+  const { data, error } = await q;
+  if (error) fail(error);
+  return (data ?? []) as ModuleProgress[];
 }
 
-export async function saveProgress(row: Omit<ModuleProgress, 'updated_at'>): Promise<void> {
-  const full = { ...row, updated_at: new Date().toISOString() };
-  if (mode === 'database') {
-    const { error } = await db.from('training_progress').upsert(full, { onConflict: 'user_id,module_id,version' });
-    if (error) throw new Error(error.message);
-    return;
-  }
-  const all = readLocal<ModuleProgress>(LOCAL_PROGRESS).filter(
-    (r) => !(r.user_id === row.user_id && r.module_id === row.module_id && r.version === row.version),
-  );
-  writeLocal(LOCAL_PROGRESS, [...all, full]);
+/** The modules the server assigns to the signed-in person, with their passes. */
+export async function loadMyModules(userId: string): Promise<{ module_id: string; version: number; passed_at: string | null }[]> {
+  const { data, error } = await db.rpc('training_assigned_modules', { _user_id: userId });
+  if (error) fail(error);
+  return data ?? [];
 }
 
-export async function loadResponsibilities(): Promise<ResponsibilityRow[] | null> {
-  if (mode !== 'device') {
-    const { data, error } = await db.from('training_responsibilities').select('profile_id, responsibility');
-    if (!error) {
-      mode = 'database';
-      return (data ?? []) as ResponsibilityRow[];
-    }
-    if (!tableMissing(error)) throw new Error(error.message);
-    mode = 'device';
-  }
-  const local = localStorage.getItem(LOCAL_RESP);
-  return local === null ? null : readLocal<ResponsibilityRow>(LOCAL_RESP);
+/** Whether the server lets this person open client records. */
+export async function loadCleared(userId: string): Promise<boolean> {
+  const { data, error } = await db.rpc('training_cleared', { _user_id: userId });
+  if (error) fail(error);
+  return data === true;
+}
+
+export async function loadSettings(): Promise<{ lock_enabled: boolean; effective_date: string } | null> {
+  const { data, error } = await db.from('training_settings').select('lock_enabled, effective_date').maybeSingle();
+  if (error) fail(error);
+  return data ?? null;
+}
+
+export async function startExercise(moduleId: string, step: number): Promise<Attempt> {
+  const { data, error } = await db.rpc('start_training_exercise', { _module_id: moduleId, _step: step });
+  if (error) fail(error);
+  return { attemptId: data.attempt_id, version: data.version, scenario: data.scenario ?? {} };
+}
+
+export async function submitExercise(attemptId: string, evidence: Record<string, unknown>): Promise<Grade> {
+  const { data, error } = await db.rpc('submit_training_exercise', { _attempt_id: attemptId, _evidence: evidence });
+  if (error) fail(error);
+  return data as Grade;
+}
+
+/** Save where a person paused. Returns the step the server kept. */
+export async function savePosition(moduleId: string, step: number): Promise<number> {
+  const { data, error } = await db.rpc('save_training_position', { _module_id: moduleId, _step: step });
+  if (error) fail(error);
+  return data as number;
+}
+
+export async function loadResponsibilities(): Promise<ResponsibilityRow[]> {
+  const { data, error } = await db.from('training_responsibilities').select('profile_id, responsibility');
+  if (error) fail(error);
+  return (data ?? []) as ResponsibilityRow[];
 }
 
 export async function setResponsibility(profileId: string, r: Responsibility, on: boolean, current: ResponsibilityRow[]): Promise<ResponsibilityRow[]> {
   const next = current.filter((x) => !(x.profile_id === profileId && x.responsibility === r));
   if (on) next.push({ profile_id: profileId, responsibility: r });
-  if (mode === 'database') {
-    const { error } = on
-      ? await db.from('training_responsibilities').insert({ profile_id: profileId, responsibility: r })
-      : await db.from('training_responsibilities').delete().eq('profile_id', profileId).eq('responsibility', r);
-    if (error) throw new Error(error.message);
-  } else {
-    writeLocal(LOCAL_RESP, next);
-  }
+  const { error } = on
+    ? await db.from('training_responsibilities').insert({ profile_id: profileId, responsibility: r })
+    : await db.from('training_responsibilities').delete().eq('profile_id', profileId).eq('responsibility', r);
+  if (error) fail(error);
   return next;
 }
 
@@ -120,9 +131,9 @@ export interface Person {
 }
 
 /**
- * A person's responsibilities: what was set for them, or, when nothing was,
- * what their access implies. Every admin bills; anyone carrying clients, and
- * every case manager, does casework. Superadmins are never assigned training.
+ * A person's responsibilities, as the database works them out
+ * (training_responsibilities_for): what an admin set for them, or, when
+ * nothing was, what their access implies. Shown on the Staff training card.
  */
 export function responsibilitiesFor(p: Person, set: ResponsibilityRow[] | null): Responsibility[] {
   if (p.roles.includes('superadmin')) return [];
@@ -134,7 +145,7 @@ export function responsibilitiesFor(p: Person, set: ResponsibilityRow[] | null):
   return out;
 }
 
-/** The modules a person must pass, current versions only. */
+/** The modules a set of responsibilities brings, current versions only. */
 export function assignedModules(resp: Responsibility[]) {
   const ids = new Set(resp.flatMap((r) => MODULES_FOR[r]));
   return MODULES.filter((m) => ids.has(m.id));

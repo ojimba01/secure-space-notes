@@ -14,16 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AccountDialog } from '@/components/AccountDialog';
 import { ModuleRunner } from '@/components/training/ModuleRunner';
 import { TrainingCompletion } from '@/components/training/TrainingCompletion';
-import { PROGRAM, type TrainingModule } from '@/lib/training/modules';
-import {
-  assignedModules,
-  isPassed,
-  loadProgress,
-  loadResponsibilities,
-  responsibilitiesFor,
-  storageMode,
-  type ModuleProgress,
-} from '@/lib/training/progress';
+import { MODULES, PROGRAM, type TrainingModule } from '@/lib/training/modules';
+import { isPassed, loadMyModules, loadProgress, TrainingNotInstalled, type ModuleProgress } from '@/lib/training/progress';
 import { useMyTrainee } from '@/hooks/useTrainingStatus';
 
 const contactSupport = () => window.dispatchEvent(new Event('open-support'));
@@ -38,6 +30,7 @@ export default function Training() {
   const [modules, setModules] = useState<TrainingModule[]>([]);
   const [running, setRunning] = useState<TrainingModule | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notInstalled, setNotInstalled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [accountOpen, setAccountOpen] = useState(false);
   /** A superadmin is assigned nothing; this lets them try any module. */
@@ -48,11 +41,14 @@ export default function Training() {
     setLoading(true);
     setError(null);
     try {
-      const [p, set] = await Promise.all([loadProgress([me.trainee.userId]), loadResponsibilities()]);
+      // The server decides who takes what; this page only shows it.
+      const [p, mine] = await Promise.all([loadProgress([me.trainee.userId]), loadMyModules(me.trainee.userId)]);
       setProgress(p);
-      setModules(assignedModules(responsibilitiesFor(me.person, set)));
+      setNotInstalled(false);
+      setModules(MODULES.filter((m) => mine.some((x) => x.module_id === m.id && x.version === m.version)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (e instanceof TrainingNotInstalled) setNotInstalled(true);
+      else setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
@@ -64,7 +60,7 @@ export default function Training() {
 
   const shown = useMemo(() => {
     if (!tryAll) return modules;
-    return assignedModules(['casework', 'billing']);
+    return MODULES;
   }, [modules, tryAll]);
 
   if (running && me) {
@@ -73,9 +69,9 @@ export default function Training() {
         module={running}
         trainee={me.trainee}
         progress={progress.find((r) => r.module_id === running.id && r.version === running.version && r.user_id === me.trainee.userId) ?? null}
-        onExit={(row) => {
-          setProgress((all) => [...all.filter((r) => !(r.module_id === row.module_id && r.version === row.version)), row]);
+        onExit={() => {
           setRunning(null);
+          void load();
         }}
       />
     );
@@ -109,13 +105,9 @@ export default function Training() {
             <Button onClick={() => navigate('/')}>Open the app</Button>
           </div>
         )}
-        {storageMode() === 'device' && !loading && (
-          <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            Prototype: progress is saved in this browser only.
-          </p>
-        )}
-
-        {error ? (
+        {notInstalled ? (
+          <p className="rounded-md border p-4 text-sm">Training is not set up yet.</p>
+        ) : error ? (
           <div role="alert" className="space-y-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900">
             <p className="font-semibold">Training did not load.</p>
             <p>{error}</p>

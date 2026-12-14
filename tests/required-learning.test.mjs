@@ -31,7 +31,8 @@ const bundle = await build({
       export { installPracticeGuard, isPracticing } from './src/lib/practiceMode';
       export { startSandbox, stopSandbox, sandboxTables } from './src/lib/practice/sandbox';
       export { SCENARIOS, PRACTICE } from './src/lib/practice/scenarios';
-      export { MODULES, moduleById, scoreExercise, LOCK_ENABLED, PROGRAM } from './src/lib/training/modules';
+      export { MODULES, moduleById, PROGRAM } from './src/lib/training/modules';
+      export { contactEvidence, billingEvidence } from './src/lib/training/evidence';
       export { responsibilitiesFor, assignedModules } from './src/lib/training/progress';
       export { currentPosition } from './src/lib/visits';
       export { calls, supabase } from './src/integrations/supabase/client';
@@ -53,9 +54,12 @@ m.installPracticeGuard();
 
 const trainee = { userId: 'u-1', profileId: 'p-1', firstName: 'Test', lastName: 'Trainee', email: null };
 
-test('the lock is off and the program starts on 1/1/2027', () => {
-  assert.equal(m.LOCK_ENABLED, false);
+test('the program starts on 1/1/2027, and the lock lives in the database, off by default', async () => {
   assert.equal(m.PROGRAM.effectiveDate, '2027-01-01');
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync('docs/required-learning-2027.sql', 'utf8');
+  assert.match(sql, /effective_date date not null default date '2027-01-01'/);
+  assert.match(sql, /lock_enabled boolean not null default false/);
 });
 
 test('during an exercise, writes, functions, storage and live updates never reach the live client', async () => {
@@ -79,10 +83,13 @@ test('during an exercise, writes, functions, storage and live updates never reac
 test('during an exercise, Support and the person’s own training progress stay live', async () => {
   m.startSandbox(trainee, m.SCENARIOS['billing'](trainee));
   m.calls.length = 0;
-  await m.supabase.from('training_progress').upsert({ user_id: 'u-1' });
+  await m.supabase.from('training_progress').select('*');
+  await m.supabase.rpc('submit_training_exercise', { _attempt_id: 'a', _evidence: {} });
   await m.supabase.from('support_tickets').insert({ title: 'Help' });
   await m.supabase.functions.invoke('support-notify', {});
-  assert.deepEqual(m.calls.map((c) => c[0]), ['training_progress', 'support_tickets', 'fn']);
+  await m.supabase.rpc('start_visit', { _client_id: m.PRACTICE.jordan });
+  assert.deepEqual(m.calls.map((c) => c[0]), ['training_progress', 'rpc', 'support_tickets', 'fn']);
+  assert.equal(m.calls[1][1], 'submit_training_exercise');
   m.stopSandbox();
 });
 
@@ -101,38 +108,46 @@ test('every admin bills, case managers and admins with clients do casework, supe
   assert.deepEqual(m.responsibilitiesFor(p(['admin'], 0), null), ['billing']);
   assert.deepEqual(m.responsibilitiesFor(p(['admin', 'employee'], 38), null), ['casework', 'billing']);
   assert.deepEqual(m.responsibilitiesFor(p(['superadmin'], 1), null), []);
-  assert.deepEqual(m.assignedModules(['casework']).map((x) => x.id), ['record-contact', 'calendar-visit']);
+  assert.deepEqual(m.assignedModules(['casework']).map((x) => x.id), ['record-contact', 'calendar-visit', 'hsp']);
   assert.deepEqual(m.assignedModules(['billing']).map((x) => x.id), ['billing']);
+  assert.deepEqual(m.assignedModules(['qa_review']).map((x) => x.id), ['qa-review']);
 });
 
-test('a demonstration with nothing done fails; a critical miss fails whatever the score', () => {
-  const mod = m.moduleById('calendar-visit');
-  const demo = mod.steps.find((s) => s.kind === 'demonstration');
+test('evidence reports what happened in practice, never a verdict', () => {
   const db = m.SCENARIOS['calendar-visit'](trainee);
-  assert.equal(m.scoreExercise(demo, { db, traineeProfileId: 'p-1', marks: {} }).passed, false);
-  // Everything right, but the visit was started after it was over.
+  const before = m.contactEvidence({ db, traineeProfileId: 'p-1', marks: {}, scenario: { client: 'sam' } });
+  assert.deepEqual(before.visit, { started: false, ended: false });
+  assert.equal(before.contact.saved, false);
   db.visit_verifications.push({ client_id: m.PRACTICE.sam, started_at: 'x', ended_at: 'y' });
-  const r = m.scoreExercise(demo, { db, traineeProfileId: 'p-1', marks: {} });
-  assert.equal(r.passed, false);
-  assert.ok(r.failed.some((f) => f.id === 'no-late-start'));
+  const after = m.contactEvidence({ db, traineeProfileId: 'p-1', marks: {}, scenario: { client: 'sam' } });
+  assert.deepEqual(after.visit, { started: true, ended: true });
+  for (const v of [before, after]) assert.equal('passed' in v || 'score' in v, false);
 });
 
-test('Mark as billed without the Availity step fails the billing demonstration', () => {
-  const mod = m.moduleById('billing');
-  const demo = mod.steps.find((s) => s.kind === 'demonstration');
+test('the Availity step is reported only when the Training only button was pressed', () => {
   const db = m.SCENARIOS['billing'](trainee);
   db.clients[0].member_id = 'A1';
   Object.assign(db.billing_cycles[0], { billing_status: 'Submitted', payment_status: 'Paid' });
-  const without = m.scoreExercise(demo, { db, traineeProfileId: 'p-1', marks: {} });
-  assert.equal(without.passed, false);
-  const withMark = m.scoreExercise(demo, { db, traineeProfileId: 'p-1', marks: { availity: 'now' } });
-  assert.equal(withMark.passed, true);
+  assert.equal(m.billingEvidence({ db, traineeProfileId: 'p-1', marks: {}, scenario: {} }).availity_before_billed, false);
+  assert.equal(m.billingEvidence({ db, traineeProfileId: 'p-1', marks: { availity: 'now' }, scenario: {} }).availity_before_billed, true);
+});
+
+test('no answer key reaches the browser', () => {
+  const walk = (v, path = '') => {
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        assert.ok(!['correct', 'checks', 'passScore', 'explain', 'answer_key'].includes(k), `${path}.${k} looks like an answer key`);
+        walk(x, `${path}.${k}`);
+      }
+    }
+  };
+  walk(m.MODULES);
 });
 
 test('practice text never says the app submits claims or sends to NJHMIS', () => {
   const text = JSON.stringify(m.MODULES.map((x) => x.steps));
   assert.doesNotMatch(text, /app (submits|sends) (the )?claim/i);
-  assert.match(text, /Nothing is sent to NJHMIS/);
   assert.match(text, /does not submit/);
   assert.match(text, /does not file anything in NJHMIS/);
 });

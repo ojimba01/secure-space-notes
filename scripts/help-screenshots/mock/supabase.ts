@@ -91,10 +91,49 @@ const rpcs: Record<string, (args: any) => any> = {
   },
 };
 
+// Training runs against a real copy of the training SQL in the dev server
+// (../trainingServer.mjs), shared by every tab, as devices share the database.
+const TRAINING_TABLES = new Set(['training_progress', 'training_settings', 'training_responsibilities', 'training_attempts', 'training_modules']);
+const TRAINING_RPCS = new Set(['start_training_exercise', 'submit_training_exercise', 'save_training_position', 'training_cleared', 'training_assigned_modules']);
+const training = async (route: string, payload: Record<string, unknown>) => {
+  try {
+    const res = await fetch(`/__training/${route}`, { method: 'POST', body: JSON.stringify({ user: who.user, ...payload }) });
+    return await res.json();
+  } catch (e) {
+    return { data: null, error: { message: e instanceof Error ? e.message : 'Network error' } };
+  }
+};
+/** Reads a training table from the server, then filters it like any other mock table. */
+function trainingFrom(table: string) {
+  const chain: [string, any[]][] = [];
+  const builder: any = new Proxy({}, {
+    get(_t, key: string) {
+      if (key === 'then') {
+        return (res: any, rej: any) =>
+          training('table', { table })
+            .then((r: any) => {
+              if (r.error) return { data: null, error: r.error };
+              let q: any = makeFrom({ [table]: r.data } as Tables, () => {})(table);
+              for (const [k, a] of chain) q = q[k](...a);
+              return q;
+            })
+            .then(res, rej);
+      }
+      return (...a: any[]) => {
+        chain.push([key, a]);
+        return builder;
+      };
+    },
+  });
+  return builder;
+}
+const baseFrom = makeFrom(db, log);
+
 export const supabase: any = {
-  from: makeFrom(db, log),
+  from: (table: string) => (TRAINING_TABLES.has(table) ? trainingFrom(table) : baseFrom(table)),
   // Thenable, with range() for calls the app reads a page at a time.
   rpc: (name: string, args: any) => {
+    if (TRAINING_RPCS.has(name)) return training('rpc', { fn: name, args });
     const result = (a?: number, b?: number) => {
       const data = rpcs[name] ? rpcs[name](args) : null;
       return { data: Array.isArray(data) && a != null ? data.slice(a, (b ?? a) + 1) : data, error: null };

@@ -22,6 +22,21 @@ export const SANDBOX_PASSTHROUGH = new Set([
   'support_ticket_messages',
   'training_progress',
   'training_responsibilities',
+  'training_attempts',
+  'training_settings',
+  'training_modules',
+]);
+/**
+ * Database functions that keep using the live database during training: the
+ * ones that start, grade and save training. They read and write only training
+ * tables, never client records.
+ */
+export const TRAINING_RPCS = new Set([
+  'start_training_exercise',
+  'submit_training_exercise',
+  'save_training_position',
+  'training_assigned_modules',
+  'training_cleared',
 ]);
 /** Server functions that still run during training. */
 export const SANDBOX_PASSTHROUGH_FUNCTIONS = new Set(['support-notify']);
