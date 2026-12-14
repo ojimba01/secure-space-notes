@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { format, formatDistanceToNow } from 'date-fns';
-import { FileCheck2, Inbox, MessageSquareWarning, PencilLine, PhoneCall } from 'lucide-react';
+import { BellRing, FileCheck2, Inbox, MessageSquareWarning, PencilLine, PhoneCall } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
@@ -29,6 +29,7 @@ const ICON: Record<AppNotification['kind'], { icon: typeof Inbox; cls: string }>
   form_corrected: { icon: PencilLine, cls: 'text-primary' },
   intake_assigned: { icon: PhoneCall, cls: 'text-green-700' },
   form_submitted: { icon: FileCheck2, cls: 'text-blue-700' },
+  call_reminder: { icon: BellRing, cls: 'text-attention' },
 };
 
 const FORM_COLUMNS =

@@ -73,7 +73,45 @@ const dataUrlBlob = (url: string) => {
   return new Blob([bytes], { type: 'image/png' });
 };
 
+// Call reminders, by the same rule as docs/call-reminders-migration.sql: the
+// latest reminder to the current case manager, after the last attempt and the
+// last assignment.
+const currentReminder = (clientId: string) => {
+  const c: any = db.clients.find((x: any) => x.id === clientId);
+  if (!c?.assigned_employee_id) return null;
+  const after = [
+    ...(db as any).intake_calls.filter((k: any) => k.client_id === clientId).map((k: any) => k.called_at),
+    c.intake_call_assigned_at ?? '',
+  ].reduce((m: string, d: string) => (d > m ? d : m), '');
+  return (db as any).notifications
+    .filter((n: any) => n.kind === 'call_reminder' && n.client_id === clientId && n.recipient_id === c.assigned_employee_id && n.created_at > after)
+    .sort((x: any, y: any) => y.created_at.localeCompare(x.created_at))[0] ?? null;
+};
+const profileName = (id: string) => {
+  const p: any = db.profiles.find((x: any) => x.id === id);
+  return p ? `${p.first_name} ${p.last_name}` : '';
+};
+
 const rpcs: Record<string, (args: any) => any> = {
+  call_reminder_status: ({ p_client_ids }: any) =>
+    p_client_ids
+      .map((id: string) => ({ id, n: currentReminder(id) }))
+      .filter((x: any) => x.n)
+      .map((x: any) => ({ client_id: x.id, sent_at: x.n.created_at, sent_by: profileName(x.n.actor_id) })),
+  send_call_reminder: ({ p_client_id }: any) => {
+    const existing = currentReminder(p_client_id);
+    if (existing) return existing.created_at;
+    const c: any = db.clients.find((x: any) => x.id === p_client_id);
+    const last = (db as any).intake_calls.filter((k: any) => k.client_id === p_client_id).sort((x: any, y: any) => y.called_at.localeCompare(x.called_at))[0];
+    const row = {
+      id: `n-${Date.now()}`, recipient_id: c.assigned_employee_id, kind: 'call_reminder', client_id: p_client_id, client_form_id: null, actor_id: who.profile,
+      title: `${profileName(who.profile)} asked you to call ${c.first_name} ${c.last_name}${last ? ' again' : ''}`,
+      body: last ? `Last attempt ${new Date(last.called_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : 'No attempt recorded yet.',
+      details: null, created_at: new Date().toISOString(), read_at: null,
+    };
+    (db as any).notifications.push(row);
+    return row.created_at;
+  },
   can_view_staff_activity: (args: any) => (args?._user_id ?? who.user) === ADMIN.user || (args?._user_id && db.staff_activity_viewers?.some((v: any) => v.user_id === args._user_id)),
   staff_activity_people: () => db.profiles.filter((p) => p.id !== ADMIN.profile && p.active !== false),
   staff_activity_client_names: ({ _ids }: any) => db.clients.filter((c) => _ids.includes(c.id)).map((c) => ({ id: c.id, name: `${c.first_name} ${c.last_name}` })),

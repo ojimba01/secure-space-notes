@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
-import { Bell, MessageSquareWarning, PencilLine, PhoneCall } from 'lucide-react';
+import { Bell, BellRing, MessageSquareWarning, PencilLine, PhoneCall } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
@@ -80,7 +80,7 @@ export const NotificationBell: React.FC<{ className?: string }> = ({ className }
             <p className="p-6 text-center text-sm text-muted-foreground">No notifications.</p>
           ) : (
             items.map((n) => {
-              const Icon = n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' ? PhoneCall : MessageSquareWarning;
+              const Icon = n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' ? PhoneCall : n.kind === 'call_reminder' ? BellRing : MessageSquareWarning;
               return (
                 <button
                   key={n.id}

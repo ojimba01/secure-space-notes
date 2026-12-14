@@ -586,3 +586,58 @@ export function followUpBreakdown(s: FollowUpSummary): string {
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'None due';
 }
+
+// Call reminders (docs/call-reminders-migration.sql). An admin reminds the
+// assigned case manager to call a client again. The database keeps one
+// reminder per call attempt and case manager, whoever presses Remind.
+
+/** When a client's current reminder was sent, and by whom. */
+export interface CallReminder {
+  sentAt: string;
+  sentBy: string;
+}
+
+/** The error codes the database raises, in words for a toast. */
+const REMINDER_ERROR: Record<string, string> = {
+  not_allowed: 'Only admins can send reminders.',
+  no_client: 'This client was not found.',
+  not_active: 'This case is closed.',
+  no_case_manager: 'Assign a case manager first.',
+  already_reached: 'The client has been reached.',
+};
+
+// Newer than the generated types.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const rpc = (name: string, args: Record<string, unknown>) => (supabase.rpc as any)(name, args);
+
+/** True when the database has no reminder functions (the migration is not applied). */
+const missingFunction = (e: { code?: string; message?: string }) =>
+  e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? '');
+
+/**
+ * Current reminders for these clients. Returns null when reminders are not
+ * set up in the database, so the page hides Remind instead of failing.
+ */
+export async function loadCallReminders(clientIds: string[]): Promise<Map<string, CallReminder> | null> {
+  const out = new Map<string, CallReminder>();
+  if (!clientIds.length) return out;
+  const { data, error } = await rpc('call_reminder_status', { p_client_ids: clientIds });
+  if (error) {
+    if (missingFunction(error)) return null;
+    throw error;
+  }
+  for (const r of (data ?? []) as { client_id: string; sent_at: string; sent_by: string | null }[]) {
+    out.set(r.client_id, { sentAt: r.sent_at, sentBy: r.sent_by ?? '' });
+  }
+  return out;
+}
+
+/** Sends the reminder, or returns the time of the one already sent. */
+export async function sendCallReminder(clientId: string): Promise<string> {
+  const { data, error } = await rpc('send_call_reminder', { p_client_id: clientId });
+  if (error) {
+    const code = Object.keys(REMINDER_ERROR).find((k) => error.message?.includes(k));
+    throw new Error(code ? REMINDER_ERROR[code] : error.message);
+  }
+  return String(data);
+}

@@ -127,6 +127,8 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
         const list = (Array.isArray(payload) ? payload : [payload]).map((p: Row) => ({
           id: p.id ?? newId(),
           created_at: new Date().toISOString(),
+          // Like the database's default: a call is logged at the time it is saved.
+          ...(table === 'intake_calls' ? { called_at: new Date().toISOString() } : {}),
           ...(roundOf(p) !== undefined ? { round: roundOf(p) } : {}),
           ...p,
         }));
