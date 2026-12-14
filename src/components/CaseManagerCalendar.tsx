@@ -44,7 +44,10 @@ import {
   AUTH_PHASE_LABEL,
   AUTH_PHASE_TINT,
   type AuthorizationSpans,
+  contactMethodLabel,
 } from '@/lib/compliance';
+import { VisitButton } from '@/components/visits/VisitControls';
+import { isPracticing } from '@/lib/practiceMode';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, isToday, startOfWeek, endOfWeek } from 'date-fns';
 
 interface CalendarEvent {
@@ -142,7 +145,7 @@ export const CaseManagerCalendar: React.FC<CaseManagerCalendarProps> = ({ onOpen
   // suggested touchpoints, so the whole agency's are spread out even for case
   // managers who have not opened the app since.
   useEffect(() => {
-    if (!showsScope) return;
+    if (!showsScope || isPracticing()) return;
     const key = `touchpoints-respread-${todayAgency()}`;
     try {
       if (localStorage.getItem(key)) return;
@@ -159,13 +162,25 @@ export const CaseManagerCalendar: React.FC<CaseManagerCalendarProps> = ({ onOpen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showsScope]);
 
+  /** The scheduled touchpoint whose visit panel is open. */
+  const [visitPanel, setVisitPanel] = useState<CalendarEvent | null>(null);
+
   /**
-   * A touchpoint is something to do, so opening one records it: the client,
-   * date and suggested contact method are filled in, and saving marks it done.
+   * A scheduled touchpoint opens its visit panel: Start visit and End visit
+   * for a visit happening now, and Record contact for what happened.
    * Anything else, and a touchpoint already logged, opens to be edited.
    */
   const openEvent = (event: CalendarEvent) => {
     if (event.event_type === 'touch_point' && event.client_id && event.status !== 'completed') {
+      setVisitPanel(event);
+      return;
+    }
+    openEditDialog(event);
+  };
+
+  /** Record contact for a scheduled touchpoint: client, date and method filled in. */
+  const recordContact = (event: CalendarEvent) => {
+    if (event.client_id) {
       const day = event.start_time.slice(0, 10);
       const today = todayAgency();
       setRecording({
@@ -179,9 +194,7 @@ export const CaseManagerCalendar: React.FC<CaseManagerCalendarProps> = ({ onOpen
         contactMethod: event.modality ?? null,
         touchpointType: event.touchpoint_type ?? null,
       });
-      return;
     }
-    openEditDialog(event);
   };
 
   useEffect(() => {
@@ -912,6 +925,53 @@ export const CaseManagerCalendar: React.FC<CaseManagerCalendarProps> = ({ onOpen
               </div>
             ))}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!visitPanel} onOpenChange={(o) => !o && setVisitPanel(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle>
+              {visitPanel?.clients ? `${visitPanel.clients.first_name} ${visitPanel.clients.last_name}` : visitPanel?.title}
+            </DialogTitle>
+            <DialogDescription>
+              {visitPanel && `${format(new Date(visitPanel.start_time), 'EEEE, MMMM d')} · ${contactMethodLabel(visitPanel.modality ?? 'in_person')}`}
+            </DialogDescription>
+          </DialogHeader>
+          {visitPanel && visitPanel.client_id && (
+            <div className="space-y-3">
+              {/* Start visit records the moment it is pressed, so it is offered
+                  on the visit's own day only. A visit that already happened is
+                  recorded with Record contact and the date it happened. */}
+              {visitPanel.start_time.slice(0, 10) === todayAgency() && (visitPanel.modality ?? 'in_person') === 'in_person' && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <span className="text-sm font-medium">Visit</span>
+                  <VisitButton clientId={visitPanel.client_id} eventId={visitPanel.id} className="h-9" />
+                </div>
+              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    const e = visitPanel;
+                    setVisitPanel(null);
+                    openEditDialog(e);
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  onClick={() => {
+                    const e = visitPanel;
+                    setVisitPanel(null);
+                    recordContact(e);
+                  }}
+                >
+                  Record contact
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

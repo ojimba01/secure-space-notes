@@ -31,12 +31,11 @@ import { regenerateTouchpointsForClient } from '@/lib/touchpoints';
 import { TOUCHPOINT_TYPE } from '@/lib/clinicalNotes/tree';
 import { isCaseClosed, isSetupComplete } from '@/lib/workflow';
 import {
-  CONTACT_METHOD_OPTIONS, TOUCHPOINT_TYPES, contactMethodLabel,
+  CONTACT_METHOD_OPTIONS, TOUCHPOINT_TYPES,
   isInPersonMethod, todayAgency,
   NJHMIS_SERVICE_TYPES, NJHMIS_LOCATIONS, NJHMIS_NOTE_TYPES, NJHMIS_DEFAULT_NOTE_TYPE,
   defaultNjhmisServiceType, defaultNjhmisLocation,
 } from '@/lib/compliance';
-import { format } from 'date-fns';
 import { Check, ClipboardCopy, Sparkles } from 'lucide-react';
 import { NoteComposer, type ComposedNote } from '@/components/clinicalNotes/NoteComposer';
 import { saveWithTouchpoint } from '@/lib/clinicalNotes/save';
@@ -342,7 +341,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
 
     if (error) {
       setSaving(false);
-      toast({ title: 'Could not save the touchpoint', description: error.message, variant: 'destructive' });
+      toast({ title: 'Could not save the contact', description: error.message, variant: 'destructive' });
       return;
     }
 
@@ -404,18 +403,18 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
 
     if (njError) {
       toast({
-        title: 'Touchpoint saved, progress note not staged',
+        title: 'Contact saved, NJHMIS details not saved',
         description: njError.message,
         variant: 'destructive',
       });
     } else if (noteError) {
       toast({
-        title: 'Touchpoint saved, note selections not saved',
+        title: 'Contact saved, note selections not saved',
         description: noteError,
         variant: 'destructive',
       });
     } else {
-      toast({ title: 'Touchpoint saved', description: 'An NJHMIS-ready progress note is staged for entry.' });
+      toast({ title: 'Contact saved' });
     }
     finishTask('completed');
     onOpenChange(false);
@@ -426,10 +425,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add touchpoint</DialogTitle>
-          <DialogDescription>
-            Records the contact and stages a matching NJHMIS progress note. Nothing is sent to NJHMIS.
-          </DialogDescription>
+          <DialogTitle>Record contact</DialogTitle>
         </DialogHeader>
 
         {/* Two equal columns left the details side as a tall, mostly empty box
@@ -439,7 +435,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
           {/* ---------------- Section 1 ---------------- */}
           <section className="space-y-3 rounded-lg border p-4 lg:col-span-2">
-            <h3 className="text-sm font-semibold">Clinical Notes touchpoint details</h3>
+            <h3 className="text-sm font-semibold">Contact</h3>
 
             <div className="space-y-1.5">
               <FieldLabel>Client</FieldLabel>
@@ -461,6 +457,11 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
                   }
                 />
               )}
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel>Contact made by</FieldLabel>
+              <ReadOnlyValue value={onBehalfOf ?? 'You'} />
             </div>
 
             {/* Filing on someone else's behalf is stated plainly rather than
@@ -520,17 +521,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
 
           {/* ---------------- Section 2 ---------------- */}
           <section className="space-y-3 rounded-lg border p-4 bg-muted/20 lg:col-span-3">
-            <div>
-              <h3 className="text-sm font-semibold">Progress Note Data Entry Settings</h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Prepares an internal NJHMIS-ready record for later entry or export.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabel>Consumer</FieldLabel>
-              <ReadOnlyValue value={selectedClient?.name ?? 'Select a client'} />
-            </div>
+            <h3 className="text-sm font-semibold">Review NJHMIS details</h3>
 
             <div className="space-y-1.5">
               <FieldLabel>Service Type</FieldLabel>
@@ -554,13 +545,6 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <FieldLabel>Date</FieldLabel>
-                <ReadOnlyValue
-                  value={date ? format(new Date(`${date}T12:00:00`), 'MMM d, yyyy') : '—'}
-                  hint="Synced from Touchpoint date."
-                />
-              </div>
-              <div className="space-y-1.5">
                 <FieldLabel>Duration</FieldLabel>
                 <DurationInput
                   minutes={njDuration}
@@ -568,9 +552,6 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
                   idPrefix="nj"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <FieldLabel>Face-to-Face?</FieldLabel>
                 <RadioGroup
@@ -587,13 +568,6 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
                     <Label htmlFor="f2f-no" className="text-xs font-normal">No</Label>
                   </div>
                 </RadioGroup>
-              </div>
-              <div className="space-y-1.5">
-                <FieldLabel>Contact Method</FieldLabel>
-                <ReadOnlyValue
-                  value={contactMethodLabel(contactMethod)}
-                  hint="Synced from Contact method."
-                />
               </div>
             </div>
 
@@ -629,9 +603,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
                 placeholder="CM contacted the client to follow up on housing status. The client reported that housing was stable at this time and did not report immediate concerns. CM will continue to provide support as needed."
               />
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] text-muted-foreground">
-                  Third person. &ldquo;CM&rdquo; is fine for case manager.
-                </p>
+                <span />
                 <Button
                   type="button"
                   variant="outline"
@@ -673,10 +645,11 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
           </DialogContent>
         </Dialog>
 
-        <DialogFooter>
+        <DialogFooter className="items-center gap-2 sm:gap-3">
+          <p className="mr-auto text-sm font-medium text-foreground">Nothing is sent to NJHMIS.</p>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleSave} disabled={!canSave}>
-            {saving ? 'Saving…' : 'Save touchpoint'}
+            {saving ? 'Saving…' : 'Save contact'}
           </Button>
         </DialogFooter>
       </DialogContent>
