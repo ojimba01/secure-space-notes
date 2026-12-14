@@ -164,7 +164,7 @@ export const FIELD_RULES: FieldRule[] = [
   call('bedrooms', 'choice', /bedrooms/i),
   call('household_members', 'yes_no', /live with you/i),
   ...[1, 2, 3, 4, 5, 6].flatMap((n): FieldRule[] => [
-    never(`member_${n}_name`, 'Taken only when the member says the name; staff type it.'),
+    never(`member_${n}_name`, 'Staff type it, so no name is guessed.'),
     call(`member_${n}_age`, 'number', /live with you/i, { pick: (a) => [...a.matchAll(/\b(\d{1,2})\b/g)][n - 1]?.[1] ?? null }),
     call(`member_${n}_relationship`, 'text', /live with you/i, {
       pick: (a) => [...a.matchAll(new RegExp(RELATION.source, 'gi'))][n - 1]?.[1] ?? null,
