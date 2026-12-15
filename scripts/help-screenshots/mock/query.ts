@@ -101,6 +101,17 @@ const cmp = (a: any, b: any) => (a == null ? (b == null ? 0 : 1) : b == null ? -
 let idSeq = 1000;
 export const newId = () => `00000000-0000-4000-8000-${String(++idSeq).padStart(12, '0')}`;
 
+/** A made-up failure: the next `times` matching calls fail with `error`, or are refused (no rows, no error). */
+export interface Fault {
+  table: string;
+  mode: 'select' | 'insert' | 'update' | 'upsert' | 'delete';
+  /** Only calls whose select list contains this. */
+  select?: string;
+  error?: { code?: string; message: string; details?: string | null; hint?: string | null };
+  refuse?: boolean;
+  times: number;
+}
+
 export function makeFrom(db: Tables, log: (msg: string) => void) {
   return (table: string) => {
     const filters: ((r: Row) => boolean)[] = [];
@@ -114,6 +125,8 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
     let head = false;
     let count = false;
     let returning = false;
+    /** The column an upsert matches an existing row on. */
+    let conflict = 'id';
 
     const field = (r: Row, col: string) => (col.includes('.') ? undefined : r[col]);
 
@@ -131,7 +144,7 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
           ...p,
         }));
         for (const r of list) {
-          const at = rows.findIndex((x) => x.id === r.id);
+          const at = rows.findIndex((x) => (conflict === 'id' ? x.id === r.id : x[conflict] === r[conflict]));
           if (at >= 0) rows[at] = { ...rows[at], ...r };
           else rows.push(r);
         }
@@ -161,6 +174,18 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
     };
 
     const result = () => {
+      // Made-up failures, for showing how the app reports them
+      // (scripts/help-screenshots/errors.mjs). Each runs `times` times.
+      const faults: Fault[] = (globalThis as any).__helpFaults ?? [];
+      const fault = faults.find(
+        (f) => f.times > 0 && f.table === table && f.mode === mode && (!f.select || selectStr.includes(f.select)),
+      );
+      if (fault) {
+        fault.times -= 1;
+        log(`FAULT ${table} ${mode}`);
+        if (fault.refuse) return { data: single ? null : [], error: null, count: null };
+        return { data: null, error: fault.error, count: null };
+      }
       const data = run() as Row[] & { total?: number };
       if (single) {
         const first = data[0] ?? null;
@@ -179,7 +204,7 @@ export function makeFrom(db: Tables, log: (msg: string) => void) {
         return q;
       },
       insert(p: any) { mode = 'insert'; payload = p; return q; },
-      upsert(p: any) { mode = 'upsert'; payload = p; return q; },
+      upsert(p: any, o?: { onConflict?: string }) { mode = 'upsert'; payload = p; conflict = o?.onConflict ?? 'id'; return q; },
       update(p: any) { mode = 'update'; payload = p; return q; },
       delete() { mode = 'delete'; return q; },
       eq(c: string, v: any) { filters.push((r) => field(r, c) === undefined && c.includes('.') ? true : r[c] === v); return q; },

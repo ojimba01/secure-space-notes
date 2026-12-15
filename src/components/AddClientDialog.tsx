@@ -15,6 +15,7 @@ import { fetchActiveCaseManagers, caseManagerName, CaseManagerOption } from '@/l
 import { syncAuthorizationsFromLegacyColumns, resyncDerivedSchedules } from '@/lib/authorizations';
 import { regenerateTouchpointsForStaff } from '@/lib/touchpoints';
 import { MCO_OPTIONS, hspDueDateFor, addDays } from '@/lib/billing';
+import { parseReferralText, readReferral, referralFill, type ReferralDetails } from '@/lib/referralReading';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { FileUp, Loader2, PhoneCall, PhoneMissed } from 'lucide-react';
@@ -29,7 +30,11 @@ import {
   readDroppedDocuments,
   type DocumentReading,
 } from '@/lib/documentIntake';
-import { assertEnteredDates } from '@/lib/dateSanity';
+import { enteredDateProblems } from '@/lib/dateSanity';
+import { explainError, isSignInError, outcomeUnknown, withReference } from '@/lib/errorMessages';
+import { ToastAction } from '@/components/ui/toast';
+import { withFreshSession } from '@/lib/freshSession';
+import { deleteClientDraft, loadClientDraft, saveClientDraft } from '@/lib/clientDrafts';
 
 const LON_OPTIONS = ['Low Level', 'High Level'] as const;
 
@@ -42,10 +47,25 @@ const NJ_COUNTIES = [
   'Sussex', 'Union', 'Warren',
 ] as const;
 
+/** The date boxes on this form, named as the form labels them. */
+const DATE_BOX_LABELS: Record<string, string> = {
+  date_of_birth: 'Date of Birth',
+  intake_date: 'Intake Date',
+  auth_30_start: '30-Day Start Date (IAT)',
+  auth_150_start: '150-Day Start',
+  auth_180_start: '180-Day Start',
+};
+
+/** Database columns that are a box on this form, for a refused empty value. */
+const COLUMN_BOX_LABELS: Record<string, string> = {
+  first_name: 'First Name',
+  last_name: 'Last Name',
+};
+
 const clientSchema = z.object({
-  first_name: z.string().trim().min(1, 'First name is required').max(100),
-  last_name: z.string().trim().min(1, 'Last name is required').max(100),
-  email: z.string().trim().email('Invalid email').max(255).optional().or(z.literal('')),
+  first_name: z.string().trim().min(1, 'Type the client’s first name.').max(100),
+  last_name: z.string().trim().min(1, 'Type the client’s last name.').max(100),
+  email: z.string().trim().email('Type a full email address, such as name@example.com.').max(255).optional().or(z.literal('')),
   phone: z.string().trim().max(100).optional(),
   address: z.string().trim().max(500).optional(),
   member_id: z.string().trim().max(50).optional(),
@@ -123,9 +143,14 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   const [callAnswered, setCallAnswered] = useState<boolean>(true);
   const [ocrFor, setOcrFor] = useState<string | null>(null);
   const [readings, setReadings] = useState<DocumentReading[]>([]);
+  /** What each file says as a referral, by file name: the Intake calls reader. */
+  const [referrals, setReferrals] = useState<Record<string, ReferralDetails>>({});
   const [reading, setReading] = useState('');
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** A saved draft of this form is open (src/lib/clientDrafts.ts). */
+  const [hasDraft, setHasDraft] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -133,8 +158,52 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       setStep('how');
       setCallAnswered(true);
       setReadings([]);
+      setReferrals({});
+      setHasDraft(false);
+      // A saved draft opens straight on the form, as it was left.
+      if (user?.id) {
+        void loadClientDraft(user.id).then((draft) => {
+          if (!draft) return;
+          form.reset({ ...form.formState.defaultValues, ...draft.values });
+          setCallAnswered(draft.callAnswered);
+          setReadings(draft.readings);
+          setHasDraft(true);
+          // Documents only: back to them, to drop in more or go on to the form.
+          setStep(Object.keys(draft.values).length ? 'form' : 'documents');
+        });
+      }
     }
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id]);
+
+  /** Keep what is entered, whatever it is, without adding the client. */
+  const saveDraft = async () => {
+    if (!user?.id) return;
+    setSavingDraft(true);
+    try {
+      await saveClientDraft(user.id, form.getValues(), callAnswered, readings);
+      toast({ title: 'Draft saved' });
+      onOpenChange(false);
+    } catch (err) {
+      toast({ title: 'Could not save the draft', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const deleteDraft = async () => {
+    if (!user?.id) return;
+    try {
+      await deleteClientDraft(user.id);
+      setHasDraft(false);
+      form.reset();
+      setReadings([]);
+      setStep('how');
+      toast({ title: 'Draft deleted' });
+    } catch (err) {
+      toast({ title: 'Could not delete the draft', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    }
+  };
 
   /**
    * Read what was dropped in and put it into the form.
@@ -151,11 +220,33 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
         setReading(`Reading ${done} of ${total}`),
       );
       setReadings((r) => [...r, ...result]);
+      await readAsReferrals(result);
     } catch (err: any) {
       toast({ title: 'Could not read those', description: err.message, variant: 'destructive' });
     } finally {
       setReading('');
     }
+  };
+
+  /**
+   * Read each file as a referral too, the way Intake calls does: printed PDFs,
+   * scans once they are read, and Word files, which the reader above skips.
+   */
+  const readAsReferrals = async (rs: DocumentReading[]) => {
+    const found: Record<string, ReferralDetails> = {};
+    for (const r of rs) {
+      try {
+        if (/\.docx?$/i.test(r.file.name)) found[r.file.name] = await readReferral(r.file);
+        // A fillable PDF's printed text is its blank questions, not answers:
+        // read as a referral, "Address" would take the next heading.
+        else if (r.text?.trim() && !Object.values(r.fromFormFields).some(Boolean)) {
+          found[r.file.name] = parseReferralText(r.text);
+        }
+      } catch {
+        // A file that cannot be read as a referral fills nothing.
+      }
+    }
+    if (Object.keys(found).length) setReferrals((prev) => ({ ...prev, ...found }));
   };
 
   /** Read one picture-only document properly, and keep its result. */
@@ -165,6 +256,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       const [reread] = await readDroppedDocuments([target.file], undefined, {}, { ocr: true });
       if (reread) {
         setReadings((rs) => rs.map((r) => (r.file.name === target.file.name ? reread : r)));
+        await readAsReferrals([reread]);
       }
     } catch (err: any) {
       toast({ title: 'Could not read it', description: err.message, variant: 'destructive' });
@@ -214,6 +306,12 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
         : [name.split(/\s+/)[0] ?? '', name.split(/\s+/).slice(1).join(' ')];
       if (first) form.setValue('first_name', toNameCase(first));
       if (last) form.setValue('last_name', toNameCase(last));
+    }
+
+    // What the referrals say fills the boxes that are still empty.
+    const fill = referralFill(Object.values(referrals), form.getValues() as Record<string, string>);
+    for (const [column, value] of Object.entries(fill)) {
+      form.setValue(column as keyof ClientFormData, value as never);
     }
     setStep('form');
   };
@@ -273,10 +371,73 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
   const derivedHspDue = hspDueDateFor(auth30Start || null);
   const isUnited = (insuranceValue ?? '').toLowerCase().includes('united');
 
+  /**
+   * The client is saved, but its authorizations, billing periods and
+   * touchpoints were not set up from the dates. Try again runs the same two
+   * steps. When the failure leaves it unknown whether they ran, the person
+   * checks billing first. Saving the client again from its record
+   * does not run them when no date changed, so that is not offered.
+   */
+  const reportScheduleNotSetUp = (clientId: string, name: string, err: unknown, documentsToo = false) => {
+    const explained = explainError(err, { action: 'add client: set up schedule' });
+    toast({
+      title: 'Client added, but billing and touchpoints were not set up',
+      description: withReference({
+        ...explained,
+        message: `${name} is saved. Their billing periods and touchpoints were not set up from the dates. ${
+          outcomeUnknown(explained.kind)
+            ? 'The app cannot tell whether they were partly set up. Open the client and check their billing periods before you press Try again.'
+            : 'Press Try again.'
+        }${
+          documentsToo ? ' The documents you added were not filed either. Add them from the client’s Forms tab.' : ''
+        }`,
+      }),
+      variant: 'destructive',
+      duration: Infinity,
+      action: (
+        <ToastAction
+          altText="Try again"
+          onClick={async () => {
+            try {
+              await syncAuthorizationsFromLegacyColumns(clientId);
+              await resyncDerivedSchedules(clientId);
+              toast({ title: 'Billing and touchpoints set up', description: `${name} is ready.` });
+            } catch (again) {
+              reportScheduleNotSetUp(clientId, name, again);
+            }
+          }}
+        >
+          Try again
+        </ToastAction>
+      ),
+    });
+  };
+
   const handleSubmit = async (
     data: ClientFormData,
     then: 'touchpoint' | 'intake' | 'forms' | null = null,
   ) => {
+    // Impossible dates are marked under their own boxes, and the first one
+    // gets the cursor. What was typed stays as it is.
+    const dateProblems = enteredDateProblems(
+      Object.fromEntries(Object.keys(DATE_BOX_LABELS).map((k) => [k, (data as Record<string, unknown>)[k] || null])),
+      undefined,
+      DATE_BOX_LABELS,
+    );
+    if (dateProblems.length) {
+      for (const p of dateProblems) {
+        form.setError(p.field as keyof ClientFormData, { type: 'date', message: p.message });
+      }
+      form.setFocus(dateProblems[0].field as keyof ClientFormData);
+      toast({
+        title: 'Could not add the client',
+        description: dateProblems.length === 1
+          ? dateProblems[0].message
+          : `${dateProblems.length} dates need correcting. Each one is marked in red under its box.`,
+        variant: 'destructive',
+      });
+      return;
+    }
     setIsSubmitting(true);
     setTaken(null);
     
@@ -347,12 +508,17 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       };
 
 
-      assertEnteredDates(clientData as Record<string, unknown>);
-      const { data: inserted, error } = await supabase
-        .from('clients')
-        .insert([clientData])
-        .select('id')
-        .single();
+      const { data: inserted, error } = await withFreshSession(async () => {
+        const result = await supabase
+          .from('clients')
+          .insert([clientData])
+          .select('id')
+          .single();
+        // A run-out sign-in is renewed once and the insert tried again; it
+        // wrote nothing the first time.
+        if (result.error && isSignInError(result.error)) throw result.error;
+        return result;
+      });
 
       if (error) {
         // Member IDs are unique: say who has it, not the database's words.
@@ -373,16 +539,17 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       // touchpoints derived from them. Doing one without the other is the
       // single most repeated source of defects in this app, so both helpers
       // are called, in this order, exactly as everywhere else.
+      // Only one popup shows at a time, so a failure here is reported last,
+      // after the documents step, where nothing can cover its Try again.
+      let scheduleError: unknown = null;
+      let scheduleFailed = false;
       if (inserted?.id) {
         try {
           await syncAuthorizationsFromLegacyColumns(inserted.id);
           await resyncDerivedSchedules(inserted.id);
-        } catch (err: any) {
-          toast({
-            title: 'The client was created, but their schedule was not built',
-            description: `${err.message} — open the client and save again to retry.`,
-            variant: 'destructive',
-          });
+        } catch (err) {
+          scheduleError = err;
+          scheduleFailed = true;
         }
         // Spread the new client into the assigned case manager's existing
         // schedule rather than leaving it bunched.
@@ -397,24 +564,41 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
 
 
 
-      toast({
-        title: 'Client added',
-        description: `${data.first_name} ${data.last_name} is now on the client list.`,
-      });
+      // The client exists now, so the draft it was saved as goes.
+      if (user?.id) await deleteClientDraft(user.id).catch(() => {});
+      setHasDraft(false);
+
+      // Only one popup shows at a time: a schedule that was not set up must
+      // not be replaced by "Client added". Its own popup says the client is saved.
+      if (!scheduleFailed) {
+        toast({
+          title: 'Client added',
+          description: `${data.first_name} ${data.last_name} is now on the client list.`,
+        });
+      }
 
       // The documents that filled this form belong on the client they made.
       // A failure here must not lose the client that was just created, so it
       // is reported and the rest carries on.
+      let documentsFailed = false;
       if (readings.length && profileId) {
         try {
           await applyIntake(inserted.id, profileId, readings, {});
-        } catch (err: any) {
-          toast({
-            title: 'Client saved, but the documents were not filed',
-            description: err.message,
+        } catch (err) {
+          documentsFailed = true;
+          if (!scheduleFailed) toast({
+            title: 'Client added, but the documents were not added to Forms',
+            description: withReference({
+              ...explainError(err, { action: 'add client: file documents' }),
+              message: 'The client is saved. The documents you added were not filed under Forms. Open the client and add them from the Forms tab.',
+            }),
             variant: 'destructive',
           });
         }
+      }
+
+      if (scheduleFailed) {
+        reportScheduleNotSetUp(inserted.id, `${data.first_name} ${data.last_name}`.trim(), scheduleError, documentsFailed);
       }
 
       const created = {
@@ -427,11 +611,27 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
       form.reset();
       if (then === 'touchpoint' && onAddTouchpoint) onAddTouchpoint(created);
       else onClientAdded(created, then === 'intake' || then === 'forms' ? then : undefined);
-    } catch (error: any) {
+    } catch (error) {
+      const explained = explainError(error, {
+        action: 'add client',
+        permission: 'Your account could not add this client. Send a Support request and give the reference below.',
+        // The insert's answer was lost: the client may exist now. Adding
+        // again could make a second record, so the person checks first.
+        network: 'The app did not get an answer from the server, so it cannot tell whether the client was added. Check your internet connection. Then search for the client on the Clients page in another tab before you add them again. What you entered is still here.',
+        unknown: 'Something went wrong, and the app could not tell whether the client was added. Search for the client on the Clients page in another tab before you add them again. What you entered is still here.',
+        fields: COLUMN_BOX_LABELS,
+        constraints: {
+          clients_case_number_key: 'Another client already has this Member ID. Check the Member ID, or open the client who already has it.',
+        },
+      });
+      if (explained.column) {
+        form.setError(explained.column as keyof ClientFormData, { type: 'server', message: explained.message });
+        form.setFocus(explained.column as keyof ClientFormData);
+      }
       toast({
-        title: "Could not add the client",
-        description: error.message,
-        variant: "destructive",
+        title: 'Could not add the client',
+        description: withReference(explained),
+        variant: 'destructive',
       });
     } finally {
       setIsSubmitting(false);
@@ -557,8 +757,10 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                     <div className="min-w-0">
                       <p className="truncate text-sm">{r.suggestedName}</p>
                       <p className="text-xs text-muted-foreground">
-                        {r.error
-                          ? r.error
+                        {r.error && referrals[r.file.name] && Object.values(referrals[r.file.name]).some(Boolean)
+                          ? 'Read'
+                          : r.error
+                            ? r.error
                           : r.hasText
                             ? `Read${r.ocrApplied ? ' as a picture' : ''}`
                             : 'A picture. Nothing read yet.'}
@@ -587,6 +789,11 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
               >
                 {readings.length ? 'Enter remaining info manually' : 'Enter manually'}
               </Button>
+              {readings.length > 0 && (
+                <Button type="button" variant="outline" disabled={!!reading || savingDraft} onClick={() => void saveDraft()}>
+                  {savingDraft ? 'Saving...' : 'Save draft'}
+                </Button>
+              )}
               {unreadPictures > 0 && (
                 <span className="text-xs text-muted-foreground">
                   Read {unreadPictures === 1 ? 'the picture' : `all ${unreadPictures} pictures`}{' '}
@@ -850,9 +1057,17 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
               />
             )}
 
-            <div className="flex justify-end gap-2 pt-4">
+            <div className="flex flex-wrap justify-end gap-2 pt-4">
+              {hasDraft && (
+                <Button type="button" variant="ghost" className="mr-auto text-destructive" disabled={isSubmitting || savingDraft} onClick={() => void deleteDraft()}>
+                  Delete draft
+                </Button>
+              )}
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
+              </Button>
+              <Button type="button" variant="outline" disabled={isSubmitting || savingDraft} onClick={() => void saveDraft()}>
+                {savingDraft ? 'Saving...' : 'Save draft'}
               </Button>
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? 'Adding...' : 'Add Client'}

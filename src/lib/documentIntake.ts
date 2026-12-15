@@ -47,6 +47,8 @@ export interface DocumentReading {
    * into a form they are about to save.
    */
   fromFormFields: Partial<DocumentFields>;
+  /** The printed text read off it (by OCR when ocrApplied). */
+  text?: string;
   error?: string;
 }
 
@@ -179,6 +181,7 @@ export async function readDroppedDocuments(
         formType: recognised.formType,
         fields: mergeDocumentFields(extractDocumentFields(text.text), fromFormFields),
         hasText: text.text.trim().length > 0,
+        text: text.text,
         ocrApplied: options.ocr === true,
         fromFormFields,
       };

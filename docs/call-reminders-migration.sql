@@ -1,6 +1,5 @@
--- PROPOSED, NOT APPLIED. Waiting for the owner's approval. Move to supabase/migrations/ only after it has been applied.
+-- Call reminders: applied to the live database on 12/14/2026 as supabase/migrations/20261214170000_call_reminders.sql. Rollback: docs/call-reminders-rollback.sql.
 -- Call reminders: an admin asks a client's case manager to call them again.
--- NOT YET APPLIED. Rollback: docs/call-reminders-rollback.sql.
 --
 -- Changes to the notifications table
 --   update   signed-in users may change only read_at. The existing rule

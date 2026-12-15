@@ -4,6 +4,8 @@
 // recording of the screen, or a file. Support is emailed straight away, and
 // replies come back here, with a dot on the button when there is a new one.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { describeError, recentDiagnostics, typedReferences, type Diagnostic } from '@/lib/errorMessages';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useLocation } from 'react-router-dom';
 import { FocusScope } from '@radix-ui/react-focus-scope';
 import { format } from 'date-fns';
@@ -74,6 +76,25 @@ export const SupportButton: React.FC = () => {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState<Pending[]>([]);
+  /** Errors this browser kept, already redacted, and the ones the person chose to send. */
+  const [errorRecords, setErrorRecords] = useState<Diagnostic[]>([]);
+  const [chosenRefs, setChosenRefs] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (open) setErrorRecords(recentDiagnostics());
+  }, [open]);
+  // A reference typed into the description is one the person means to send.
+  // Each is ticked once; unticking it afterwards sticks.
+  const autoTicked = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const typed = errorRecords.filter(
+      (d) => message.toUpperCase().includes(d.reference) && !autoTicked.current.has(d.reference),
+    );
+    if (!typed.length) return;
+    typed.forEach((d) => autoTicked.current.add(d.reference));
+    setChosenRefs((all) => new Set([...all, ...typed.map((d) => d.reference)]));
+  }, [message, errorRecords]);
+  // A typed reference with no record in this browser: expired or cleared at sign-out.
+  const unknownRefs = typedReferences(message).filter((r) => !errorRecords.some((d) => d.reference === r));
   const [sending, setSending] = useState(false);
   const [askAttach, setAskAttach] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -217,7 +238,8 @@ export const SupportButton: React.FC = () => {
       await new Promise((r) => setTimeout(r, 150));
       const { default: html2canvas } = await import('html2canvas-pro');
       const canvas = await html2canvas(document.body, {
-        ignoreElements: (el) => el instanceof HTMLElement && el.dataset.supportWidget !== undefined,
+        ignoreElements: (el) =>
+          el instanceof HTMLElement && (el.dataset.supportWidget !== undefined || el.dataset.helpUi !== undefined),
         x: window.scrollX,
         y: window.scrollY,
         width: window.innerWidth,
@@ -293,9 +315,10 @@ export const SupportButton: React.FC = () => {
     try {
       const attachments: Attachment[] = [];
       for (const p of pending) attachments.push(await uploadAttachment(user.id, p.blob, p.kind, p.name));
-      await openTicket(title, message, attachments);
+      await openTicket(title, message, attachments, errorRecords.filter((d) => chosenRefs.has(d.reference)));
       pending.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
       setPending([]);
+      setChosenRefs(new Set());
       setTitle('');
       setMessage('');
       await refresh();
@@ -307,7 +330,7 @@ export const SupportButton: React.FC = () => {
     } catch (e) {
       toast({
         title: 'Could not send the request',
-        description: e instanceof Error ? e.message : String(e),
+        description: describeError(e, { action: 'send support request' }),
         variant: 'destructive',
       });
     } finally {
@@ -465,11 +488,12 @@ export const SupportButton: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Under an open window (z-50), never over its buttons, until it is
-          opened: then above it, and clickable over the window's backdrop. */}
+      {/* Above every open window (z-50) and clickable over its backdrop, so
+          Help is always one press away, whatever is open
+          (src/lib/helpOverWindows.ts keeps the window open). */}
       <div
         data-support-widget
-        className={`pointer-events-auto fixed bottom-4 right-4 flex flex-col items-end gap-2 ${open ? 'z-[90]' : 'z-40'}`}
+        className={`pointer-events-auto fixed bottom-4 right-4 flex flex-col items-end gap-2 z-[90]`}
       >
         {/* Its own focus scope pauses an open window's, so the panel can be typed in. */}
         {open && (
@@ -534,6 +558,11 @@ export const SupportButton: React.FC = () => {
                     maxLength={4000}
                     className={FIRM}
                   />
+                  {unknownRefs.length > 0 && (
+                    <p id="support-reference-not-found" role="status" className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+                      <span className="font-semibold">No details found for this reference.</span> It may have expired or been cleared when you signed out. You can still send the request; describe what you were doing and what happened.
+                    </p>
+                  )}
                   <div className="grid grid-cols-3 gap-2">
                     <Button variant="outline" size="sm" className={`h-auto flex-col gap-1 py-2 shadow-sm ${FIRM}`} onClick={() => void screenshot()} disabled={capturing}>
                       {capturing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
@@ -590,6 +619,33 @@ export const SupportButton: React.FC = () => {
                             <X className="h-4 w-4" />
                           </Button>
                         </div>
+                      ))}
+                    </div>
+                  )}
+                  {errorRecords.length > 0 && (
+                    <div className="space-y-1.5" id="support-error-references">
+                      <div className="text-sm font-medium">Error references</div>
+                      {errorRecords.map((d) => (
+                        <label key={d.reference} className="flex items-start gap-2 rounded-md border p-2 text-sm">
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={chosenRefs.has(d.reference)}
+                            disabled={!chosenRefs.has(d.reference) && chosenRefs.size >= 5}
+                            onCheckedChange={(v) =>
+                              setChosenRefs((all) => {
+                                const next = new Set(all);
+                                if (v === true) next.add(d.reference);
+                                else next.delete(d.reference);
+                                return next;
+                              })
+                            }
+                          />
+                          <span className="min-w-0">
+                            <span className="font-medium">{d.reference}</span>
+                            <span className="text-muted-foreground"> · {new Date(d.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                            {d.shown && <span className="block text-xs text-muted-foreground">{d.shown}</span>}
+                          </span>
+                        </label>
                       ))}
                     </div>
                   )}

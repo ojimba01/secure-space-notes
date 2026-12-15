@@ -79,7 +79,7 @@ export interface TrackedChange {
 
 export interface AppNotification {
   id: string;
-  kind: 'form_comment' | 'form_corrected' | 'intake_assigned' | 'form_submitted';
+  kind: 'form_comment' | 'form_corrected' | 'intake_assigned' | 'form_submitted' | 'call_reminder';
   title: string;
   body: string | null;
   client_id: string | null;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import { Pencil } from 'lucide-react';
@@ -14,6 +14,8 @@ import {
   syncAuthorizationsFromLegacyColumns,
 } from '@/lib/authorizations';
 import { enteredDateProblem } from '@/lib/dateSanity';
+import { BILLING_UNCERTAIN, billingNotUpdated, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
+import { withFreshSession } from '@/lib/freshSession';
 
 interface ClientRow {
   id: string;
@@ -64,6 +66,18 @@ const Field = ({ label, value }: { label: string; value: React.ReactNode }) => (
 export function ClientProfileDialog({ clientId, onClose }: { clientId: string | null; onClose: () => void }) {
   const [client, setClient] = useState<ClientRow | null>(null);
   const [staff, setStaff] = useState<string | null>(null);
+  /** An impossible 30-day start, shown under its box until the box changes. */
+  const [startProblem, setStartProblem] = useState<string | null>(null);
+  /** A saved profile whose billing was not rebuilt, with the step to run again. */
+  const [rebuild, setRebuild] = useState<{ message: string; saved: string; run: () => Promise<void> } | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+  const rebuildRef = useRef<HTMLDivElement>(null);
+  // The dialog scrolls; the notice is brought into view and its button focused.
+  useEffect(() => {
+    if (!rebuild) return;
+    rebuildRef.current?.scrollIntoView({ block: 'nearest' });
+    rebuildRef.current?.querySelector('button')?.focus();
+  }, [rebuild]);
   const [cycleCount, setCycleCount] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -92,6 +106,8 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
   };
 
   useEffect(() => {
+    setRebuild(null);
+    setStartProblem(null);
     if (!clientId) { setClient(null); setEditing(false); return; }
     let cancelled = false;
     (async () => { if (!cancelled) await load(clientId); })();
@@ -109,36 +125,70 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
 
   const save = async () => {
     if (!clientId) return;
-    const dateProblem = enteredDateProblem({ auth_30_start: form.auth_30_start || null });
-    if (dateProblem) { toast.error(dateProblem); return; }
+    const dateProblem = enteredDateProblem(
+      { auth_30_start: form.auth_30_start || null },
+      undefined,
+      { auth_30_start: '30-day window start' },
+    );
+    if (dateProblem) {
+      setStartProblem(dateProblem);
+      document.getElementById('profile-auth-30-start')?.focus();
+      toast.error('Could not save the client profile', { description: dateProblem });
+      return;
+    }
     setSaving(true);
-    const { error } = await supabase
-      .from('clients')
-      .update({
-        auth_30_start: form.auth_30_start || null,
-        auth_30_end: derivedAuthEnd,
-        hsp_due_date: derivedHspDue,
-        auth_30_number: form.auth_30_number || null,
-        auth_150_number: form.auth_150_number || null,
-        auth_180_number: form.auth_180_number || null,
-      } as never)
-      .eq('id', clientId);
-    if (error) { setSaving(false); toast.error(error.message); return; }
+    const name = client ? `${client.first_name} ${client.last_name}`.trim() : 'This client';
+    try {
+      await withFreshSession(async () => {
+        const { data, error } = await supabase
+          .from('clients')
+          .update({
+            auth_30_start: form.auth_30_start || null,
+            auth_30_end: derivedAuthEnd,
+            hsp_due_date: derivedHspDue,
+            auth_30_number: form.auth_30_number || null,
+            auth_150_number: form.auth_150_number || null,
+            auth_180_number: form.auth_180_number || null,
+          } as never)
+          .eq('id', clientId)
+          .select('id');
+        if (error) throw error;
+        // A refused update writes nothing and reports no error.
+        if (!data?.length) throw new NothingSavedError('clients update from client profile');
+      });
+    } catch (err) {
+      setSaving(false);
+      toast.error('Could not save the client profile', {
+        description: withReference(explainError(err, {
+          action: 'billing: save client profile',
+          permission: 'Your account could not change this client. Send a Support request and give the reference below.',
+          ...BILLING_UNCERTAIN,
+        })),
+      });
+      return;
+    }
 
     // Keep the authorization history and the generated cycles in step with
     // the columns just written, exactly as the Authorizations panel does.
-    // A failure here is surfaced rather than swallowed: the dates would
-    // otherwise disagree with the cycles and nothing would say so.
-    try {
+    // Both steps rebuild from the saved columns. When the failure leaves it
+    // unknown whether they ran, the person checks billing before Try again.
+    const followUp = async () => {
       await syncAuthorizationsFromLegacyColumns(clientId);
       await resyncDerivedSchedules(clientId);
+    };
+    // The popups sit outside this dialog, where a modal dialog blocks clicks,
+    // so Try again is shown inside the dialog instead.
+    const reportFollowUp = (err: unknown) => {
+      const saved = `${name}’s profile is saved.`;
+      const message = withReference(billingNotUpdated(err, 'billing: rebuild after profile save', saved));
+      setRebuild({ message, saved, run: followUp });
+      toast.error('Profile saved, but billing was not updated');
+    };
+    try {
+      await followUp();
       toast.success('Client profile saved.');
     } catch (err) {
-      toast.error(
-        `Profile saved, but billing was not rebuilt: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      );
+      reportFollowUp(err);
     } finally {
       setSaving(false);
     }
@@ -155,6 +205,37 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
             {client ? `${client.first_name} ${client.last_name}` : 'Client profile'}
           </DialogTitle>
         </DialogHeader>
+        {rebuild && (
+          <div ref={rebuildRef} role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
+            <div className="font-medium text-destructive">Profile saved, but billing was not updated</div>
+            <p>{rebuild.message}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={rebuilding}
+              onClick={async () => {
+                setRebuilding(true);
+                try {
+                  await rebuild.run();
+                  setRebuild(null);
+                  toast.success('Billing updated');
+                } catch (again) {
+                  setRebuild({
+                    message: withReference(
+                      billingNotUpdated(again, 'billing: rebuild after profile save, again', rebuild.saved),
+                    ),
+                    saved: rebuild.saved,
+                    run: rebuild.run,
+                  });
+                } finally {
+                  setRebuilding(false);
+                }
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
         {!client ? (
           <p className="text-sm text-muted-foreground">Loading client profile…</p>
         ) : (
@@ -197,7 +278,17 @@ export function ClientProfileDialog({ clientId, onClose }: { clientId: string | 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label>30-day window start</Label>
-                    <Input type="date" value={form.auth_30_start} onChange={(e) => setForm((f) => ({ ...f, auth_30_start: e.target.value }))} />
+                    <Input
+                      id="profile-auth-30-start"
+                      type="date"
+                      value={form.auth_30_start}
+                      aria-invalid={!!startProblem}
+                      onChange={(e) => {
+                        setStartProblem(null);
+                        setForm((f) => ({ ...f, auth_30_start: e.target.value }));
+                      }}
+                    />
+                    {startProblem && <p className="text-sm text-destructive">{startProblem}</p>}
                   </div>
                   <div className="space-y-1">
                     <Label>HSP due date (calculated)</Label>
