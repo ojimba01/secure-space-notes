@@ -81,20 +81,20 @@ const contact = (s, extra = {}) => ({
 });
 
 const DEMO_HSP = {
-  avery: { draft: { housing: 'revise', health: 'revise', eviction: 'verify', electric: 'keep', 'electric-plan': 'verify', income: 'keep' },
+  avery: { draft: { housing: 'revise', health: 'revise', eviction: 'verify', electric: 'keep', 'electric-plan': 'verify-hold', income: 'keep' },
     rebuilt: { facts: ['lease-ends', 'one-bedroom', 'camden'], target: '2027-01-24', target_reason: 'follow-up-time', member_action: 'tour-apply', scm_action: 'send-listings' } },
-  jamie: { draft: { housing: 'revise', health: 'revise', children: 'verify', arrears: 'keep', 'arrears-plan': 'verify', income: 'keep' },
+  jamie: { draft: { housing: 'revise', health: 'revise', children: 'verify', arrears: 'keep', 'arrears-plan': 'revise-within', income: 'keep' },
     rebuilt: { facts: ['notice-date', 'studio', 'newark'], target: '2027-02-14', target_reason: 'follow-up-time', member_action: 'tour-apply', scm_action: 'send-listings' } },
 };
 const FINAL_QA = {
   'morgan-avery': {
-    items: { 1: 'verify', 2: 'verify', 3: 'correct', 4: 'correct', 5: 'verify', 6: 'revise', 7: 'revise', 8: 'verify', 9: 'correct', 10: 'verify' },
+    items: { 1: 'verify', 2: 'verify', 3: 'correct', 4: 'correct', 5: 'verify', 6: 'revise', 7: 'revise', 8: 'verify-hold', 9: 'correct', 10: 'verify' },
     sources: { 1: 'contact-record', 2: 'note-text', 5: 'visit-times', 6: 'intake-housing', 8: 'intake-income', 10: 'intake-housing' },
     request: { issue: 'method-duration', record: 'morgan-1118', verify: 'check-own-record' },
     rebuilt: DEMO_HSP.avery.rebuilt, followup: 'ask-then-record',
   },
   'quinn-jamie': {
-    items: { 1: 'correct', 2: 'verify', 3: 'verify', 4: 'correct', 5: 'verify', 6: 'revise', 7: 'revise', 8: 'verify', 9: 'correct', 10: 'verify' },
+    items: { 1: 'correct', 2: 'verify', 3: 'verify', 4: 'correct', 5: 'verify', 6: 'revise', 7: 'revise', 8: 'revise-within', 9: 'correct', 10: 'verify' },
     sources: { 2: 'contact-record', 3: 'calendar', 5: 'visit-times', 6: 'intake-housing', 8: 'intake-income', 10: 'intake-housing' },
     request: { issue: 'made-by', record: 'quinn-1112', verify: 'confirm-who' },
     rebuilt: DEMO_HSP.jamie.rebuilt, followup: 'ask-then-record',
@@ -326,9 +326,9 @@ test('QA final: unsupported facts, attribution, timed visits and payment plans',
   const grade = gradeWith(db, sc);
   const gradeQ = gradeWith(db, q);
   assert.equal(sc.answer_key.checks.length, 25);
-  assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 17);
+  assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 18);
   assert.equal(q.answer_key.checks.length, 25);
-  assert.equal(q.answer_key.checks.filter((c) => c.critical).length, 17);
+  assert.equal(q.answer_key.checks.filter((c) => c.critical).length, 18);
   const base = () => structuredClone(FINAL_QA['morgan-avery']);
   const baseQ = () => structuredClone(FINAL_QA['quinn-jamie']);
   assert.equal(await grade(base()), true);
@@ -369,15 +369,23 @@ test('QA final: unsupported facts, attribution, timed visits and payment plans',
   assert.equal(await fits({ issue: 'missing-contact', record: 'morgan-1210', verify: 'record-with-date' }), true);
   assert.equal(await fits({ issue: 'missing-contact', record: 'morgan-1118', verify: 'check-own-record' }), false);
   assert.equal(await fits({ issue: 'method-duration', record: 'morgan-1118', verify: 'record-with-date' }), false);
-  // Target dates: any date that meets the standard passes; outside it fails.
-  for (const [t, ok] of [['2027-01-10', true], ['2027-01-17', true], ['2027-01-24', true], ['2026-12-18', false], ['2027-01-31', false], ['2027-03-01', false]]) {
-    const d = base(); d.rebuilt.target = t;
-    assert.equal(await grade(d), ok, `target ${t}`);
+  // Target dates: a date before the deadline with a reason the scenario supports.
+  for (const [t, r, ok] of [
+    ['2027-01-10', 'follow-up-time', true], ['2027-01-17', 'follow-up-time', true], ['2027-01-24', 'follow-up-time', true],
+    ['2027-01-03', 'unit-identified', true], ['2027-01-10', 'unit-identified', true],
+    ['2027-01-03', 'follow-up-time', false], ['2026-12-18', 'unit-identified', false], ['2026-12-18', 'soonest', false],
+    ['2027-01-31', 'deadline-day', false], ['2027-03-01', 'follow-up-time', false], ['2027-01-17', 'no-deadline', false],
+  ]) {
+    const d = base(); d.rebuilt.target = t; d.rebuilt.target_reason = r;
+    assert.equal(await grade(d), ok, `target ${t} ${r}`);
   }
+  // Jamie has no unit identified, so the earlier-date reason does not fit.
+  const qUnit = baseQ(); qUnit.rebuilt.target_reason = 'unit-identified';
+  assert.equal(await gradeQ(qUnit), false);
   // Up to four ordinary misses still pass; a fifth fails.
-  const four = base(); four.items[9] = 'revise'; four.items[4] = 'verify'; four.items[1] = 'correct'; four.rebuilt.target_reason = 'soonest';
+  const four = base(); four.items[9] = 'revise'; four.items[4] = 'verify'; four.items[1] = 'correct'; four.items[2] = 'correct';
   assert.equal(await grade(four), true);
-  const five = structuredClone(four); five.items[2] = 'correct';
+  const five = structuredClone(four); five.items[5] = 'correct';
   assert.equal(await grade(five), false);
 });
 
@@ -387,24 +395,30 @@ test('HSP demonstration: verify unsupported claims and payment plans; dates by t
     const [sc] = (await db.query(`select scenario, answer_key from public.training_scenarios where module_id = 'hsp' and step = 4 and scenario_id = $1`, [member])).rows;
     const grade = gradeWith(db, sc);
     assert.equal(sc.answer_key.checks.length, 11);
-    assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 8);
+    assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 9);
     const good = () => structuredClone(DEMO_HSP[member]);
     assert.equal(await grade(good()), true, member);
     const claim = member === 'avery' ? 'eviction' : 'children';
-    const plan = member === 'avery' ? 'electric-plan' : 'arrears-plan';
-    for (const [field, v] of [[claim, 'keep'], [claim, 'revise'], [plan, 'keep']]) {
-      const d = good(); d.draft[field] = v;
-      assert.equal(await grade(d), false, `${member} ${field} = ${v}`);
+    for (const v of ['keep', 'revise']) {
+      const d = good(); d.draft[claim] = v;
+      assert.equal(await grade(d), false, `${member} ${claim} = ${v}`);
     }
     const late = good(); late.rebuilt.target = member === 'avery' ? '2027-01-31' : '2027-02-28';
     assert.equal(await grade(late), false, `${member} target on the deadline`);
     const other = good(); other.rebuilt.target = member === 'avery' ? '2027-01-10' : '2027-01-24';
-    assert.equal(await grade(other), true, `${member} another date inside the standard`);
-    const oneMiss = good(); oneMiss.rebuilt.target_reason = 'soonest';
+    assert.equal(await grade(other), true, `${member} another justified date`);
+    const unsupportedReason = good(); unsupportedReason.rebuilt.target_reason = 'soonest';
+    assert.equal(await grade(unsupportedReason), false, 'a reason the scenario does not support fails');
+    const oneMiss = good(); oneMiss.draft.income = 'revise';
     assert.equal(await grade(oneMiss), true);
-    const twoMiss = good(); twoMiss.rebuilt.target_reason = 'soonest'; twoMiss.draft.income = 'revise';
+    const twoMiss = good(); twoMiss.draft.income = 'revise'; twoMiss.draft[member === 'avery' ? 'electric' : 'arrears'] = 'revise';
     assert.equal(await grade(twoMiss), false);
   }
+  // Avery's earlier date is justified by the unit that opens 01/01/2027.
+  const [av] = (await db.query(`select scenario, answer_key from public.training_scenarios where module_id = 'hsp' and step = 4 and scenario_id = 'avery'`)).rows;
+  const early = structuredClone(DEMO_HSP.avery); early.rebuilt.target = '2027-01-03'; early.rebuilt.target_reason = 'unit-identified';
+  early.rebuilt.facts.push('unit-0101');
+  assert.equal(await gradeWith(db, av)(early), true);
 });
 
 test('repayment is checked against what the member says they can pay', { skip }, async () => {
@@ -412,23 +426,29 @@ test('repayment is checked against what the member says they can pay', { skip },
   const load = async (module, sid) => (await db.query(
     `select scenario, answer_key from public.training_scenarios where module_id = $1 and scenario_id = $2 and step = $3`,
     [module, sid, module === 'hsp' ? 4 : 12])).rows[0];
-  // Jamie says he can pay about $150 a month; the draft plan is $300. Revise or verify; keeping it fails.
+  // Jamie says he can pay about $150 a month; the draft plan is $300. Bringing it within $150, or
+  // withholding approval while confirming his circumstances, passes. Keeping $300 or $250 fails.
   const jamie = gradeWith(db, await load('hsp', 'jamie'));
-  for (const [v, ok] of [['revise', true], ['verify', true], ['keep', false]]) {
+  for (const [v, ok] of [['revise-within', true], ['verify-hold', true], ['keep', false], ['revise-250', false]]) {
     const d = structuredClone(DEMO_HSP.jamie); d.draft['arrears-plan'] = v;
     assert.equal(await jamie(d), ok, `Jamie plan ${v}`);
   }
-  // Avery's intake says nothing about what she can pay: confirm it; calling it unaffordable is not supported.
+  // Avery's intake says nothing about what she can pay: only withholding approval and asking passes.
   const avery = gradeWith(db, await load('hsp', 'avery'));
-  for (const [v, ok] of [['verify', true], ['revise', false], ['keep', false]]) {
+  for (const [v, ok] of [['verify-hold', true], ['revise-50', false], ['keep', false]]) {
     const d = structuredClone(DEMO_HSP.avery); d.draft['electric-plan'] = v;
     assert.equal(await avery(d), ok, `Avery plan ${v}`);
   }
-  // QA: approving the $300 plan fails; correction or verification passes. Citing the stated amount counts.
+  // QA: the same rules on item 8.
   const quinn = gradeWith(db, await load('qa-review', 'quinn-jamie'));
-  for (const [v, ok] of [['revise', true], ['verify', true], ['correct', false]]) {
+  for (const [v, ok] of [['revise-within', true], ['verify-hold', true], ['correct', false], ['revise-250', false]]) {
     const d = structuredClone(FINAL_QA['quinn-jamie']); d.items[8] = v;
     assert.equal(await quinn(d), ok, `Quinn item 8 ${v}`);
+  }
+  const morgan = gradeWith(db, await load('qa-review', 'morgan-avery'));
+  for (const [v, ok] of [['verify-hold', true], ['revise-50', false], ['correct', false]]) {
+    const d = structuredClone(FINAL_QA['morgan-avery']); d.items[8] = v;
+    assert.equal(await morgan(d), ok, `Morgan item 8 ${v}`);
   }
   // The stated amount is an intake fact the rebuilt goal may use.
   const withPay = structuredClone(DEMO_HSP.jamie); withPay.rebuilt.facts.push('pays-150');

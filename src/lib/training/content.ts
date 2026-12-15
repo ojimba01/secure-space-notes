@@ -37,6 +37,7 @@ const AVERY_INTAKE: ReviewSource = {
     'Lives with her sister. The sister’s lease ends 01/31/2027, and the sister is moving out of state.',
     'Works 20 hours a week at $15 an hour, about $1,300 a month.',
     'Wants a 1-bedroom in Camden County.',
+    'A landlord has a 1-bedroom in Camden County opening 01/01/2027 and has asked her to apply.',
     'Owes $600 to the electric company.',
     'Has asthma and a primary care doctor.',
     'Has a car.',
@@ -85,8 +86,23 @@ const ACTIONS = [
   { id: 'search-together', label: 'The member and the SCM search for housing' },
 ];
 
+// Payment plans: the answers name what happens to the amount, so "verify"
+// can never mean approving the plan as written.
+const AVERY_PLAN = [
+  { id: 'keep', label: 'Keep the $100 a month plan as written' },
+  { id: 'verify-hold', label: 'Do not approve it yet; ask Avery what she can pay each month' },
+  { id: 'revise-50', label: 'Change the plan to $50 a month' },
+];
+const JAMIE_PLAN = [
+  { id: 'keep', label: 'Keep the $300 a month plan as written' },
+  { id: 'revise-within', label: 'Revise it to no more than about $150 a month, and confirm it with Jamie' },
+  { id: 'verify-hold', label: 'Do not approve it yet; confirm whether his income or available help has changed' },
+  { id: 'revise-250', label: 'Change the plan to $250 a month' },
+];
+
 const TARGET_REASONS = [
   { id: 'follow-up-time', label: 'Leaves time to tour and apply, and at least a week before the deadline to follow up' },
+  { id: 'unit-identified', label: 'A unit is already identified, so an earlier move still leaves time to follow up' },
   { id: 'deadline-day', label: 'It is the day the current housing ends' },
   { id: 'soonest', label: 'It is the soonest date listed' },
   { id: 'no-deadline', label: 'The member has no housing deadline' },
@@ -106,6 +122,7 @@ const AVERY_FACTS = [
   { id: 'lease-ends', label: 'Sister’s lease ends 01/31/2027' },
   { id: 'one-bedroom', label: '1-bedroom' },
   { id: 'camden', label: 'Camden County' },
+  { id: 'unit-0101', label: 'A 1-bedroom opening 01/01/2027 has asked her to apply' },
   { id: 'income-1300', label: 'About $1,300 a month' },
   { id: 'has-car', label: 'Has a car' },
   { id: 'electric-600', label: 'Owes $600 to the electric company' },
@@ -115,6 +132,7 @@ const AVERY_FACTS = [
 ];
 const AVERY_TARGETS = [
   { id: '2026-12-18', label: '12/18/2026' },
+  { id: '2027-01-03', label: '01/03/2027' },
   { id: '2027-01-10', label: '01/10/2027' },
   { id: '2027-01-17', label: '01/17/2027' },
   { id: '2027-01-24', label: '01/24/2027' },
@@ -148,7 +166,7 @@ const HSP_DEMO: Record<string, ReviewContent> = {
     fields: [
       { path: 'draft.housing', label: 'Housing goal', options: keepRevise, ask: 'Keep or revise each part of the draft' },
       { path: 'draft.electric', label: 'Income goal: $600 electric balance', options: keepRevise },
-      { path: 'draft.electric-plan', label: 'Payment plan: $100 a month from January', options: keepRevise },
+      { path: 'draft.electric-plan', label: 'Payment plan: $100 a month from January', options: AVERY_PLAN },
       { path: 'draft.income', label: 'Income: $1,300 a month', options: keepRevise },
       { path: 'draft.health', label: 'Health goal', options: keepRevise },
       { path: 'draft.eviction', label: 'Background: eviction history', options: keepRevise },
@@ -160,7 +178,7 @@ const HSP_DEMO: Record<string, ReviewContent> = {
     fields: [
       { path: 'draft.housing', label: 'Housing goal', options: keepRevise, ask: 'Keep or revise each part of the draft' },
       { path: 'draft.arrears', label: 'Income goal: $900 rent owed', options: keepRevise },
-      { path: 'draft.arrears-plan', label: 'Payment plan: $300 from each SSDI payment', options: keepRevise },
+      { path: 'draft.arrears-plan', label: 'Payment plan: $300 from each SSDI payment', options: JAMIE_PLAN },
       { path: 'draft.income', label: 'Income: $1,040 a month', options: keepRevise },
       { path: 'draft.health', label: 'Health goal', options: keepRevise },
       { path: 'draft.children', label: 'Family: children’s school', options: keepRevise },
@@ -189,7 +207,7 @@ export const HSP_MODULE: TrainingModule = {
         'Use only facts in the intake. Never add a diagnosis, history or household member that the intake does not show.',
         'A fact the intake does not show is unsupported, not proven false. Ask the case manager to verify it, or remove it from the plan.',
         'A balance in the intake is supported. A monthly payment amount is a commitment: check it against what the member says they can pay, and confirm it with them. A payment above that amount needs revising.',
-        'Set the housing target date before the deadline, with time to tour and apply and at least a week to follow up.',
+        'Set the housing target date before the deadline, and give the reason the intake supports. A few weeks to tour and apply and a week to follow up is a guide; an earlier date fits when the intake shows a unit is already identified.',
         'Cover the risk of losing housing, such as a voucher or lease that ends soon.',
       ],
     },
@@ -300,11 +318,15 @@ const SOURCES = [
   { id: 'assumption', label: 'What usually happens' },
 ];
 
-function finalFields(items: string[], issues: { id: string; label: string }[], records: { id: string; label: string }[], facts: { id: string; label: string }[], targets: { id: string; label: string }[], who: string): ReviewField[] {
+type Item = string | { label: string; options: { id: string; label: string }[] };
+
+function finalFields(items: Item[], issues: { id: string; label: string }[], records: { id: string; label: string }[], facts: { id: string; label: string }[], targets: { id: string; label: string }[], who: string): ReviewField[] {
   const fields: ReviewField[] = [];
-  items.forEach((label, i) => {
+  items.forEach((item, i) => {
+    const label = typeof item === 'string' ? item : item.label;
+    const itemOptions = typeof item === 'string' ? correctRevise : item.options;
     const n = i + 1;
-    fields.push({ path: `items.${n}`, label: `${n}. ${label}`, options: correctRevise, ask: n === 1 ? 'Which items need correction?' : undefined });
+    fields.push({ path: `items.${n}`, label: `${n}. ${label}`, options: itemOptions, ask: n === 1 ? 'Which items need correction?' : undefined });
     fields.push({ path: `sources.${n}`, label: `${n}. Source`, options: SOURCES, ask: n === 1 ? 'What in the record supports that finding?' : undefined });
   });
   fields.push(
@@ -530,7 +552,14 @@ export const QA_MODULE: TrainingModule = {
               '12/10 scheduled visit',
               'HSP housing goal',
               'HSP health goal',
-              'HSP income goal: $600 electric balance, $100 a month',
+              {
+                label: 'HSP income goal: $600 electric balance, $100 a month',
+                options: [
+                  { id: 'correct', label: 'No issue: approve the $100 a month plan' },
+                  { id: 'verify-hold', label: 'Ask to verify: withhold approval until Avery says what she can pay' },
+                  { id: 'revise-50', label: 'Needs correction: change the plan to $50 a month' },
+                ],
+              },
               'HSP income: $1,300 a month',
               'HSP background: eviction history',
             ],
@@ -560,7 +589,15 @@ export const QA_MODULE: TrainingModule = {
               '12/03 scheduled visit',
               'HSP housing goal',
               'HSP health goal',
-              'HSP income goal: $900 rent owed, $300 a month',
+              {
+                label: 'HSP income goal: $900 rent owed, $300 a month',
+                options: [
+                  { id: 'correct', label: 'No issue: approve the $300 a month plan' },
+                  { id: 'revise-within', label: 'Needs correction: bring the plan to no more than about $150 a month, confirmed with Jamie' },
+                  { id: 'verify-hold', label: 'Ask to verify: withhold approval while confirming whether his income or available help has changed' },
+                  { id: 'revise-250', label: 'Needs correction: change the plan to $250 a month' },
+                ],
+              },
               'HSP income: $1,040 a month',
               'HSP family: children’s school',
             ],

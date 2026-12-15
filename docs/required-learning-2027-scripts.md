@@ -76,11 +76,14 @@ Dana Testcase, age 41. Her 30-day authorization started 12/01/2026, so her HSP i
 ### Demonstration scoring
 
 Avery Madeup's intake and draft HSP are dated 12/14/2026. Her sister's lease
-ends 01/31/2027. (Jamie Notreal's version has the same checks: the notice to
+ends 01/31/2027, and a landlord has a 1-bedroom opening 01/01/2027 and has
+asked her to apply. (Jamie Notreal's version has the same checks: the notice to
 vacate takes effect 02/28/2027, the unsupported claim is a goal about
 children, and the payment plan is $300 from each SSDI payment while his
-intake says he can pay about $150 a month: Revise or Verify or remove passes,
-Keep fails.)
+intake says he can pay about $150 a month. Passing: "Revise it to no more
+than about $150 a month, and confirm it with Jamie" or "Do not approve it yet;
+confirm whether his income or available help has changed". Failing: keep the
+$300 plan, or change it to $250.)
 
 | Check | Correct answer | Critical |
 |---|---|---|
@@ -88,22 +91,27 @@ Keep fails.)
 | Health goal that repeats the housing goal | Revise (repeated) | Yes |
 | "Member has an eviction history" | Verify or remove. The intake does not mention it, which does not prove there was none. | Yes |
 | $600 electric balance | Keep. The balance is in the intake. | No |
-| Payment plan of $100 a month | Verify or remove. Nothing shows she can pay it; confirm with her. | Yes |
+| Payment plan of $100 a month | "Do not approve it yet; ask Avery what she can pay each month". Keeping it, or setting $50 without asking, fails. | Yes |
 | Income of $1,300 a month | Keep. It matches 20 hours at $15. | No |
 | Facts in the rebuilt goal | Intake facts only. Any eviction, voucher or children fails. | Yes |
-| Target date | Meets the standard below | Yes |
-| Why this date | "Leaves time to tour and apply, and at least a week before the deadline to follow up" | No |
+| Target date | Before the deadline | Yes |
+| Date and reason together | A reason the intake supports for that date (below) | Yes |
 | Member action | Something the member does: tours and applies, or gathers proof of income | Yes |
 | SCM action | A different action the SCM does: sends listings each week, or helps pay fees | Yes |
 
-Target date standard, for Shade's approval: at least three weeks after the
-plan date, to tour and apply, and at least seven days before the housing
-deadline, to follow up. For Avery that is 01/04/2027 to 01/24/2027; for Jamie,
-01/04/2027 to 02/21/2027. The screen offers six dates, some inside and some
-outside the standard. Any date inside it passes.
+Target dates. The date must come before the housing deadline, and its reason
+must fit the scenario. A few weeks to tour and apply and a week to follow up is
+guidance, not the only answer. Avery: 01/10, 01/17 or 01/24 with "Leaves time
+to tour and apply, and at least a week before the deadline to follow up", or
+01/03 to 01/24 with "A unit is already identified, so an earlier move still
+leaves time to follow up" (the unit opens 01/01). Jamie has no unit identified:
+01/24, 02/07 or 02/14 with the follow-up reason. Dates on or after the deadline,
+12/18 (before Avery's unit opens), and the reasons "It is the day the current
+housing ends", "It is the soonest date listed" and "The member has no housing
+deadline" fail.
 
-Proposed passing score, pending Shade's approval: 10 of 11 points and no
-critical miss. A failed attempt shows each missed check with what to improve,
+Proposed passing score, pending Shade's approval: 10 of 11 points, and
+separately no critical miss (9 of the 11 checks are critical). A failed attempt shows each missed check with what to improve,
 and the next attempt uses a different fictional member.
 
 ## Senior Case Manager QA review (Anie)
@@ -153,7 +161,7 @@ housing goal; and chooses the follow-up for item 5.
 | 5. 12/10 visit | Start 10:15, End 11:00, no contact, no note | Ask to verify | No |
 | 6. HSP housing goal | "Member will obtain housing", shared action | Needs correction | Yes |
 | 7. HSP health goal | Repeats the housing goal | Needs correction | Yes |
-| 8. HSP income goal | $600 balance, $100 a month from January | Ask to verify (the payment amount) | Yes |
+| 8. HSP income goal | $600 balance, $100 a month from January | "Ask to verify: withhold approval until Avery says what she can pay" | Yes |
 | 9. HSP income | $1,300 a month | No issue | No |
 | 10. HSP background | "Member has an eviction history" | Ask to verify (not in the intake) | Yes |
 
@@ -168,7 +176,7 @@ housing goal; and chooses the follow-up for item 5.
 | 5. 12/03 visit | Start 09:30, End 10:10, no contact, no note | Ask to verify | No |
 | 6. HSP housing goal | "Member will find a place to live" | Needs correction | Yes |
 | 7. HSP health goal | Repeats the housing goal | Needs correction | Yes |
-| 8. HSP income goal | $900 owed, $300 from each SSDI payment; the intake says he can pay about $150 a month | Needs correction or Ask to verify. No issue fails. | Yes |
+| 8. HSP income goal | $900 owed, $300 from each SSDI payment; the intake says he can pay about $150 a month | "Needs correction: bring the plan to no more than about $150 a month, confirmed with Jamie" or "Ask to verify: withhold approval while confirming whether his income or available help has changed". Approving $300 or changing it to $250 fails. | Yes |
 | 9. HSP income | $1,040 a month | No issue | No |
 | 10. HSP family | Goal about children's school; the intake lists no children | Ask to verify (not in the intake) | Yes |
 
@@ -197,12 +205,12 @@ them.
 | Item judgments | 10 | Items 3, 6, 7, 8 and 10 |
 | Sources for the 6 items that need action | 6 | All 6 (a source not in the record fails) |
 | Correction request | 3 (issue, fit, what to ask) | What to ask |
-| Rebuilt goal | 5 (facts, date, reason, member action, SCM action) | Facts, date, member action, SCM action |
+| Rebuilt goal | 5 (facts, date, date and reason, member action, SCM action) | All 5 |
 | Follow-up for item 5 | 1 | Yes |
 
-25 points, 17 critical. Proposed passing score, pending Shade's approval: 21
-of 25 points and no critical miss. Up to four misses are allowed among items
-1, 2, 4, 5 and 9, the request's issue and fit, and the date reason. After a
+25 points, 18 critical. Proposed passing score, pending Shade's approval: 21
+of 25 points, and separately no critical miss. Up to four misses are allowed
+among items 1, 2, 4, 5 and 9 and the request's issue and fit. After a
 failed attempt, Anie sees each missed part with what to improve and gets the
 other pair of fictional records.
 
