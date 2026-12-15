@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
-import { Archive, BellRing, Check, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
+import { Archive, Check, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -44,10 +44,7 @@ import {
   type IntakeCall,
   INTAKE_STATUS_LABEL,
   INTAKE_STATUS_SHORT,
-  loadCallReminders,
   loadIntakeList,
-  sendCallReminder,
-  type CallReminder,
   markFormsReviewed,
   markIntakeCallReached,
   MemberIdTakenError,
@@ -159,9 +156,6 @@ export const IntakeCallsPage: React.FC<{
   const [page, setPage] = useState(0);
   /** The client whose call history is open. */
   const [history, setHistory] = useState<IntakeListRow | null>(null);
-  /** Admins: each client's current call reminder. Null until loaded, or when reminders are not set up. */
-  const [reminders, setReminders] = useState<Map<string, CallReminder> | null>(null);
-  const [reminding, setReminding] = useState<string | null>(null);
   const today = todayAgency();
 
   // Admins land on the packages to review, staff on their calls to make.
@@ -176,15 +170,6 @@ export const IntakeCallsPage: React.FC<{
       });
   }, [toast]);
   useEffect(load, [load]);
-  // Admins see whether each call has a reminder. Reload with the list, since a
-  // new attempt or a new case manager starts a new reminder.
-  useEffect(() => {
-    if (!isAdmin || !rows) return;
-    const ids = rows.filter((r) => r.managerId && !r.intakeStarted && (r.status === 'not_called' || r.status === 'waiting')).map((r) => r.clientId);
-    void loadCallReminders(ids)
-      .then(setReminders)
-      .catch(() => setReminders(null));
-  }, [isAdmin, rows]);
   useEffect(() => {
     if (rows) onFollowUpSummary?.(followUpSummary(rows, today));
   }, [rows, today, onFollowUpSummary]);
@@ -266,20 +251,6 @@ export const IntakeCallsPage: React.FC<{
       load();
     } catch (e) {
       toast({ title: 'Could not send it', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
-    }
-  };
-
-  const remind = async (r: IntakeListRow) => {
-    setReminding(r.clientId);
-    try {
-      const sentAt = await sendCallReminder(r.clientId);
-      const name = (r.managerId && staffName.get(r.managerId)) || 'the case manager';
-      toast({ title: `Reminder sent to ${name}` });
-      setReminders((m) => new Map(m ?? []).set(r.clientId, { sentAt, sentBy: signerName }));
-    } catch (e) {
-      toast({ title: 'Could not send the reminder', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
-    } finally {
-      setReminding(null);
     }
   };
 
@@ -470,26 +441,6 @@ export const IntakeCallsPage: React.FC<{
                     ) : (
                       <span className="text-muted-foreground">{(r.managerId && staffName.get(r.managerId)) || 'Unassigned'}</span>
                     )}
-                    {/* Admins remind the case manager to call; once sent, the time shows instead. */}
-                    {isAdmin && reminders && r.managerId && !inReview && !r.intakeStarted && (!picked[r.clientId] || picked[r.clientId] === r.managerId) &&
-                      (reminders.get(r.clientId) ? (
-                        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground" data-reminder-sent title={reminders.get(r.clientId)!.sentBy ? `Sent by ${reminders.get(r.clientId)!.sentBy}` : undefined}>
-                          <BellRing className="h-3.5 w-3.5" />
-                          Reminder sent {format(new Date(reminders.get(r.clientId)!.sentAt), 'MMM d, h:mm a')}
-                        </p>
-                      ) : (
-                        <button
-                          type="button"
-                          data-remind
-                          disabled={reminding === r.clientId}
-                          title={`Remind ${staffName.get(r.managerId) ?? 'the case manager'} to call`}
-                          onClick={() => void remind(r)}
-                          className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-50"
-                        >
-                          <BellRing className="h-3.5 w-3.5" />
-                          Remind
-                        </button>
-                      ))}
                   </div>
                   <div className="flex flex-wrap gap-2 md:flex-nowrap md:justify-end [&>button]:shrink-0">
                     {isAdmin && !inReview && picked[r.clientId] && picked[r.clientId] !== r.managerId ? (

@@ -31,7 +31,6 @@ const ALWAYS_ALLOWED = new Set([
 /** Database functions that only read. */
 const READ_ONLY_FUNCTIONS = new Set([
   'filed_claim_phase',
-  'call_reminder_status',
   'can_view_staff_activity',
   'staff_activity_changes',
   'staff_activity_client_names',
