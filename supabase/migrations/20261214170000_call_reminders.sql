@@ -1,5 +1,7 @@
 -- Applied to the live database on 12/14/2026 (approved by the owner; smoke test passed).
--- Safe to run again: every statement drops or replaces what it creates.
+-- Running it again is intended to reach the same final state, but it is not a no-op:
+-- it replaces the functions and drops and recreates the rule and the kind check.
+-- Review before rerunning on live tables.
 -- Call reminders: an admin asks a client's case manager to call them again.
 -- Rollback: docs/call-reminders-rollback.sql.
 --
