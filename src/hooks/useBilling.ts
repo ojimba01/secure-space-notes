@@ -7,6 +7,19 @@ import {
   touchesAuthorizationData,
 } from '@/lib/authorizations';
 import { assertEnteredDates } from '@/lib/dateSanity';
+import { NothingSavedError } from '@/lib/errorMessages';
+
+/** The client change is saved; rebuilding billing from it failed. rebuildBilling retries. */
+export class BillingNotRebuiltError extends Error {
+  readonly clientId: string;
+  readonly cause: unknown;
+  constructor(clientId: string, cause: unknown) {
+    super('Billing was not rebuilt after a saved change');
+    this.name = 'BillingNotRebuiltError';
+    this.clientId = clientId;
+    this.cause = cause;
+  }
+}
 import { fetchAll } from '@/lib/fetchAll';
 
 export interface BillingClient {
@@ -73,8 +86,10 @@ export function useBilling() {
   const updateClient = async (id: string, patch: Partial<BillingClient>) => {
     const { id: _id, assigned_staff_name: _staff, ...databasePatch } = patch;
     assertEnteredDates(databasePatch as Record<string, unknown>);
-    const { error } = await supabase.from('clients').update(databasePatch as never).eq('id', id);
+    const { data: written, error } = await supabase.from('clients').update(databasePatch as never).eq('id', id).select('id');
     if (error) throw error;
+    // A refused update writes nothing and reports no error.
+    if (!written?.length) throw new NothingSavedError('clients update from billing');
 
     // Editing an authorization date or the level of need from the billing
     // screens has to reach the same places the Authorizations panel does:
@@ -93,7 +108,13 @@ export function useBilling() {
     }
 
     await load();
-    if (followUpError) throw followUpError;
+    if (followUpError) throw new BillingNotRebuiltError(id, followUpError);
+  };
+  /** Rebuild a client's authorizations and billing periods from what is saved. Safe to repeat. */
+  const rebuildBilling = async (id: string) => {
+    await syncAuthorizationsFromLegacyColumns(id);
+    await resyncDerivedSchedules(id);
+    await load();
   };
   const addClient = async () => {
     const { data, error } = await supabase.from('clients').insert({ first_name: 'New', last_name: 'client', status: 'active' } as never).select('id').single();
@@ -116,5 +137,5 @@ export function useBilling() {
     if (error) throw error;
     await load();
   };
-  return { loading, clients, deletedClients, cycles, refresh: load, updateClient, addClient, deleteClient, restoreClient, updateCycle };
+  return { loading, clients, deletedClients, cycles, refresh: load, updateClient, rebuildBilling, addClient, deleteClient, restoreClient, updateCycle };
 }

@@ -65,6 +65,8 @@ import {
   type WbClient,
 } from './columns';
 import { enteredDateProblem } from '@/lib/dateSanity';
+import { BILLING_UNCERTAIN, billingNotUpdated, explainError, NothingSavedError, withReference } from '@/lib/errorMessages';
+import { withFreshSession } from '@/lib/freshSession';
 
 type Sheet = 'master' | 'pending' | 'approved' | 'closed' | 'tracker' | 'second';
 
@@ -519,7 +521,7 @@ export const BillingWorkbook: React.FC<Props> = ({ cycles, onChanged }) => {
     if (col.key === 'name') {
       const parts = raw.trim().split(/\s+/);
       if (parts.length < 2) {
-        toast.error('Enter a first and a last name');
+        toast.error('Could not save the name', { description: 'Type both a first and a last name.' });
         return;
       }
       patch.last_name = parts.pop()!;
@@ -529,25 +531,64 @@ export const BillingWorkbook: React.FC<Props> = ({ cycles, onChanged }) => {
     } else {
       return;
     }
-    const dateProblem = enteredDateProblem(patch as Record<string, unknown>);
+    const dateProblem = col.field
+      ? enteredDateProblem(patch as Record<string, unknown>, undefined, { [col.field]: col.label })
+      : null;
     if (dateProblem) {
-      toast.error(dateProblem);
+      toast.error(`Could not save the ${col.label}`, { description: dateProblem });
       return;
     }
     setSaving(true);
     setClients((list) => list?.map((c) => (c.id === client.id ? { ...c, ...patch } : c)) ?? list);
+    const name = `${client.first_name} ${client.last_name}`.trim();
     try {
-      const { error } = await supabase.from('clients').update(patch as never).eq('id', client.id);
-      if (error) throw error;
-      // The same follow-up as the other billing screens: authorizations and
-      // cycles are rebuilt from the dates, so everything else stays in step.
+      await withFreshSession(async () => {
+        const { data, error } = await supabase.from('clients').update(patch as never).eq('id', client.id).select('id');
+        if (error) throw error;
+        // A refused update writes nothing and reports no error.
+        if (!data?.length) throw new NothingSavedError('clients update from billing workbook');
+      });
+    } catch (e) {
+      toast.error(`Could not save the ${col.label}`, {
+        description: withReference(explainError(e, {
+          action: 'billing workbook: save cell',
+          permission: 'Your account could not change this client. Send a Support request and give the reference below.',
+          ...BILLING_UNCERTAIN,
+        })),
+      });
+      void load();
+      setSaving(false);
+      return;
+    }
+    // The change is saved. What follows rebuilds authorizations and billing
+    // periods from it. When a failure leaves it unknown whether it ran, the
+    // person checks billing before Try again.
+    const followUp = async () => {
       if (touchesAuthorizationData(patch)) await syncAuthorizationsFromLegacyColumns(client.id);
       if (touchesAuthorizationData(patch) || 'level_of_need' in patch) await resyncDerivedSchedules(client.id);
       if (touchesAuthorizationData(patch) || 'level_of_need' in patch || 'insurance' in patch) onChanged();
+    };
+    const reportFollowUp = (e: unknown) => {
+      toast.error('Change saved, but billing was not updated', {
+        description: withReference(
+          billingNotUpdated(e, 'billing workbook: rebuild billing', `${name}’s ${col.label} is saved.`),
+        ),
+        duration: Infinity,
+        action: {
+          label: 'Try again',
+          onClick: () => {
+            followUp()
+              .then(() => toast.success('Billing updated'))
+              .catch(reportFollowUp);
+          },
+        },
+      });
+    };
+    try {
+      await followUp();
       toast.success('Saved to the client record');
     } catch (e) {
-      toast.error('Could not save the change', { description: e instanceof Error ? e.message : String(e) });
-      void load();
+      reportFollowUp(e);
     } finally {
       setSaving(false);
     }

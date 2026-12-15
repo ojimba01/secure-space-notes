@@ -76,6 +76,14 @@ authorization is what advances it.
 
 **Empty state:** `Adjust your filters or search to see results`
 
+**Add New Client** first asks `How are you adding this client?` with
+**Upload referral form** and **I called the client**. The upload step reads:
+
+| When | Words |
+|---|---|
+| Nothing dropped yet | `Drop this client's intake documents here and the form fills itself.` |
+| After the first document | `Drop another intake document here.` |
+
 ---
 
 ## A client's record
@@ -260,6 +268,21 @@ The line under it: `{n} attempts · last {Mon d}[ by text|email] ({outcome})`.
 
 **Call history** (a link under the badge) opens `Call history: {client}` with
 Date · Staff member · Method · Outcome · Follow-up, and each attempt's notes.
+
+**Remind** (admins, on a client who did not answer and has a case manager).
+Tooltip: `Ask {case manager} to call again`. After pressing it: the toast
+`Reminder sent to {case manager}`, the line `Reminder sent {Mon d, h:mm a}`
+under the badge, and the button turns off (tooltip
+`Available again after the next attempt`). A new attempt or a new case manager
+turns it back on. Errors: `Could not send the reminder` with
+`Assign a case manager first.` · `This client has already been reached.` ·
+`This client is not active.` · `Only admins can send reminders.`
+
+The case manager's notification: `{Admin} asked you to call {client} again`,
+body `Last attempt {Mon d}.` (or `No attempt recorded yet.`), with the phone
+icon, in the bell and the Inbox. Pressing it in the bell marks it read and
+opens the client's record. In the Inbox it shows the message with
+**Open client**, which opens the client's record.
 
 **Claims to submit before deadline ({n})**, with `See all in Billing`. Each row:
 `{Last, First} · cycle {n} · {$} · deadline {MM/dd/yyyy}`, a badge
@@ -480,10 +503,85 @@ their six-month window closes."
 Case reopened · Touchpoint saved · Touchpoint moved · Touchpoint removed ·
 Authorization recorded · Password changed · Note saved · Calendar link ready.
 
-**Failure titles** all begin "Could not", and name the thing rather than the
-system: Could not close the case · Could not save the touchpoint · Could not
-reschedule · Could not remove it · Could not read it. The error's own message
-goes in the description.
+**Failure titles** all begin "Could not", and name the action and the thing:
+Could not add the client · Could not submit the form · Could not save the
+client profile. Never "Error", "Failed", "Unable to" or "Invalid", and never
+"it" or "that" in place of the thing.
+
+### Error messages
+
+The description says what is wrong, then what to do, in plain words and
+complete sentences. The server's own words never appear on screen, not even in
+brackets: they can name a client or a table. `src/lib/errorMessages.ts` turns
+every error into a sentence and a **Support reference** (six letters and
+numbers, such as `Support reference: 7KQ3PM.`). Under that reference the
+person's browser keeps a minimal record for 24 hours, cleared at sign-out: the
+error code, HTTP status, the app's classification and its own message, the
+table, column or constraint name, and the page address with ids replaced. No
+server text is kept, not even redacted. When the person sends a Support
+request, they tick up to 5 **Error references** to send (none are ticked
+unless they type the reference in the description). Support sees the chosen
+records on the ticket. If the person types a reference with no record in
+their browser, the form shows: "**No details found for this reference.** It
+may have expired or been cleared when you signed out. You can still send the
+request; describe what you were doing and what happened." The ticket column is `docs/proposals/NOT-APPLIED-support-ticket-diagnostics.sql`,
+not yet applied; a check on the column refuses any other field.
+
+Rules the translator keeps:
+
+- **Specific only when certain.** The cause comes from the error code, never
+  from loose words in the server text. A duplicate names its cause only for a known
+  constraint (`clients_case_number_key` is the Member ID). An empty column names
+  a box only when the screen maps that column to a box. Anything else gets a
+  neutral sentence and the reference.
+- **Permission problems use the workflow's own remedy**, checked against the
+  database rules for the person's role. On forms, for a case manager: a client
+  not assigned to them, a form someone else started, or an approved form each
+  get their own sentence. For an administrator, the same refusal is unexpected,
+  so the message asks for a Support request.
+- **A refused update is not a save.** The database reports no error when it
+  refuses an update; it changes nothing. Saves on forms and billing ask for the
+  changed row back and treat none as "Nothing was saved", with the reason the
+  workflow allows for that role.
+- **No answer from the server.** "The app did not get an answer from the
+  server, so it cannot tell whether this was saved. Check your internet
+  connection, then check whether your change is there before you try again."
+  Billing never calls a retry safe: "…Before you try again, refresh the page
+  and check whether this client’s billing periods or Payment status changed."
+  A partial save offers a plain **Try again** only when the error shows the
+  missing step did not run; otherwise it asks the person to check first.
+- **Sign-in.** A run-out sign-in is renewed once, quietly, and the save tried
+  again. The renewal only follows errors the server raises before it runs the
+  save, so nothing is saved twice. Only if renewal fails: "Your sign-in has ended. What you entered is still
+  on this screen. Sign in again in a new tab, then come back to this tab and try
+  again."
+- **Partial saves** say what saved, what did not, and offer **Try again** only
+  where the missing step is safe to repeat (setting up billing and touchpoints
+  after Add New Client; filling the client's intake details from a submitted
+  Client Intake; rebuilding billing after a billing change). Never "save again"
+  in general: it can file a form twice. Inside a dialog the **Try again**
+  button sits in a red box at the top of the dialog, because a popup button
+  cannot be pressed while a dialog is open.
+- **A problem with a box shows in red under that box**, what was typed stays,
+  and the first problem gets the cursor. The popup only summarises: "2 dates
+  need correcting. Each one is marked in red under its box."
+
+Date checks name the box as the screen labels it: "The Date of Birth box shows
+09/15/0019, which is too far in the past. Type all four digits of the year,
+such as 09/15/1985." · "…which is after today. Check the date of birth and
+correct it." · "…which is more than 3 years from today. Check the year and
+correct it."
+
+Unrecognised errors: "Something went wrong, and the app could not tell whether
+this was saved. Check whether your change is there before you try again. If it
+happens again, send a Support request."
+
+Passwords need at least 8 characters on sign-up, reset and Account: "Use at
+least 8 characters for the password." (8 is pending the owner's decision.)
+
+The translator is in use on Add New Client, form submission (filling and
+uploading) and billing (the workbook and the client profile). Other screens
+still show their old wording until they move over.
 
 **Preview mode**, whenever a superadmin is viewing as someone else: "Preview
 only" — "Changes are not saved while viewing as an employee."

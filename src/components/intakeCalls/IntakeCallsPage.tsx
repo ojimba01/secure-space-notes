@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
-import { Archive, Check, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
+import { Archive, BellRing, Check, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -57,6 +57,7 @@ import {
   type PackageForm,
 } from '@/lib/intakeCalls';
 import { ReportCallDialog, type ReportCallFor } from './ReportCallDialog';
+import { loadCallReminders, remindState, sendCallReminder, type CallReminder } from '@/lib/callReminders';
 import { MemberIdTakenNotice } from '@/components/MemberIdTakenNotice';
 
 export const STATUS_CLASS: Record<IntakeStatus, string> = {
@@ -68,6 +69,8 @@ export const STATUS_CLASS: Record<IntakeStatus, string> = {
 
 /** The four columns every row shares: client, status, case manager, actions. */
 const ROW_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_180px_200px_312px]';
+/** Admins' rows have room for Remind beside No answer and Start intake. */
+const ADMIN_ROW_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_180px_200px_412px]';
 
 type Filter = IntakeStatus | 'calls' | 'no_answer' | 'started';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -156,6 +159,9 @@ export const IntakeCallsPage: React.FC<{
   const [page, setPage] = useState(0);
   /** The client whose call history is open. */
   const [history, setHistory] = useState<IntakeListRow | null>(null);
+  /** Reminders that still count, by client; off until the database has the reminder functions. */
+  const [reminders, setReminders] = useState<{ enabled: boolean; byClient: Map<string, CallReminder> }>({ enabled: false, byClient: new Map() });
+  const [reminding, setReminding] = useState<string | null>(null);
   const today = todayAgency();
 
   // Admins land on the packages to review, staff on their calls to make.
@@ -170,6 +176,11 @@ export const IntakeCallsPage: React.FC<{
       });
   }, [toast]);
   useEffect(load, [load]);
+  useEffect(() => {
+    if (!isAdmin || !rows) return;
+    const ids = rows.filter(awaitingAnother).map((r) => r.clientId);
+    void loadCallReminders(ids).then(setReminders);
+  }, [isAdmin, rows]);
   useEffect(() => {
     if (rows) onFollowUpSummary?.(followUpSummary(rows, today));
   }, [rows, today, onFollowUpSummary]);
@@ -251,6 +262,23 @@ export const IntakeCallsPage: React.FC<{
       load();
     } catch (e) {
       toast({ title: 'Could not send it', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    }
+  };
+
+  const remind = async (r: IntakeListRow) => {
+    setReminding(r.clientId);
+    try {
+      const sentAt = await sendCallReminder(r.clientId);
+      setReminders((prev) => {
+        const byClient = new Map(prev.byClient);
+        byClient.set(r.clientId, { sentAt, sentBy: signerName });
+        return { ...prev, byClient };
+      });
+      toast({ title: `Reminder sent to ${(r.managerId && staffName.get(r.managerId)) || 'the case manager'}` });
+    } catch (e) {
+      toast({ title: 'Could not send the reminder', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    } finally {
+      setReminding(null);
     }
   };
 
@@ -338,7 +366,7 @@ export const IntakeCallsPage: React.FC<{
           )}
           {/* Every row shares these four columns, so status, case manager and
               buttons line up whatever the name or the buttons are. */}
-          <div className={`hidden border-b border-border bg-muted/50 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:gap-4 ${ROW_COLUMNS}`}>
+          <div className={`hidden border-b border-border bg-muted/50 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:gap-4 ${isAdmin ? ADMIN_ROW_COLUMNS : ROW_COLUMNS}`}>
             <span>Client</span>
             <span>{active === 'review' || active === 'reviewed' ? 'Forms' : active === 'no_answer' ? 'Calls' : 'Status'}</span>
             <span>Case manager</span>
@@ -350,7 +378,7 @@ export const IntakeCallsPage: React.FC<{
             const toReview = chipsFor(r).filter((f) => f.state === 'completed');
             return (
               <div key={r.clientId} className="space-y-3 px-5 py-3.5 transition-colors hover:bg-muted/30">
-                <div className={`grid gap-3 md:items-center md:gap-4 ${ROW_COLUMNS}`}>
+                <div className={`grid gap-3 md:items-center md:gap-4 ${isAdmin ? ADMIN_ROW_COLUMNS : ROW_COLUMNS}`}>
                   <div className="min-w-0">
                     <button type="button" onClick={() => onOpenClient(r.clientId)} title={r.name} className="block max-w-full truncate text-left text-[15px] font-semibold text-foreground hover:underline">
                       {r.name}
@@ -403,6 +431,18 @@ export const IntakeCallsPage: React.FC<{
                         </Badge>
                       );
                     })()}
+                    {(() => {
+                      const reminder = reminders.byClient.get(r.clientId);
+                      return (
+                        isAdmin &&
+                        remindState({ managerId: r.managerId, awaitingAnother: awaitingAnother(r) }, reminder, reminders.enabled) === 'sent' &&
+                        reminder && (
+                          <p className="mt-1 text-xs text-muted-foreground" data-reminder-sent title={reminder.sentBy ? `Sent by ${reminder.sentBy}` : undefined}>
+                            Reminder sent {format(new Date(reminder.sentAt), 'MMM d, h:mm a')}
+                          </p>
+                        )
+                      );
+                    })()}
                     {statusDetail(r) && (
                       <p className="mt-1 truncate text-xs text-muted-foreground" title={[statusDetail(r), r.calls[0]?.notes].filter(Boolean).join('\n')}>
                         {statusDetail(r)}
@@ -451,6 +491,25 @@ export const IntakeCallsPage: React.FC<{
                     ) : (
                     !inReview && !r.intakeStarted && (
                       <>
+                        {isAdmin &&
+                          remindState({ managerId: r.managerId, awaitingAnother: awaitingAnother(r) }, reminders.byClient.get(r.clientId), reminders.enabled) !==
+                            'hidden' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              data-remind
+                              disabled={reminding === r.clientId || reminders.byClient.has(r.clientId)}
+                              title={
+                                reminders.byClient.has(r.clientId)
+                                  ? 'Available again after the next attempt'
+                                  : `Ask ${(r.managerId && staffName.get(r.managerId)) || 'the case manager'} to call again`
+                              }
+                              onClick={() => void remind(r)}
+                            >
+                              <BellRing className="mr-1.5 h-4 w-4" />
+                              Remind
+                            </Button>
+                          )}
                         <Button
                           variant="outline"
                           size="sm"
@@ -795,6 +854,18 @@ const AddClientDialog: React.FC<{
               setTaken(null);
               document.getElementById('ic-member_id')?.focus();
             }}
+            onSamePerson={
+              referral && profileId
+                ? async (clientId, clientName) => {
+                    try {
+                      await fileReferral(clientId, referral, profileId, signerName);
+                      toast({ title: `Referral added to ${clientName}` });
+                    } catch (e) {
+                      toast({ title: 'Could not add the referral', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+                    }
+                  }
+                : undefined
+            }
           />
         )}
         <DialogFooter>

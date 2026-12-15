@@ -29,6 +29,7 @@ const ICON: Record<AppNotification['kind'], { icon: typeof Inbox; cls: string }>
   form_corrected: { icon: PencilLine, cls: 'text-primary' },
   intake_assigned: { icon: PhoneCall, cls: 'text-green-700' },
   form_submitted: { icon: FileCheck2, cls: 'text-blue-700' },
+  call_reminder: { icon: PhoneCall, cls: 'text-attention' },
 };
 
 const FORM_COLUMNS =

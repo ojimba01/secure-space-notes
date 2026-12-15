@@ -1,9 +1,16 @@
 import { z } from 'zod';
 
+/**
+ * The shortest password allowed, the same on Sign up, Reset password and Your
+ * account. Prototype assumption pending Misky's decision (8 recommended).
+ */
+export const MIN_PASSWORD_LENGTH = 8;
+export const PASSWORD_TOO_SHORT = `Use at least ${MIN_PASSWORD_LENGTH} characters for the password.`;
+
 // Auth validation
 export const authSchema = z.object({
   email: z.string().trim().email('Invalid email address').max(255),
-  password: z.string().min(6, 'Password must be at least 6 characters').max(100),
+  password: z.string().min(MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT).max(100),
 });
 
 export const signUpSchema = authSchema.extend({

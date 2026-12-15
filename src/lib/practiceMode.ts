@@ -50,6 +50,7 @@ const READ_ONLY_FUNCTIONS = new Set([
   'staff_activity_changes',
   'staff_activity_client_names',
   'staff_activity_people',
+  'call_reminder_status',
   // The person's own activity, like the tour: not the agency's work.
   'start_staff_activity',
   'touch_staff_activity',

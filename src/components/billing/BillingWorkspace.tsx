@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Check, ChevronLeft, ChevronRight, Pencil, PlayCircle, Undo2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { BILLING_UNCERTAIN, billingNotUpdated, explainError, withReference } from '@/lib/errorMessages';
+import { BillingNotRebuiltError } from '@/hooks/useBilling';
 import { useBilling, BillingClient, RECOVERY_WINDOW_DAYS } from '@/hooks/useBilling';
 import { BillingCycle, isCycleResolved, daysToFinalDeadline, normalizeLevel, findPossibleDuplicates, needsExtensionReview, daysUntil150End, projected180Start, todayAgency } from '@/lib/billing';
 import { Button } from '@/components/ui/button';
@@ -100,7 +102,7 @@ const StepButton = ({ step, label, count, active, onClick, tour }: {
 export function BillingWorkspace() {
   const { isSuperadmin } = useIsSuperadmin();
 
-  const { loading, refresh: refreshBilling, clients: realClients, deletedClients: realDeleted, cycles: realCycles, updateClient, deleteClient, restoreClient, updateCycle: updateRealCycle } = useBilling();
+  const { loading, refresh: refreshBilling, clients: realClients, deletedClients: realDeleted, cycles: realCycles, updateClient, rebuildBilling, deleteClient, restoreClient, updateCycle: updateRealCycle } = useBilling();
   const [section,setSection]=useState<Section>('bill');
   useEffect(()=>{ if(section==='revenue') window.dispatchEvent(new Event(REVENUE_OPENED)); },[section]);
   const [closing,setClosing]=useState<{id:string;name:string}|null>(null);
@@ -146,7 +148,22 @@ export function BillingWorkspace() {
   const cycleWriter = practice ? practiceUpdateCycle : updateRealCycle;
   const saveClient=(id:string,p:Partial<BillingClient>)=>clientWriter(id,p)
     .then(()=>{toast.success(practice?'Saved to practice data only.':'Saved. Billing has been updated.'); if(!practice) runDuplicateCheck(id);})
-    .catch(e=>toast.error(e.message));
+    .catch(e=>reportClientSaveError(e));
+  // The change itself may be saved while billing was not rebuilt from it;
+  // the two are told apart, and only the rebuild is offered again.
+  const reportClientSaveError=(e:unknown)=>{
+    if(e instanceof BillingNotRebuiltError){
+      const name=clients.find(c=>c.id===e.clientId);
+      const who=name?`${name.first_name} ${name.last_name}`.trim():'The client';
+      toast.error('Change saved, but billing was not updated',{
+        description:withReference(billingNotUpdated(e.cause,'billing: rebuild after save',`${who}’s change is saved.`)),
+        duration:Infinity,
+        action:{label:'Try again',onClick:()=>{rebuildBilling(e.clientId).then(()=>toast.success('Billing updated')).catch(again=>reportClientSaveError(new BillingNotRebuiltError(e.clientId,again)));}},
+      });
+      return;
+    }
+    toast.error('Could not save the change',{description:withReference(explainError(e,{action:'billing: save client',permission:'Your account could not change this client. Send a Support request and give the reference below.',...BILLING_UNCERTAIN}))});
+  };
 
 
 
