@@ -100,8 +100,11 @@ $300 plan, or change it to $250.)
 | SCM action | A different action the SCM does: sends listings each week, or helps pay fees | Yes |
 
 Target dates. The learner picks a date and the reason for it. The server
-grades the pair by a window for each reason, not by a list of dates, so any
-date inside the window passes even if the screen later offers other dates.
+grades the pair by a window for each reason, not by a list of dates. The
+windows are proposed grading rules, enforced by the answer key; the general
+planning intervals (a few weeks to tour and apply, a week to follow up) are
+guidance. The server would also accept a date inside a window that the screen
+does not offer, but a learner can choose only the dates on screen.
 
 | Member | Reason | Window (both ends pass) |
 |---|---|---|

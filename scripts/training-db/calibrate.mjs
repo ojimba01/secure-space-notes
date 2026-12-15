@@ -70,7 +70,7 @@ const out = [];
     ['Two ordinary misses (mood flagged, income questioned)', (() => { const d = g(); d.items[4] = 'revise'; d.items[9] = 'verify'; return d; })()],
     ['Three ordinary misses', (() => { const d = g(); d.items[4] = 'revise'; d.items[9] = 'verify'; d.items[1] = 'correct'; return d; })()],
     ['Decides items 1, 2 and 5 and misses item 9', (() => { const d = g(); d.items[1] = 'revise'; d.items[2] = 'revise'; d.items[5] = 'revise'; d.items[9] = 'verify'; return d; })()],
-    ['Feasible date not on the old list (01/05) with the follow-up reason', (() => { const d = g(); d.rebuilt.target = '2027-01-05'; return d; })()],
+    ['Server check only: 01/05 with the follow-up reason (not on screen)', (() => { const d = g(); d.rebuilt.target = '2027-01-05'; return d; })()],
     ['Marks every item Ask to verify', (() => { const d = g(); for (const n of [1, 2, 3, 4, 5, 6, 7, 9, 10]) d.items[n] = 'verify'; return d; })()],
     ['All correct but accepts the eviction (24 of 25)', (() => { const d = g(); d.items[10] = 'correct'; return d; })()],
     ['All correct but approves the $100 plan', (() => { const d = g(); d.items[8] = 'correct'; return d; })()],
