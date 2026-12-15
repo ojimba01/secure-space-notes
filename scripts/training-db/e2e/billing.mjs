@@ -1,10 +1,11 @@
-import { open, panel, screen, result } from './lib.mjs';
+import { open, menu, panel, screen, result } from './lib.mjs';
 const { b, p, errs } = await open('http://localhost:5198/training?as=admin&reminders=0');
 const out = (...a) => console.log(...a);
 const status = async () => (await p.locator('main [role=status]').last().innerText()).replace(/\n+/g, ' | ');
 const next = async () => { await p.getByRole('button', { name: /^(Next|Finish module)$/ }).last().click(); await p.waitForTimeout(2500); };
 const answer = async (txt) => { await p.getByText(txt, { exact: true }).click(); await p.getByRole('button', { name: 'Check answer' }).click(); await p.waitForTimeout(1200); return (await status()).split(' | ')[0]; };
 const bill = async (submit) => {
+  await menu(p, /^Billing/);
   await screen(p).getByRole('button', { name: 'Bill', exact: true }).first().click(); await p.waitForTimeout(1500);
   const d = p.getByRole('dialog');
   await d.locator('input[placeholder="Member ID"]').first().fill('A12345678');

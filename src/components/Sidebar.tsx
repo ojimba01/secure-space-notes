@@ -40,6 +40,12 @@ interface SidebarProps {
   /** Which in-page view is showing. Only meaningful on "/". */
   activeView?: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox';
   onViewChange: (view: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox') => void;
+  /**
+   * Training: the same menu inside a practice exercise. Menu items that open
+   * their own page call onNavigate instead of leaving the training, and the
+   * highlight follows the practice location, not the address bar.
+   */
+  practice?: { path: string; onNavigate: (path: string) => void };
 }
 
 /** Where the highlight last sat, kept across pages. */
@@ -97,7 +103,7 @@ export const BrandMark: React.FC<{ className?: string }> = ({ className }) => (
   />
 );
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange, practice }) => {
   const inboxRibbon = useNewRibbon('inbox');
   const billingRibbon = useNewRibbon('billing-simplified');
   const unreadCount = useUnreadCount();
@@ -107,7 +113,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
   // Some nav entries switch a view inside "/", others are their own route.
   // Highlighting reads the real location so a page can never light up the
   // wrong entry, and view highlights only apply while "/" is showing.
-  const onRoot = location.pathname === '/';
+  const here = practice?.path ?? location.pathname;
+  const onRoot = here === '/';
   const { signOut } = useAuth();
   const [accountOpen, setAccountOpen] = useState(false);
   // Follows a preview: shows the previewed person's menu.
@@ -139,7 +146,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
   };
 
   const handleNavigate = (path: string) => {
-    navigate(path);
+    if (practice) practice.onNavigate(path);
+    else navigate(path);
     if (isMobile) setIsOpen(false);
   };
 
@@ -152,6 +160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
         size="icon"
         className="h-10 w-10 shrink-0"
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={isOpen ? 'Close menu' : 'Menu'}
       >
         {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
       </Button>
@@ -183,7 +192,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
     />
   );
 
-  const onPath = (path: string) => location.pathname === path;
+  const onPath = (path: string) => here === path;
   const onView = (view: SidebarProps['activeView']) => onRoot && activeView === view;
 
   // The highlight behind the current item, measured from that item so it can
@@ -203,7 +212,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
     // One frame at the old position first, so the move is animated.
     const frame = requestAnimationFrame(() => setHighlight(next));
     return () => cancelAnimationFrame(frame);
-  }, [location.pathname, activeView, menuReady, isAdmin, isSuperadmin, canViewActivity]);
+  }, [here, activeView, menuReady, isAdmin, isSuperadmin, canViewActivity]);
 
   return (
     <>
@@ -218,7 +227,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
         'transform transition-transform duration-300 ease-out',
         isMobile && !isOpen ? '-translate-x-full' : 'translate-x-0',
         isMobile ? 'top-14' : 'top-0', // Account for mobile toolbar
-        'md:h-screen'
+        practice ? 'md:h-full' : 'md:h-screen'
       )}>
         <div className="mb-6 hidden items-center gap-1 md:flex">
           <button

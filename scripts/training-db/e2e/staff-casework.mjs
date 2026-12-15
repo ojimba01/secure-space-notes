@@ -1,5 +1,5 @@
 // Staff happy path: record-contact + calendar-visit against server grading
-import { open, panel, screen, result } from './lib.mjs';
+import { open, menu, panel, screen, result } from './lib.mjs';
 const url = process.argv[2] ?? 'http://localhost:5198/training?as=staff&reminders=0';
 const { b, p, errs } = await open(url);
 const out = (...a) => console.log(...a);
@@ -41,7 +41,7 @@ out('list:', (await p.locator('main').innerText()).match(/\d of \d complete/)?.[
 // Module 2
 await p.getByRole('button', { name: 'Start' }).first().click(); await p.waitForTimeout(600);
 await next(); await next();
-await screen(p).getByText('Riley Placeholder').first().click(); await p.waitForTimeout(600);
+await menu(p, 'Calendar'); await screen(p).getByText('Riley Placeholder').first().click(); await p.waitForTimeout(600);
 d = p.getByRole('dialog');
 await d.getByRole('button', { name: 'Start visit' }).click(); await p.waitForTimeout(800);
 await d.getByRole('button', { name: 'End visit' }).click(); await p.waitForTimeout(800);
@@ -53,7 +53,7 @@ await next();
 out('m2 q ->', await answer('Select Record contact with yesterday’s date'));
 await next();
 const m2 = await dur(); out('m2 demo duration', m2);
-await screen(p).getByText('Sam Fictional').first().click(); await p.waitForTimeout(600);
+await menu(p, 'Calendar'); await screen(p).getByText('Sam Fictional').first().click(); await p.waitForTimeout(600);
 d = p.getByRole('dialog'); await d.getByRole('button', { name: 'Record contact' }).click(); await p.waitForTimeout(600);
 d = p.getByRole('dialog');
 await d.locator('#tp-hours').fill(String(Math.floor(m2/60))); await d.locator('#tp-minutes').fill(String(m2%60)); await d.locator('textarea').fill('CM visited the member.'); await d.getByRole('button', { name: 'Save contact' }).click(); await p.waitForTimeout(1200);

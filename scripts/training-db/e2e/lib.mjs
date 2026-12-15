@@ -11,3 +11,8 @@ export async function open(url, opts = {}) {
 export const panel = (p) => p.locator('aside[aria-label="Exercise"]');
 export const screen = (p) => p.locator('section[aria-label="Practice screen"]');
 export async function result(p) { await panel(p).getByRole('button', { name: 'Check my work' }).click(); await p.waitForTimeout(500); return (await panel(p).locator('[role=status]').innerText()); }
+/** Use the practice app's menu, as staff do after signing in. */
+export async function menu(p, name) {
+  await p.locator('[aria-label="Practice app"]').getByRole('button', typeof name === 'string' ? { name, exact: true } : { name }).first().click();
+  await p.waitForTimeout(1200);
+}

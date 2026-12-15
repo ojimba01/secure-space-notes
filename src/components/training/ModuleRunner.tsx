@@ -11,15 +11,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, CircleAlert, LifeBuoy, Pause, RotateCcw } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { ReadAloud } from '@/components/training/ReadAloud';
+import { PracticeApp } from '@/components/training/PracticeApp';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { StaffTouchpoints } from '@/components/StaffTouchpoints';
-import { CaseManagerCalendar } from '@/components/CaseManagerCalendar';
-import { BillingWorkspace } from '@/components/billing/BillingWorkspace';
 import { cn } from '@/lib/utils';
 import { SCENARIOS } from '@/lib/practice/scenarios';
 import { onSandboxChange, sandboxTables, startSandbox, stopSandbox, TRAINING_MARK, type Trainee } from '@/lib/practice/sandbox';
-import { fillIn, isGraded, type Exercise, type Instruction, type Question, type Review, type Screen, type TrainingModule } from '@/lib/training/modules';
+import { fillIn, isGraded, type Exercise, type Instruction, type Question, type Review, type TrainingModule } from '@/lib/training/modules';
 import { EVIDENCE, getPath, setPath } from '@/lib/training/evidence';
 import { savePosition, startExercise, submitExercise, type Attempt, type Grade, type ModuleProgress } from '@/lib/training/progress';
 
@@ -63,13 +61,6 @@ const LoadFailed: React.FC<{ message: string; onRetry: () => void }> = ({ messag
     </div>
   </div>
 );
-
-const PracticeScreen: React.FC<{ screen: Screen }> = ({ screen }) => {
-  const noClient = () => {};
-  if (screen === 'touchpoints') return <StaffTouchpoints onOpenClient={noClient} />;
-  if (screen === 'calendar') return <CaseManagerCalendar onOpenClient={noClient} />;
-  return <BillingWorkspace />;
-};
 
 /** The module's lessons, open beside any step without leaving it. */
 const LessonsSheet: React.FC<{ module: TrainingModule; upTo: number }> = ({ module, upTo }) => {
@@ -283,9 +274,9 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-3 border-b bg-card px-4 py-3 md:px-6">
-        <div className="min-w-0 flex-1">
+    <div className={cn('flex min-h-screen flex-col bg-background', exercise && 'pt-14 md:pt-0')}>
+      <header className={cn('sticky z-40 flex flex-wrap items-center gap-3 border-b bg-card px-4 py-3 md:px-6', exercise ? 'top-14 md:top-0' : 'top-0')}>
+        <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
           <p className="text-xs font-medium text-slate-600">{position}</p>
           <h1 className="text-lg font-semibold md:truncate">{module.title}</h1>
         </div>
@@ -453,7 +444,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
               <section aria-label="Practice screen" className="min-w-0 flex-1 pb-24 lg:pb-0">
                 {attempt && (
                   <PracticeBoundary key={generation} onRetry={reseed}>
-                    <PracticeScreen key={generation} screen={exercise.screen} />
+                    <PracticeApp key={generation} screen={exercise.screen} coach={exercise.kind === 'practice'} />
                   </PracticeBoundary>
                 )}
               </section>
