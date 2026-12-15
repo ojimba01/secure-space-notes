@@ -57,7 +57,7 @@ const out = [];
   for (const [n, ev] of cases) out.push(row(n, await score(sc, ev), cut));
 }
 {
-  const cut = [20, 21, 22, 23];
+  const cut = [21, 22, 23, 24];
   out.push('', '### QA final review (Morgan Fiction and Avery Madeup)', '', `| Fictional reviewer | Score | Critical misses | ${cut.map((c) => `${c} of 25`).join(' | ')} |`, `|---|---|---|${cut.map(() => '---').join('|')}|`);
   const sc = await load('qa-review', 'morgan-avery');
   const g = () => structuredClone(FINAL_QA['morgan-avery']);
@@ -66,8 +66,11 @@ const out = [];
     ['Flags the missing mood as an error', (() => { const d = g(); d.items[4] = 'revise'; return d; })()],
     ['Decides the note is wrong on items 1 and 2 instead of asking', (() => { const d = g(); d.items[1] = 'revise'; d.items[2] = 'revise'; return d; })()],
     ['Decides items 1, 2 and 5 without asking', (() => { const d = g(); d.items[1] = 'revise'; d.items[2] = 'revise'; d.items[5] = 'revise'; return d; })()],
+    ['Decides only the timed visit (item 5) without asking', (() => { const d = g(); d.items[5] = 'revise'; return d; })()],
+    ['Two ordinary misses (mood flagged, income questioned)', (() => { const d = g(); d.items[4] = 'revise'; d.items[9] = 'verify'; return d; })()],
+    ['Three ordinary misses', (() => { const d = g(); d.items[4] = 'revise'; d.items[9] = 'verify'; d.items[1] = 'correct'; return d; })()],
     ['Decides items 1, 2 and 5 and misses item 9', (() => { const d = g(); d.items[1] = 'revise'; d.items[2] = 'revise'; d.items[5] = 'revise'; d.items[9] = 'verify'; return d; })()],
-    ['Five ordinary misses', (() => { const d = g(); d.items[1] = 'revise'; d.items[2] = 'revise'; d.items[5] = 'revise'; d.items[9] = 'verify'; d.items[4] = 'verify'; return d; })()],
+    ['Feasible date not on the old list (01/05) with the follow-up reason', (() => { const d = g(); d.rebuilt.target = '2027-01-05'; return d; })()],
     ['Marks every item Ask to verify', (() => { const d = g(); for (const n of [1, 2, 3, 4, 5, 6, 7, 9, 10]) d.items[n] = 'verify'; return d; })()],
     ['All correct but accepts the eviction (24 of 25)', (() => { const d = g(); d.items[10] = 'correct'; return d; })()],
     ['All correct but approves the $100 plan', (() => { const d = g(); d.items[8] = 'correct'; return d; })()],

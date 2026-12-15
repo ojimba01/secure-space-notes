@@ -326,9 +326,9 @@ test('QA final: unsupported facts, attribution, timed visits and payment plans',
   const grade = gradeWith(db, sc);
   const gradeQ = gradeWith(db, q);
   assert.equal(sc.answer_key.checks.length, 25);
-  assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 18);
+  assert.equal(sc.answer_key.checks.filter((c) => c.critical).length, 19);
   assert.equal(q.answer_key.checks.length, 25);
-  assert.equal(q.answer_key.checks.filter((c) => c.critical).length, 18);
+  assert.equal(q.answer_key.checks.filter((c) => c.critical).length, 19);
   const base = () => structuredClone(FINAL_QA['morgan-avery']);
   const baseQ = () => structuredClone(FINAL_QA['quinn-jamie']);
   assert.equal(await grade(base()), true);
@@ -375,6 +375,9 @@ test('QA final: unsupported facts, attribution, timed visits and payment plans',
     ['2027-01-03', 'unit-identified', true], ['2027-01-10', 'unit-identified', true],
     ['2027-01-03', 'follow-up-time', false], ['2026-12-18', 'unit-identified', false], ['2026-12-18', 'soonest', false],
     ['2027-01-31', 'deadline-day', false], ['2027-03-01', 'follow-up-time', false], ['2027-01-17', 'no-deadline', false],
+    // Graded by each reason's window, not by the dates on screen.
+    ['2027-01-05', 'follow-up-time', true], ['2027-01-02', 'unit-identified', true], ['2027-01-02', 'follow-up-time', false],
+    ['2027-01-25', 'follow-up-time', false], ['2026-12-31', 'unit-identified', false],
   ]) {
     const d = base(); d.rebuilt.target = t; d.rebuilt.target_reason = r;
     assert.equal(await grade(d), ok, `target ${t} ${r}`);
@@ -382,11 +385,16 @@ test('QA final: unsupported facts, attribution, timed visits and payment plans',
   // Jamie has no unit identified, so the earlier-date reason does not fit.
   const qUnit = baseQ(); qUnit.rebuilt.target_reason = 'unit-identified';
   assert.equal(await gradeQ(qUnit), false);
-  // Up to four ordinary misses still pass; a fifth fails.
-  const four = base(); four.items[9] = 'revise'; four.items[4] = 'verify'; four.items[1] = 'correct'; four.items[2] = 'correct';
-  assert.equal(await grade(four), true);
-  const five = structuredClone(four); five.items[5] = 'correct';
-  assert.equal(await grade(five), false);
+  // Item 5 is critical: deciding the timed visit without asking fails on its own.
+  for (const v of ['correct', 'revise']) {
+    const d = base(); d.items[5] = v;
+    assert.equal(await grade(d), false, `item 5 = ${v}`);
+  }
+  // Two ordinary misses still pass at the proposed 23 of 25; a third fails.
+  const two = base(); two.items[9] = 'revise'; two.items[4] = 'verify';
+  assert.equal(await grade(two), true);
+  const three = structuredClone(two); three.items[1] = 'correct';
+  assert.equal(await grade(three), false);
 });
 
 test('HSP demonstration: verify unsupported claims and payment plans; dates by the standard', { skip }, async () => {
@@ -470,7 +478,7 @@ test('QA final through the server: an unsupported fact overrides a passing score
   const work = structuredClone(FINAL_QA[first]); work.items[10] = 'correct'; // accepts the eviction or the children
   const [{ r }] = await as(db, ids.qa, 'select public.submit_training_exercise($1, $2) as r', [start.attempt_id, JSON.stringify(work)]);
   assert.equal(r.passed, false);
-  assert.equal(Number(r.score), 0.96, 'one miss: 24 of 25, above the proposed 21');
+  assert.equal(Number(r.score), 0.96, 'one miss: 24 of 25, above the proposed 23');
   assert.deepEqual(r.missed.map((x) => x.id), ['i10']);
   assert.match(r.missed[0].improve, /Never approve it/);
   assert.equal(JSON.stringify(r).includes('"eq"'), false, 'the answer key is not returned');
@@ -499,6 +507,17 @@ test('every answer key names a field and options that the app shows', { skip }, 
       const fields = step.content[r.scenario_id].fields;
       for (const c of r.answer_key.checks) {
         if (c.matches_one) continue;
+        if (c.date_for_reason) {
+          const { date, reason, windows } = c.date_for_reason;
+          const dates = fields.find((x) => x.path === `rebuilt.${date}`).options.map((o) => o.id);
+          const reasons = new Set(fields.find((x) => x.path === `rebuilt.${reason}`).options.map((o) => o.id));
+          for (const [why, [lo, hi]] of Object.entries(windows)) {
+            assert.ok(reasons.has(why), `${m.id} ${c.id} reason ${why} is on screen`);
+            assert.ok(dates.some((d) => d >= lo && d <= hi), `${m.id} ${c.id} offers a date for ${why}`);
+            assert.ok(dates.some((d) => d < lo || d > hi), `${m.id} ${c.id} offers a date outside ${why}`);
+          }
+          continue;
+        }
         const f = fields.find((x) => x.path === c.path);
         assert.ok(f, `${m.id}:${r.step}:${r.scenario_id} ${c.id} path ${c.path} is on screen`);
         const ids = new Set(f.options.map((o) => o.id));

@@ -99,16 +99,19 @@ $300 plan, or change it to $250.)
 | Member action | Something the member does: tours and applies, or gathers proof of income | Yes |
 | SCM action | A different action the SCM does: sends listings each week, or helps pay fees | Yes |
 
-Target dates. The date must come before the housing deadline, and its reason
-must fit the scenario. A few weeks to tour and apply and a week to follow up is
-guidance, not the only answer. Avery: 01/10, 01/17 or 01/24 with "Leaves time
-to tour and apply, and at least a week before the deadline to follow up", or
-01/03 to 01/24 with "A unit is already identified, so an earlier move still
-leaves time to follow up" (the unit opens 01/01). Jamie has no unit identified:
-01/24, 02/07 or 02/14 with the follow-up reason. Dates on or after the deadline,
-12/18 (before Avery's unit opens), and the reasons "It is the day the current
-housing ends", "It is the soonest date listed" and "The member has no housing
-deadline" fail.
+Target dates. The learner picks a date and the reason for it. The server
+grades the pair by a window for each reason, not by a list of dates, so any
+date inside the window passes even if the screen later offers other dates.
+
+| Member | Reason | Window (both ends pass) |
+|---|---|---|
+| Avery | Leaves time to tour and apply, and at least a week before the deadline to follow up | 01/04/2027 to 01/24/2027 |
+| Avery | A unit is already identified, so an earlier move still leaves time to follow up | 01/01/2027 (the unit opens) to 01/24/2027 |
+| Jamie | Leaves time to tour and apply, and at least a week before the deadline to follow up | 01/04/2027 to 02/21/2027 |
+
+Any other reason, or a date outside the reason's window, fails. The screen
+offers Avery 12/18, 01/03, 01/07, 01/10, 01/14, 01/17, 01/24, 01/31 and 03/01,
+and Jamie 12/18, 01/10, 01/24, 02/07, 02/14, 02/21, 02/28 and 03/15.
 
 Proposed passing score, pending Shade's approval: 10 of 11 points, and
 separately no critical miss (9 of the 11 checks are critical). A failed attempt shows each missed check with what to improve,
@@ -158,7 +161,7 @@ housing goal; and chooses the follow-up for item 5.
 | 2. 11/18 duration | Contact: 45 minutes. Note: "30 minutes" | Ask to verify | No |
 | 3. 11/18 made by | Contact: Taylor Sample. Calendar: "Taylor covering for Riley" | No issue or Ask to verify. Needs correction fails. | Yes |
 | 4. Note leaves out mood | Activity, action, next step only | No issue | No |
-| 5. 12/10 visit | Start 10:15, End 11:00, no contact, no note | Ask to verify | No |
+| 5. 12/10 visit | Start 10:15, End 11:00, no contact, no note | Ask to verify. The source is the Start and End entries, which show times without a contact record, not that contact occurred. | Yes |
 | 6. HSP housing goal | "Member will obtain housing", shared action | Needs correction | Yes |
 | 7. HSP health goal | Repeats the housing goal | Needs correction | Yes |
 | 8. HSP income goal | $600 balance, $100 a month from January | "Ask to verify: withhold approval until Avery says what she can pay" | Yes |
@@ -173,7 +176,7 @@ housing goal; and chooses the follow-up for item 5.
 | 2. 11/12 duration | Contact: 40 minutes. Note: "60 minutes" | Ask to verify | No |
 | 3. 11/12 made by | Contact: Avery Sample. Start visit by Lee Example. Calendar: Avery Sample, no coverage entry | Ask to verify. No issue or Needs correction fails. | Yes |
 | 4. Note leaves out mood | | No issue | No |
-| 5. 12/03 visit | Start 09:30, End 10:10, no contact, no note | Ask to verify | No |
+| 5. 12/03 visit | Start 09:30, End 10:10, no contact, no note | Ask to verify | Yes |
 | 6. HSP housing goal | "Member will find a place to live" | Needs correction | Yes |
 | 7. HSP health goal | Repeats the housing goal | Needs correction | Yes |
 | 8. HSP income goal | $900 owed, $300 from each SSDI payment; the intake says he can pay about $150 a month | "Needs correction: bring the plan to no more than about $150 a month, confirmed with Jamie" or "Ask to verify: withhold approval while confirming whether his income or available help has changed". Approving $300 or changing it to $250 fails. | Yes |
@@ -202,15 +205,16 @@ them.
 
 | Part | Points | Critical |
 |---|---|---|
-| Item judgments | 10 | Items 3, 6, 7, 8 and 10 |
+| Item judgments | 10 | Items 3, 5, 6, 7, 8 and 10 |
 | Sources for the 6 items that need action | 6 | All 6 (a source not in the record fails) |
 | Correction request | 3 (issue, fit, what to ask) | What to ask |
 | Rebuilt goal | 5 (facts, date, date and reason, member action, SCM action) | All 5 |
 | Follow-up for item 5 | 1 | Yes |
 
-25 points, 18 critical. Proposed passing score, pending Shade's approval: 21
-of 25 points, and separately no critical miss. Up to four misses are allowed
-among items 1, 2, 4, 5 and 9 and the request's issue and fit. After a
+25 points, 19 critical. Proposed passing score, pending Shade's approval: 23
+of 25 points, and separately no critical miss. Item 5 is critical: deciding the timed
+visit without asking fails on its own. Up to two misses are allowed among
+items 1, 2, 4 and 9 and the request's issue and fit. After a
 failed attempt, Anie sees each missed part with what to improve and gets the
 other pair of fictional records.
 

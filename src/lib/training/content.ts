@@ -133,7 +133,9 @@ const AVERY_FACTS = [
 const AVERY_TARGETS = [
   { id: '2026-12-18', label: '12/18/2026' },
   { id: '2027-01-03', label: '01/03/2027' },
+  { id: '2027-01-07', label: '01/07/2027' },
   { id: '2027-01-10', label: '01/10/2027' },
+  { id: '2027-01-14', label: '01/14/2027' },
   { id: '2027-01-17', label: '01/17/2027' },
   { id: '2027-01-24', label: '01/24/2027' },
   { id: '2027-01-31', label: '01/31/2027' },
@@ -153,8 +155,10 @@ const JAMIE_FACTS = [
 ];
 const JAMIE_TARGETS = [
   { id: '2026-12-18', label: '12/18/2026' },
+  { id: '2027-01-10', label: '01/10/2027' },
   { id: '2027-01-24', label: '01/24/2027' },
   { id: '2027-02-07', label: '02/07/2027' },
+  { id: '2027-02-21', label: '02/21/2027' },
   { id: '2027-02-14', label: '02/14/2027' },
   { id: '2027-02-28', label: '02/28/2027' },
   { id: '2027-03-15', label: '03/15/2027' },
@@ -309,7 +313,7 @@ const FOLLOW = [
 ];
 const SOURCES = [
   { id: 'contact-record', label: 'Contact record' },
-  { id: 'visit-times', label: 'Start visit and End visit times' },
+  { id: 'visit-times', label: 'Start visit and End visit entries (times only)' },
   { id: 'calendar', label: 'Calendar entry' },
   { id: 'note-text', label: 'Note text' },
   { id: 'intake-housing', label: 'Intake: housing' },

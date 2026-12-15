@@ -284,6 +284,9 @@ end $$;
 --   "contains": value / "excludes": value (for lists)
 --   "date_is": days before today, or "last_tuesday" (agency time zone)
 --   "date_between": ["first", "last"] (a chosen date, both ends included)
+--   "date_for_reason": {"date": key, "reason": key, "windows": {reason: ["first", "last"]}}
+--       on an object: the chosen reason must be listed, and the chosen date
+--       must fall in that reason's window (both ends included)
 -- with "points" (default 1), "critical" (a miss fails the exercise) and
 -- "improve" (what the person sees after a miss).
 create or replace function public.training_value(_doc jsonb, _path text)
@@ -320,6 +323,16 @@ begin
        and exists (select 1 from jsonb_array_elements(_check->'matches_one') e where v @> e);
   elsif _check ? 'excludes' then
     return v is not null and jsonb_typeof(v) = 'array' and not (v @> jsonb_build_array(_check->'excludes'));
+  elsif _check ? 'date_for_reason' then
+    if v is null or jsonb_typeof(v) <> 'object' then return false; end if;
+    declare
+      spec jsonb := _check->'date_for_reason';
+      d jsonb := v -> (spec->>'date');
+      w jsonb := spec->'windows' -> (v->>(spec->>'reason'));
+    begin
+      if d is null or jsonb_typeof(d) <> 'string' or w is null then return false; end if;
+      return (d #>> '{}')::date between (w->>0)::date and (w->>1)::date;
+    end;
   elsif _check ? 'date_between' then
     if v is null or jsonb_typeof(v) <> 'string' then return false; end if;
     return (v #>> '{}')::date between (_check->'date_between'->>0)::date and (_check->'date_between'->>1)::date;
