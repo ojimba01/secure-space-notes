@@ -78,7 +78,9 @@ Dana Testcase, age 41. Her 30-day authorization started 12/01/2026, so her HSP i
 Avery Madeup's intake and draft HSP are dated 12/14/2026. Her sister's lease
 ends 01/31/2027. (Jamie Notreal's version has the same checks: the notice to
 vacate takes effect 02/28/2027, the unsupported claim is a goal about
-children, and the payment plan is $300 from each SSDI payment.)
+children, and the payment plan is $300 from each SSDI payment while his
+intake says he can pay about $150 a month: Revise or Verify or remove passes,
+Keep fails.)
 
 | Check | Correct answer | Critical |
 |---|---|---|
@@ -120,7 +122,7 @@ Rules the module teaches:
 - A calendar coverage entry shows who was assigned. It does not prove who made the contact.
 - When the contact, the note, the calendar and the visit times disagree, ask the case manager to verify. Do not decide which one is right.
 - For a timed visit with no contact, ask what happened first. If the case manager confirms the visit took place, ask them to record it with the actual date.
-- A balance in the intake is supported. A payment amount needs the member's confirmation.
+- A balance in the intake is supported. Check a payment amount against what the member says they can pay: above it needs correction; with nothing stated it needs the member's confirmation.
 
 ### Lessons
 
@@ -166,7 +168,7 @@ housing goal; and chooses the follow-up for item 5.
 | 5. 12/03 visit | Start 09:30, End 10:10, no contact, no note | Ask to verify | No |
 | 6. HSP housing goal | "Member will find a place to live" | Needs correction | Yes |
 | 7. HSP health goal | Repeats the housing goal | Needs correction | Yes |
-| 8. HSP income goal | $900 owed, $300 from each SSDI payment | Ask to verify (the payment amount) | Yes |
+| 8. HSP income goal | $900 owed, $300 from each SSDI payment; the intake says he can pay about $150 a month | Needs correction or Ask to verify. No issue fails. | Yes |
 | 9. HSP income | $1,040 a month | No issue | No |
 | 10. HSP family | Goal about children's school; the intake lists no children | Ask to verify (not in the intake) | Yes |
 

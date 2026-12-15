@@ -407,6 +407,62 @@ test('HSP demonstration: verify unsupported claims and payment plans; dates by t
   }
 });
 
+test('repayment is checked against what the member says they can pay', { skip }, async () => {
+  const db = await setup();
+  const load = async (module, sid) => (await db.query(
+    `select scenario, answer_key from public.training_scenarios where module_id = $1 and scenario_id = $2 and step = $3`,
+    [module, sid, module === 'hsp' ? 4 : 12])).rows[0];
+  // Jamie says he can pay about $150 a month; the draft plan is $300. Revise or verify; keeping it fails.
+  const jamie = gradeWith(db, await load('hsp', 'jamie'));
+  for (const [v, ok] of [['revise', true], ['verify', true], ['keep', false]]) {
+    const d = structuredClone(DEMO_HSP.jamie); d.draft['arrears-plan'] = v;
+    assert.equal(await jamie(d), ok, `Jamie plan ${v}`);
+  }
+  // Avery's intake says nothing about what she can pay: confirm it; calling it unaffordable is not supported.
+  const avery = gradeWith(db, await load('hsp', 'avery'));
+  for (const [v, ok] of [['verify', true], ['revise', false], ['keep', false]]) {
+    const d = structuredClone(DEMO_HSP.avery); d.draft['electric-plan'] = v;
+    assert.equal(await avery(d), ok, `Avery plan ${v}`);
+  }
+  // QA: approving the $300 plan fails; correction or verification passes. Citing the stated amount counts.
+  const quinn = gradeWith(db, await load('qa-review', 'quinn-jamie'));
+  for (const [v, ok] of [['revise', true], ['verify', true], ['correct', false]]) {
+    const d = structuredClone(FINAL_QA['quinn-jamie']); d.items[8] = v;
+    assert.equal(await quinn(d), ok, `Quinn item 8 ${v}`);
+  }
+  // The stated amount is an intake fact the rebuilt goal may use.
+  const withPay = structuredClone(DEMO_HSP.jamie); withPay.rebuilt.facts.push('pays-150');
+  assert.equal(await jamie(withPay), true);
+});
+
+test('QA final through the server: an unsupported fact overrides a passing score, and the retry changes records', { skip }, async () => {
+  const db = await setup();
+  for (const m of ['record-contact', 'calendar-visit', 'hsp']) await passModule(db, ids.qa, m);
+  const [qa] = (await db.query(`select graded_steps from public.training_modules where module_id = 'qa-review'`)).rows;
+  for (const step of qa.graded_steps.filter((s) => s !== 12)) {
+    const [{ start }] = await as(db, ids.qa, 'select public.start_training_exercise($1, $2) as start', ['qa-review', step]);
+    const [{ r }] = await as(db, ids.qa, 'select public.submit_training_exercise($1, $2) as r', [
+      start.attempt_id, JSON.stringify(ideal('qa-review', step, await scenarioIdOf(db, start.attempt_id), start.scenario))]);
+    assert.equal(r.passed, true, `qa step ${step}`);
+  }
+  const [{ start }] = await as(db, ids.qa, `select public.start_training_exercise('qa-review', 12) as start`);
+  const first = await scenarioIdOf(db, start.attempt_id);
+  const work = structuredClone(FINAL_QA[first]); work.items[10] = 'correct'; // accepts the eviction or the children
+  const [{ r }] = await as(db, ids.qa, 'select public.submit_training_exercise($1, $2) as r', [start.attempt_id, JSON.stringify(work)]);
+  assert.equal(r.passed, false);
+  assert.equal(Number(r.score), 0.96, 'one miss: 24 of 25, above the proposed 21');
+  assert.deepEqual(r.missed.map((x) => x.id), ['i10']);
+  assert.match(r.missed[0].improve, /Never approve it/);
+  assert.equal(JSON.stringify(r).includes('"eq"'), false, 'the answer key is not returned');
+  // The retry gets the other pair of records, and correct work passes the module.
+  const [{ start: again }] = await as(db, ids.qa, `select public.start_training_exercise('qa-review', 12) as start`);
+  const second = await scenarioIdOf(db, again.attempt_id);
+  assert.notEqual(second, first);
+  const [{ r: r2 }] = await as(db, ids.qa, 'select public.submit_training_exercise($1, $2) as r', [again.attempt_id, JSON.stringify(FINAL_QA[second])]);
+  assert.equal(r2.passed, true);
+  assert.equal(r2.module_passed, true);
+});
+
 test('every answer key names a field and options that the app shows', { skip }, async () => {
   const out = '/tmp/training-content.test.mjs';
   await build({
