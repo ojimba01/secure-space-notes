@@ -1,4 +1,7 @@
--- PROPOSED, NOT APPLIED. Waiting for the owner's approval.
+-- Applied to the live database on 12/15/2026 with the owner's approval.
+-- Kept here, not in a migrations folder: Lovable warned that a migration file
+-- for a change already applied by query would be run again. Every statement
+-- below is safe to run twice.
 -- Call reminders: the database stamps when a call was assigned.
 --
 -- Why
