@@ -1,7 +1,9 @@
 -- Applied to the live database on 12/15/2026 with the owner's approval.
 -- Kept here, not in a migrations folder: Lovable warned that a migration file
--- for a change already applied by query would be run again. Every statement
--- below is safe to run twice.
+-- for a change already applied by query would be run again. Running it again
+-- is intended to reach the same final state, but it is not a no-op: it
+-- replaces the function and drops and recreates the trigger. Review before
+-- rerunning on live tables.
 -- Call reminders: the database stamps when a call was assigned.
 --
 -- Why
@@ -17,7 +19,11 @@
 --
 -- What changes
 --   Before a client row is saved:
---     - a new case manager (not cleared to none) stamps the database time;
+--     - on insert, the time is stamped only when an assignment time was
+--       supplied; a new row with a case manager and no assignment time keeps
+--       a null time, which the reminder rule reads as "never assigned";
+--     - on update, a new case manager (not cleared to none) stamps the
+--       database time;
 --     - an app-supplied assignment time is replaced by the database time;
 --     - clearing the time (null) is kept.
 --   Nothing else on the row changes, and no existing row is rewritten.
