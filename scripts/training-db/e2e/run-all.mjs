@@ -17,4 +17,6 @@ run('failures.mjs'); run('calendar-visit.mjs'); run('hsp.mjs'); run('unlocked.mj
 run('phone-a11y.mjs');
 // Zero modules, the lock switch and a training outage (sets up its own state).
 run('zero-and-lock.mjs');
+// Lessons beside a test step, and Read aloud.
+await setup({ reset: true, lock_enabled: false }); run('lessons-read-aloud.mjs');
 await setup({ reset: true, lock_enabled: false });

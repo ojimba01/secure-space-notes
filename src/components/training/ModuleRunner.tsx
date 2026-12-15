@@ -8,7 +8,9 @@
 // person can resume on any device. Nothing is ever passed because time went
 // by or a page was read.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, CircleAlert, LifeBuoy, Pause, RotateCcw, Volume2 } from 'lucide-react';
+import { BookOpen, CheckCircle2, CircleAlert, LifeBuoy, Pause, RotateCcw } from 'lucide-react';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { ReadAloud } from '@/components/training/ReadAloud';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { StaffTouchpoints } from '@/components/StaffTouchpoints';
@@ -17,7 +19,7 @@ import { BillingWorkspace } from '@/components/billing/BillingWorkspace';
 import { cn } from '@/lib/utils';
 import { SCENARIOS } from '@/lib/practice/scenarios';
 import { onSandboxChange, sandboxTables, startSandbox, stopSandbox, TRAINING_MARK, type Trainee } from '@/lib/practice/sandbox';
-import { fillIn, isGraded, type Exercise, type Question, type Review, type Screen, type TrainingModule } from '@/lib/training/modules';
+import { fillIn, isGraded, type Exercise, type Instruction, type Question, type Review, type Screen, type TrainingModule } from '@/lib/training/modules';
 import { EVIDENCE, getPath, setPath } from '@/lib/training/evidence';
 import { savePosition, startExercise, submitExercise, type Attempt, type Grade, type ModuleProgress } from '@/lib/training/progress';
 
@@ -69,17 +71,37 @@ const PracticeScreen: React.FC<{ screen: Screen }> = ({ screen }) => {
   return <BillingWorkspace />;
 };
 
-/**
- * Read aloud: the browser's own text-to-speech reads the task and the records.
- * Nothing leaves the device. Answers are always given with buttons, and every
- * word read aloud is also on screen, so audio is never needed.
- */
-const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
-function speak(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-}
+/** The module's lessons, open beside any step without leaving it. */
+const LessonsSheet: React.FC<{ module: TrainingModule; upTo: number }> = ({ module, upTo }) => {
+  const lessons = module.steps.slice(0, upTo + 1).filter((s): s is Instruction => s.kind === 'instruction');
+  if (lessons.length === 0) return null;
+  const text = lessons.map((l) => [l.title, ...l.points].join('. ')).join('. ');
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="outline" size="sm">
+          <BookOpen className="mr-1.5 h-4 w-4" /> Lessons
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader className="flex-row items-center justify-between gap-3 space-y-0 pr-8">
+          <SheetTitle>Lessons</SheetTitle>
+          <ReadAloud text={text} />
+        </SheetHeader>
+        <div className="mt-4 space-y-6">
+          {lessons.map((l) => (
+            <section key={l.title}>
+              <h3 className="font-semibold">{l.title}</h3>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[15px]">
+                {l.points.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+};
 
 interface Props {
   module: TrainingModule;
@@ -268,6 +290,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
           <h1 className="text-lg font-semibold md:truncate">{module.title}</h1>
         </div>
         <Badge variant="secondary" className="bg-amber-100 text-amber-900">Practice: made-up records only</Badge>
+        {step.kind !== 'instruction' && <LessonsSheet module={module} upTo={index} />}
         <Button variant="outline" size="sm" onClick={contactSupport}>
           <LifeBuoy className="mr-1.5 h-4 w-4" /> Contact support
         </Button>
@@ -290,7 +313,10 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
         <>
           {step.kind === 'instruction' && (
             <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 p-4 pb-24 md:p-8">
-              <h2 className="text-2xl font-semibold">{step.title}</h2>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h2 className="text-2xl font-semibold">{step.title}</h2>
+                <ReadAloud text={[step.title, ...step.points].join('. ')} />
+              </div>
               <ul className="space-y-3 text-[15px]">
                 {step.points.map((p) => (
                   <li key={p} className="flex gap-2">
@@ -308,6 +334,9 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
 
           {step.kind === 'question' && (
             <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 p-4 pb-24 md:p-8">
+              <div className="flex justify-end">
+                <ReadAloud text={[step.question, ...step.options.map((o, i) => `Answer ${i + 1}: ${o}`)].join('. ')} />
+              </div>
               <QuestionStep q={step} answer={choice} locked={!!grade} onAnswer={setChoice} />
               {result}
               {actions}
@@ -322,13 +351,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                   <h2 className="text-xl font-semibold">{review.title}</h2>
                   <p className="mt-1 text-[15px] font-medium">{review.task}</p>
                 </div>
-                {canSpeak && <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => speak([review.task, ...reviewContent.sources.flatMap((s) => [s.title, ...s.lines])].join('. '))}
-                >
-                  <Volume2 className="mr-1.5 h-4 w-4" aria-hidden /> Read aloud
-                </Button>}
+                <ReadAloud text={[review.task, ...reviewContent.sources.flatMap((s) => [s.title, ...s.lines])].join('. ')} />
               </div>
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 {reviewContent.sources.length > 0 && (
@@ -399,6 +422,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                   <h2 className="text-lg font-semibold">{exercise.title}</h2>
                 </div>
                 <p className="text-[15px] font-medium">{fillIn(exercise.task, scenario)}</p>
+                <ReadAloud text={[fillIn(exercise.task, scenario), ...exercise.hints.map((h) => fillIn(h, scenario))].join('. ')} />
                 {exercise.hints.length > 0 && (
                   <ol className="list-decimal space-y-1.5 pl-5 text-sm">
                     {exercise.hints.map((h) => <li key={h}>{fillIn(h, scenario)}</li>)}
