@@ -66,6 +66,8 @@ const CALLS = {
   start_visit: `select public.start_visit('${CLIENT}')`,
   sync_client_billing_cycles: `select public.sync_client_billing_cycles('${CLIENT}')`,
   sync_client_billing_cycles_authorized: `select public.sync_client_billing_cycles_authorized('${CLIENT}')`,
+  call_reminder_status: `select * from public.call_reminder_status(array['${CLIENT}'::uuid])`,
+  send_call_reminder: `select public.send_call_reminder('${CLIENT}')`,
 };
 const guarded = [...guardsSql.matchAll(/^create or replace function public\.([a-z_]+)\(/gm)].map((m) => m[1]);
 const leftOpen = [...guardsSql.split('-- Functions left without the check')[1].split('create schema')[0].matchAll(/\b([a-z_]+)\b/g)]

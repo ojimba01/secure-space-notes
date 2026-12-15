@@ -1,4 +1,4 @@
--- 2027 Required Learning: the training check on server functions. DRAFT, NOT RUN.
+-- 2027 Required Learning: the training check on server functions.
 -- Run after docs/required-learning-2027.sql.
 --
 -- Row rules do not apply inside a security definer function, so each one that
@@ -25,8 +25,9 @@
 --       updates the caller's own activity timer; returns nothing.
 --   training_*, require_training_cleared
 --       the training itself.
---   call_compliance_cron, call_document_reader
---       not callable by signed-in people.
+--   call_compliance_cron, call_document_reader, current_call_reminder
+--       not callable by signed-in people (send_call_reminder uses
+--       current_call_reminder).
 --   trigger functions
 --       run only inside a write that the row rules already allowed.
 
@@ -52,7 +53,9 @@ begin
     'start_staff_activity(text, text, text, uuid)',
     'start_visit(uuid, uuid, double precision, double precision, double precision)',
     'sync_client_billing_cycles(uuid)',
-    'sync_client_billing_cycles_authorized(uuid)'
+    'sync_client_billing_cycles_authorized(uuid)',
+    'call_reminder_status(uuid[])',
+    'send_call_reminder(uuid)'
   ] loop
     if to_regprocedure('public.' || f) is not null and to_regprocedure('training_private.' || f) is null then
       execute format('alter function public.%s set schema training_private', f);
@@ -130,6 +133,15 @@ create or replace function public.sync_client_billing_cycles_authorized(p_client
 returns integer language plpgsql security definer set search_path = public as $$
 begin perform public.require_training_cleared(); return training_private.sync_client_billing_cycles_authorized(p_client_id); end $$;
 
+create or replace function public.call_reminder_status(p_client_ids uuid[])
+returns table (client_id uuid, sent_at timestamptz, sent_by text)
+language plpgsql stable security definer set search_path = public as $$
+begin perform public.require_training_cleared(); return query select * from training_private.call_reminder_status(p_client_ids); end $$;
+
+create or replace function public.send_call_reminder(p_client_id uuid)
+returns timestamptz language plpgsql volatile security definer set search_path = public as $$
+begin perform public.require_training_cleared(); return training_private.send_call_reminder(p_client_id); end $$;
+
 -- The guards are for signed-in people and the service key only, never anon.
 do $$
 declare f text;
@@ -141,7 +153,8 @@ begin
     'rotate_calendar_feed_token()', 'staff_activity_changes(timestamp with time zone, timestamp with time zone, uuid)',
     'staff_activity_client_names(uuid[])', 'staff_activity_people()', 'start_staff_activity(text, text, text, uuid)',
     'start_visit(uuid, uuid, double precision, double precision, double precision)',
-    'sync_client_billing_cycles(uuid)', 'sync_client_billing_cycles_authorized(uuid)'
+    'sync_client_billing_cycles(uuid)', 'sync_client_billing_cycles_authorized(uuid)',
+    'call_reminder_status(uuid[])', 'send_call_reminder(uuid)'
   ] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);

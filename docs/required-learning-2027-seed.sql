@@ -1,5 +1,5 @@
 -- 2027 Required Learning: modules, fictional scenarios and answer keys.
--- DRAFT. Not run on the live database. Run after required-learning-2027.sql.
+-- Run after required-learning-2027.sql. Approved by Misky 12/15/2026.
 -- Every name, date and record here is made up. Answer keys stay in
 -- training_scenarios, which no signed-in person can read.
 --

@@ -49,5 +49,14 @@ returns integer language sql security definer set search_path = public as $$ sel
 create function public.sync_client_billing_cycles_authorized(p_client_id uuid)
 returns integer language plpgsql security definer set search_path = public as $$
 begin return public.sync_client_billing_cycles(p_client_id); end $$;
+create function public.current_call_reminder(p_client_id uuid)
+returns table (id uuid, sent_at timestamptz, actor_id uuid) language sql stable security definer set search_path = public as $$
+  select null::uuid, null::timestamptz, null::uuid where false $$;
+create function public.call_reminder_status(p_client_ids uuid[])
+returns table (client_id uuid, sent_at timestamptz, sent_by text) language sql stable security definer set search_path = public as $$
+  select c.id, now(), 'made-up'::text from public.clients c where c.id = any (p_client_ids) $$;
+create function public.send_call_reminder(p_client_id uuid)
+returns timestamptz language plpgsql volatile security definer set search_path = public as $$
+begin perform 1 from public.current_call_reminder(p_client_id); return now(); end $$;
 grant execute on all functions in schema public to anon, authenticated;
 grant usage on schema public, auth to anon;

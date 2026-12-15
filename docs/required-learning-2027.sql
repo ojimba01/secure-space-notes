@@ -1,5 +1,5 @@
 -- 2027 Required Learning: server-verified completion and access enforcement.
--- DRAFT. Not run on the live database. Run only after the owner approves.
+-- Approved by Misky 12/15/2026 (with the lock off).
 -- Tested on a local copy of the schema: tests/training-server.test.mjs.
 --
 -- What the database guarantees once this runs:
