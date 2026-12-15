@@ -521,7 +521,9 @@ records on the ticket. If the person types a reference with no record in
 their browser, the form shows: "**No details found for this reference.** It
 may have expired or been cleared when you signed out. You can still send the
 request; describe what you were doing and what happened." The ticket column is `docs/proposals/NOT-APPLIED-support-ticket-diagnostics.sql`,
-not yet applied; a check on the column refuses any other field.
+not yet applied. Its trigger checks every value against fixed lists, error
+code patterns and existing database names, and accepts no free text. The
+app's own message stays in the browser and is not sent.
 
 Rules the translator keeps:
 

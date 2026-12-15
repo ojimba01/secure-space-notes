@@ -56,7 +56,7 @@ export interface ExplainOptions {
   /** Box label per database column, only for columns that are a box on this screen. */
   fields?: Record<string, string>;
   /** Short name of what was being done, kept with the diagnostics. */
-  action?: string;
+  action?: DiagnosticAction;
   /** What to say when an update changed nothing, if the caller knows why. */
   notSaved?: string;
   /** What to say when there was no answer, for this workflow: whether trying again is safe. */
@@ -237,9 +237,9 @@ export function withReference(explained: Explained): string {
 export interface Diagnostic {
   reference: string;
   at: string;
-  /** The page address with every id replaced by [id]. */
-  page: string;
-  action?: string;
+  /** The app route, or "other". Never the full address. */
+  page: DiagnosticPage;
+  action?: DiagnosticAction;
   /** How the app classed the error. */
   kind?: ErrorKind;
   /** The app's own message the person saw (never server text). */
@@ -252,7 +252,61 @@ export interface Diagnostic {
   column?: string;
 }
 
-const IDENTIFIER = /^[a-z_][a-z0-9_.]*$/;
+const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+
+/**
+ * The only values each field may hold. The proposed database trigger
+ * (docs/proposals/NOT-APPLIED-support-ticket-diagnostics.sql) holds the same
+ * lists, and tests/error-messages.test.mjs checks that they agree.
+ */
+export const DIAGNOSTIC_ACTIONS = [
+  'add client',
+  'add client: file documents',
+  'add client: set up schedule',
+  'apply intake to client',
+  'billing workbook: rebuild billing',
+  'billing workbook: save cell',
+  'billing: rebuild after profile save',
+  'billing: rebuild after profile save, again',
+  'billing: rebuild after save',
+  'billing: save client',
+  'billing: save client profile',
+  'record form version',
+  'record uploaded form version',
+  'save form on close',
+  'send support request',
+  'submit form',
+  'upload form',
+] as const;
+export type DiagnosticAction = (typeof DIAGNOSTIC_ACTIONS)[number];
+/** The app's routes (src/App.tsx). Any other address is recorded as "other". */
+export const DIAGNOSTIC_PAGES = [
+  '/', '/admin', '/advanced-tools', '/auth', '/billing', '/clinical-notes', '/onboarding',
+  '/reset-password', '/staff-activity', '/support-tickets', '/visits', '/workbook', 'other',
+] as const;
+export type DiagnosticPage = (typeof DIAGNOSTIC_PAGES)[number];
+export const DIAGNOSTIC_KINDS: readonly ErrorKind[] = [
+  'ours', 'permission', 'network', 'signin', 'duplicate', 'missing', 'date', 'not_saved', 'too_large', 'database_rule', 'unknown',
+];
+/** A Postgres error code (five letters and digits) or a PostgREST code. */
+const ERROR_CODE = /^([0-9A-Z]{5}|PGRST[0-9]{3})$/;
+const DB_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/**
+ * The fields that go to Support with a request. The app's own message
+ * ("shown") stays in the browser for the person to recognise the error; it is
+ * not sent. Every value is checked against the lists above.
+ */
+export const SENT_FIELDS = ['reference', 'at', 'page', 'action', 'kind', 'code', 'status', 'constraint', 'table', 'column'] as const;
+export function forSupport(d: Diagnostic): Partial<Diagnostic> {
+  const out: Partial<Diagnostic> = { reference: d.reference, at: d.at, page: redactPage(d.page) };
+  if (d.action && (DIAGNOSTIC_ACTIONS as readonly string[]).includes(d.action)) out.action = d.action;
+  if (d.kind && DIAGNOSTIC_KINDS.includes(d.kind)) out.kind = d.kind;
+  if (d.code && ERROR_CODE.test(d.code)) out.code = d.code;
+  if (Number.isInteger(d.status) && (d.status as number) >= 0 && (d.status as number) <= 599) out.status = d.status;
+  for (const k of ['constraint', 'table', 'column'] as const) if (d[k] && DB_NAME.test(d[k] as string)) out[k] = d[k];
+  return out;
+}
 
 /** Only the fields listed in Diagnostic, so nothing else is ever sent. */
 export const DIAGNOSTIC_FIELDS = ['reference', 'at', 'page', 'action', 'kind', 'shown', 'code', 'status', 'constraint', 'table', 'column'] as const;
@@ -263,11 +317,9 @@ function minimal(d: Diagnostic): Diagnostic {
 }
 
 /** A page address with ids and query values taken out. */
-export function redactPage(path: string): string {
-  return path
-    .split(/[?#]/)[0]
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]')
-    .replace(/\/\d+(?=\/|$)/g, '/[id]');
+export function redactPage(path: string): DiagnosticPage {
+  const bare = path.split(/[?#]/)[0].replace(/(.)\/$/, '$1');
+  return (DIAGNOSTIC_PAGES as readonly string[]).includes(bare) ? (bare as DiagnosticPage) : 'other';
 }
 
 const STORE_KEY = 'error-diagnostics';
@@ -291,7 +343,7 @@ function storage(): Storage | null {
   }
 }
 
-function recordDiagnostic(raw: Raw, about: { action?: string; kind: ErrorKind; shown: string }): string {
+function recordDiagnostic(raw: Raw, about: { action?: DiagnosticAction; kind: ErrorKind; shown: string }): string {
   const reference = newReference();
   const text = raw.message ?? '';
   const name = (re: RegExp) => {
@@ -301,7 +353,7 @@ function recordDiagnostic(raw: Raw, about: { action?: string; kind: ErrorKind; s
   const entry: Diagnostic = {
     reference,
     at: new Date().toISOString(),
-    page: typeof location === 'undefined' ? '' : redactPage(location.pathname),
+    page: typeof location === 'undefined' ? 'other' : redactPage(location.pathname),
     action: about.action,
     kind: about.kind,
     shown: about.shown,
@@ -389,7 +441,7 @@ export function outcomeUnknown(kind: ErrorKind): boolean {
  * it failed. Try again is offered plainly only when the rebuild is known not
  * to have run; otherwise the person checks first.
  */
-export function billingNotUpdated(err: unknown, action: string, saved: string): Explained {
+export function billingNotUpdated(err: unknown, action: DiagnosticAction, saved: string): Explained {
   const explained = explainError(err, { action });
   const next = outcomeUnknown(explained.kind)
     ? 'The app cannot tell whether billing was partly updated. Refresh the page and check this client’s billing periods and Payment status before you press Try again.'

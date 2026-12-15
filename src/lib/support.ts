@@ -1,7 +1,7 @@
 // Support tickets (docs/support-tickets.sql): opened from the Support button,
 // answered on the Support tickets page.
 import { supabase } from '@/integrations/supabase/client';
-import type { Diagnostic } from '@/lib/errorMessages';
+import { forSupport, type Diagnostic } from '@/lib/errorMessages';
 
 // The tables are newer than the generated types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -125,7 +125,7 @@ export async function openTicket(
   // Until the diagnostics column exists (docs/proposals/NOT-APPLIED-support-ticket-diagnostics.sql), the
   // request is sent without them.
   let result = await db('support_tickets')
-    .insert(diagnostics.length ? { ...base, diagnostics: diagnostics.slice(0, 5) } : base)
+    .insert(diagnostics.length ? { ...base, diagnostics: diagnostics.slice(0, 5).map(forSupport) } : base)
     .select(TICKET_COLUMNS)
     .single();
   if (result.error && diagnostics.length && /diagnostics/i.test(result.error.message)) {

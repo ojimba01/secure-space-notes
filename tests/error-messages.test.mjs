@@ -117,7 +117,7 @@ test('the kept record holds no server text, only codes and database names', () =
   }
   assert.equal(kept.code, '23505');
   assert.deepEqual(Object.keys(kept).filter((k) => !m.DIAGNOSTIC_FIELDS.includes(k)), []);
-  assert.equal(m.redactPage('/clients/4f1c2b3a-1111-2222-3333-444455556666/forms?name=Jane'), '/clients/[id]/forms');
+  assert.equal(m.redactPage('/clients/4f1c2b3a-1111-2222-3333-444455556666/forms?name=Jane'), 'other');
   m.clearDiagnostics();
 });
 
@@ -279,4 +279,30 @@ test('typed Support references are found, and ordinary words are not', () => {
   assert.deepEqual(m.typedReferences('Support reference: drmenq'), ['DRMENQ']);
   assert.deepEqual(m.typedReferences('codes 9STZ8Q and P3ZVXY'), ['9STZ8Q', 'P3ZVXY']);
   assert.deepEqual(m.typedReferences('The UPDATE button did nothing for Member ID 123456.'), []);
+});
+
+// ---- Support diagnostics: what is sent ----------------------------------
+
+import { readFileSync } from 'node:fs';
+const PROPOSAL = readFileSync('docs/proposals/NOT-APPLIED-support-ticket-diagnostics.sql', 'utf8');
+const sqlList = (field) => {
+  const body = new RegExp(`when '${field}' then t in \\(([^)]*)\\)`).exec(PROPOSAL)[1];
+  return [...body.matchAll(/'((?:[^']|'')*)'/g)].map((x) => x[1].replace(/''/g, "'"));
+};
+
+test('the database proposal holds the same lists as the app', () => {
+  assert.deepEqual(sqlList('page'), [...m.DIAGNOSTIC_PAGES]);
+  assert.deepEqual(sqlList('action'), [...m.DIAGNOSTIC_ACTIONS]);
+  assert.deepEqual(sqlList('kind'), [...m.DIAGNOSTIC_KINDS]);
+});
+
+test('only checked values go to Support, never the shown message or free text', () => {
+  const sent = m.forSupport({
+    reference: 'DXCUW8', at: '2026-12-14T17:00:00.000Z', page: '/clients/Jordan-Ellis',
+    action: 'Jordan Ellis DOB 01/02/1980', kind: 'unknown', shown: 'Jordan Ellis is saved.',
+    code: 'Jordan', status: 9999, table: 'Jordan Ellis', column: 'first_name', constraint: 'x y',
+  });
+  assert.deepEqual(sent, { reference: 'DXCUW8', at: '2026-12-14T17:00:00.000Z', page: 'other', kind: 'unknown', column: 'first_name' });
+  assert.equal(m.redactPage('/billing?client=Jordan'), '/billing');
+  assert.equal(m.redactPage('/billing/'), '/billing');
 });
