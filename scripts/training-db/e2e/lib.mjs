@@ -16,3 +16,24 @@ export async function menu(p, name) {
   await p.locator('[aria-label="Practice app"]').getByRole('button', typeof name === 'string' ? { name, exact: true } : { name }).first().click();
   await p.waitForTimeout(1200);
 }
+/** The guided past-visit practice (Robin Mockup), done the way its steps say: Build note, Generate note, review, Use this note. */
+export async function pastVisitPractice(p) {
+  const dur = (await panel(p).innerText()).match(/for (\d+) minutes/)?.[1];
+  await menu(p, 'Calendar');
+  await screen(p).getByText('Robin Mockup').first().click(); await p.waitForTimeout(700);
+  let d = p.getByRole('dialog');
+  const startShown = await d.getByRole('button', { name: 'Start visit' }).count();
+  await d.getByRole('button', { name: 'Record contact' }).click(); await p.waitForTimeout(700);
+  d = p.getByRole('dialog');
+  await d.locator('#tp-minutes').fill(dur);
+  await d.getByRole('button', { name: 'Build note' }).click(); await p.waitForTimeout(700);
+  const nd = p.getByRole('dialog').last();
+  await nd.getByRole('button', { name: 'Housing assistance', exact: true }).click(); await p.waitForTimeout(300);
+  await nd.getByRole('button', { name: 'Searched for available housing' }).click(); await p.waitForTimeout(300);
+  await nd.getByRole('button', { name: 'Ongoing', exact: true }).click(); await p.waitForTimeout(300);
+  await nd.getByRole('button', { name: 'Generate note' }).click(); await p.waitForTimeout(700);
+  await nd.getByText('I reviewed this note').click(); await p.waitForTimeout(200);
+  await nd.getByRole('button', { name: 'Use this note' }).click(); await p.waitForTimeout(700);
+  await p.getByRole('dialog').getByRole('button', { name: 'Save contact' }).click(); await p.waitForTimeout(1200);
+  return { startShown, result: (await result(p)).split('\n')[0] };
+}

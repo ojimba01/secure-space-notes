@@ -1,5 +1,5 @@
 // Staff happy path: record-contact + calendar-visit against server grading
-import { open, menu, panel, screen, result } from './lib.mjs';
+import { open, menu, pastVisitPractice, panel, screen, result } from './lib.mjs';
 const url = process.argv[2] ?? 'http://localhost:5198/training?as=staff&reminders=0';
 const { b, p, errs } = await open(url);
 const out = (...a) => console.log(...a);
@@ -49,6 +49,8 @@ await d.getByRole('button', { name: 'Record contact' }).click(); await p.waitFor
 d = p.getByRole('dialog');
 await d.locator('textarea').fill('CM visited the member.'); await d.getByRole('button', { name: 'Save contact' }).click(); await p.waitForTimeout(1200);
 out('m2 practice ->', (await result(p)).split('\n')[0]);
+await next();
+const past = await pastVisitPractice(p); out('m2 past-visit practice ->', past.result, '| Start visit shown on a past visit:', past.startShown);
 await next();
 out('m2 q ->', await answer('Select Record contact with yesterday’s date'));
 await next();

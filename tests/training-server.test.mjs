@@ -108,7 +108,8 @@ function ideal(module, step, scenarioId, s) {
     case 'record-contact:1': return { ...contact(s, { method: 'phone', face_to_face: false }), schedule_done: true, visit: { started: false } };
     case 'record-contact:4': return { ...contact(s, { method: 'phone', face_to_face: false, njhmis_duration: s.duration }), visit: { started: false } };
     case 'calendar-visit:2': return { ...contact(s, { method: 'in_person' }), schedule_done: true, visit: { started: true, ended: true } };
-    case 'calendar-visit:4': return { ...contact(s, { method: 'in_person' }), visit: { started: false } };
+    case 'calendar-visit:3': return { ...contact(s, { method: 'in_person', face_to_face: true }), schedule_done: true, visit: { started: false } };
+    case 'calendar-visit:5': return { ...contact(s, { method: 'in_person' }), visit: { started: false } };
     case 'billing:1': return { member_id_filled: true, availity_before_billed: true, billing_status: 'Denied', in_window: true };
     case 'billing:4': return { member_id_filled: true, availity_before_billed: true, billing_status: 'Submitted', payment_status: 'Paid' };
     case 'hsp:1': return { selected: ['birth-certificate', 'trenton-2br', 'landlord-balance'] };
@@ -130,7 +131,7 @@ async function scenarioIdOf(db, attemptId) {
 }
 
 async function passModule(db, uid, moduleId) {
-  const [m] = (await db.query('select graded_steps from public.training_modules where module_id = $1', [moduleId])).rows;
+  const [m] = (await db.query('select graded_steps from public.training_modules where module_id = $1 and active', [moduleId])).rows;
   let last;
   for (const step of m.graded_steps) {
     const [{ start }] = await as(db, uid, 'select public.start_training_exercise($1, $2) as start', [moduleId, step]);
@@ -296,8 +297,9 @@ test('QA review opens only after the casework modules, and grants no new client 
 
 test('every scenario passes with correct work and fails each critical check', { skip }, async () => {
   const db = await setup();
-  const scenarios = (await db.query('select module_id, step, scenario_id, scenario, answer_key from public.training_scenarios')).rows;
-  assert.equal(scenarios.length, 26);
+  const scenarios = (await db.query(`select s.module_id, s.step, s.scenario_id, s.scenario, s.answer_key from public.training_scenarios s
+    join public.training_modules m on m.module_id = s.module_id and m.version = s.version where m.active`)).rows;
+  assert.equal(scenarios.length, 28);
   for (const sc of scenarios) {
     const good = ideal(sc.module_id, sc.step, sc.scenario_id, sc.scenario);
     for (const c of sc.answer_key.checks) {
@@ -541,7 +543,7 @@ test('graded steps in the database match the steps in the app', { skip }, async 
   });
   const { MODULES } = await import(`${out}?${Date.now()}`);
   const db = await setup();
-  const rows = (await db.query('select module_id, graded_steps from public.training_modules')).rows;
+  const rows = (await db.query('select module_id, graded_steps from public.training_modules where active')).rows;
   for (const m of MODULES) {
     const row = rows.find((r) => r.module_id === m.id);
     assert.ok(row, `${m.id} is in the database`);

@@ -208,8 +208,8 @@ export const HSP_MODULE: TrainingModule = {
         'Each goal is specific to this member’s own situation, measurable and dated.',
         'Each action says who does it. The member’s actions and the SCM’s actions are different.',
         'A goal appears once. Repeating a goal in another section does not cover that section.',
-        'Use only facts in the intake. Never add a diagnosis, history or household member that the intake does not show.',
-        'A fact the intake does not show is unsupported, not proven false. Ask the case manager to verify it, or remove it from the plan.',
+        'Use facts supported by the intake or verified before the HSP is approved.',
+        'If a fact is missing from the intake, mark it unsupported. Verify it or remove it. Do not assume it is false.',
         'A balance in the intake is supported. A monthly payment amount is a commitment: check it against what the member says they can pay, and confirm it with them. A payment above that amount needs revising.',
         'Set the housing target date before the deadline, and give the reason the intake supports. A few weeks to tour and apply and a week to follow up is a guide; an earlier date fits when the intake shows a unit is already identified.',
         'Cover the risk of losing housing, such as a voucher or lease that ends soon.',
@@ -233,7 +233,7 @@ export const HSP_MODULE: TrainingModule = {
                 { id: 'sud-treatment', label: 'Enroll in substance use treatment' },
                 { id: 'trenton-2br', label: 'Move into a 2-bedroom in Trenton before the motel voucher ends on 01/08/2027, or secure an extension by 01/02/2027' },
                 { id: 'generic-finances', label: 'Member will improve finances' },
-                { id: 'landlord-balance', label: 'Set up a payment plan for the $1,800 landlord balance by 02/28/2027' },
+                { id: 'landlord-balance', label: 'Set up a payment plan for the $1,800 landlord balance by 02/28/2027. The monthly amount is set once Dana confirms what she can pay.' },
                 { id: 'full-time-work', label: 'Find full-time work by 03/2027' },
                 { id: 'generic-appointments', label: 'Member will attend all appointments' },
               ],
@@ -330,8 +330,8 @@ function finalFields(items: Item[], issues: { id: string; label: string }[], rec
     const label = typeof item === 'string' ? item : item.label;
     const itemOptions = typeof item === 'string' ? correctRevise : item.options;
     const n = i + 1;
-    fields.push({ path: `items.${n}`, label: `${n}. ${label}`, options: itemOptions, ask: n === 1 ? 'Which items need correction?' : undefined });
-    fields.push({ path: `sources.${n}`, label: `${n}. Source`, options: SOURCES, ask: n === 1 ? 'What in the record supports that finding?' : undefined });
+    fields.push({ path: `items.${n}`, label: `${n}. ${label}`, options: itemOptions, ask: n === 1 ? 'Review each item. For items that need action, choose the source.' : undefined });
+    fields.push({ path: `sources.${n}`, label: `${n}. Source`, options: SOURCES, showWhen: { path: `items.${n}`, notIn: ['correct'] } });
   });
   fields.push(
     { path: 'request.issue', label: 'Issue', options: issues, ask: 'What would you ask the case manager to verify?' },
@@ -543,7 +543,7 @@ export const QA_MODULE: TrainingModule = {
     {
       kind: 'review',
       title: 'Final review',
-      task: 'Review both records. Mark each item, cite its source, write one correction request, rebuild the generic housing goal, and choose the follow-up for item 5.',
+      task: 'Compare the fictional contact records, notes, visit entries and HSP with their sources. For each item choose No issue, Ask to verify or Needs correction, and choose the source for each item that needs action. Do not decide whether a visit happened, or who met the member, from Start and End times or a calendar assignment. For an unrecorded timed visit, ask what happened first. Then write one correction request, rebuild the generic housing goal and choose the follow-up for item 5.',
       content: {
         'morgan-avery': {
           sources: [MORGAN, AVERY_INTAKE, AVERY_DRAFT],

@@ -21,6 +21,7 @@ export const PRACTICE = {
   casey: 'practice-casey',
   riley: 'practice-riley',
   sam: 'practice-sam',
+  robin: 'practice-robin',
   jordan: 'practice-jordan',
   avery: 'practice-avery',
 } as const;
@@ -160,15 +161,17 @@ export function recordContactScenario(trainee: Trainee): Tables {
   return db;
 }
 
-/** Report a visit from Calendar: one today, one that already happened. */
+/** Report a visit from Calendar: one today and two that already happened. */
 export function calendarVisitScenario(trainee: Trainee): Tables {
   const db = base(trainee, 'employee');
   const today = todayAgency();
   const riley = client(PRACTICE.riley, 'Riley', 'Placeholder', trainee, -45);
   const sam = client(PRACTICE.sam, 'Sam', 'Fictional', trainee, -80);
-  db.clients.push(riley, sam);
+  const robin = client(PRACTICE.robin, 'Robin', 'Mockup', trainee, -50);
+  db.clients.push(riley, sam, robin);
   db.calendar_events.push(
     scheduled('practice-event-today', riley, today, 11, 'in_person'),
+    scheduled('practice-event-robin', robin, addDays(today, -2), 15, 'in_person'),
     scheduled('practice-event-past', sam, lastTuesday(today), 13, 'in_person'),
   );
   return db;

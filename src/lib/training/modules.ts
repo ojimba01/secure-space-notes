@@ -68,6 +68,8 @@ export interface ReviewField {
   multi?: boolean;
   /** A heading shown above this field, such as a question the voice guide asks. */
   ask?: string;
+  /** Show this field only once the field at `path` has an answer outside `notIn`. */
+  showWhen?: { path: string; notIn: string[] };
 }
 
 export interface ReviewSource {
@@ -119,13 +121,13 @@ const recordContact: TrainingModule = {
   steps: [
     {
       kind: 'instruction',
-      title: 'Start visit and Record contact',
+      title: 'Record a contact',
       points: [
-        'Every client needs one in-person visit each 30-day cycle.',
-        'Record phone calls, emails and video too. They do not count as the in-person visit, so the client still needs one that cycle.',
-        'Start visit and End visit record the time and place of a visit while you are with the client.',
-        'Record contact saves what happened: the date, the contact method, the duration, who made the contact and the note. Every touchpoint needs Record contact.',
-        'Saving a contact does not file anything in NJHMIS. The contact goes into your weekly HMIS case log, which you download and file yourself.',
+        'Record every contact, including phone, email and video. These do not replace the in-person visit required in each 30-day cycle.',
+        'For an in-person visit, select Start visit when you arrive and End visit when you leave. Then record what happened with Record contact.',
+        'Start and End times alone are not a contact note.',
+        'Before you save, check the contact date, method, duration, person who made it, note and NJHMIS details.',
+        'Saving a contact does not file anything in NJHMIS. You download the weekly HMIS case log and file it yourself.',
       ],
     },
     {
@@ -135,15 +137,11 @@ const recordContact: TrainingModule = {
       hints: [
         'You start on My touchpoints, the screen you see after you sign in. Admins start on Clients: select Team touchpoints in the menu, then My cases.',
         'Find Casey Example and select Record contact.',
-        'Check that Contact made by shows your name.',
-        'Check the date is yesterday and the contact method is Phone.',
-        'Choose the Touchpoint type that fits the call, such as General check-in.',
-        'Set the duration: 0 in Hours and {duration} in Minutes.',
-        'Select Build note. Answer each question with the buttons that match what happened.',
-        'Select Generate note, read the note, then select Use this note.',
-        'Check Review NJHMIS details: Service Type, Location, Duration and Progress Note Type. Face-to-Face is No for a phone call.',
-        'Select Save contact.',
-        'Check that Casey Example’s call shows as done.',
+        'Confirm that Contact made by is you. Check that the date is yesterday and the contact method is Phone. Enter the call’s duration: 0 in Hours and {duration} in Minutes.',
+        'Select Build note. Choose only what happened, then select Generate note.',
+        'Read the note. Check “I reviewed this note and confirm that it accurately reflects the contact”, then select Use this note.',
+        'In Review NJHMIS details, check the values against the call. Face-to-Face must be No.',
+        'Select Save contact and confirm that the call shows as Completed.',
       ],
       screen: 'touchpoints',
       evidence: 'contact',
@@ -171,10 +169,10 @@ const recordContact: TrainingModule = {
 
 const calendarVisit: TrainingModule = {
   id: 'calendar-visit',
-  version: 1,
+  version: 2,
   title: 'Report a client visit from Calendar',
   responsibility: 'casework',
-  minutes: 8,
+  minutes: 10,
   steps: [
     {
       kind: 'instruction',
@@ -183,16 +181,16 @@ const calendarVisit: TrainingModule = {
         'Open Calendar and select today’s visit. Select Start visit when you arrive.',
         'Start visit records the time and asks your phone for your location. If location is off or cannot be found, the visit still starts and only the time is recorded.',
         'Select End visit when you leave. You can also end it from the bar at the bottom of any page.',
-        'Then select Record contact. The client and date are filled in. Check them, write or build the note, and save.',
+        'Then select Record contact. The client and date are filled in. Check them, build the note and save.',
       ],
     },
     {
       kind: 'instruction',
       title: 'A visit that already happened',
       points: [
-        'Start visit records the moment you press it, so it appears only on the visit’s own day.',
-        'For a visit that already happened, select it on Calendar, select Record contact, enter the date it happened and save.',
-        'Never start a visit after it is over.',
+        'For a visit that already happened, find its Calendar entry and select Record contact.',
+        'Enter the actual visit date, confirm In person, add the duration and note, then save.',
+        'Do not press Start visit afterward. It records the time you press it, not the time of the earlier visit.',
       ],
     },
     {
@@ -200,15 +198,34 @@ const calendarVisit: TrainingModule = {
       title: 'Practice: today’s visit',
       task: 'You are visiting Riley Placeholder today. Start the visit, end it, then record the contact with a note.',
       hints: [
-        'You start on the screen you see after you sign in. On a phone, open the menu with the button at the top left. In the menu, select Calendar.',
-        'Today’s visits are listed beside the month. If you do not see them, select Today.',
-        'Select today’s visit with Riley Placeholder.',
+        'In the menu, select Calendar. On a phone, open the menu first with the button at the top left.',
+        'Today’s appointments are listed under today’s date, beside the calendar on a computer and below it on a phone. Select the visit with Riley Placeholder.',
         'Select Start visit. In practice your location is never asked, so you see what happens when it is unavailable.',
         'Select End visit, here or on the bar at the bottom of the page.',
         'Select the visit again, then Record contact.',
-        'Check the client, the date and that the contact method is In person. Set the duration of the visit.',
-        'Build the note and select Save contact.',
-        'Check that the visit shows as done on Calendar.',
+        'Check the client, that the date is today and that the contact method is In person. Enter the duration of the visit.',
+        'Select Build note. Choose only what happened, then select Generate note.',
+        'Read the note. Check “I reviewed this note and confirm that it accurately reflects the contact”, then select Use this note.',
+        'In Review NJHMIS details, check the values against the visit. Face-to-Face must be Yes.',
+        'Select Save contact.',
+      ],
+      screen: 'calendar',
+      evidence: 'contact',
+    },
+    {
+      kind: 'practice',
+      title: 'Practice: a visit that already happened',
+      task: 'You visited Robin Mockup two days ago for {duration} minutes and did not use Start visit. Record the visit.',
+      hints: [
+        'In the menu, select Calendar. On a phone, open the menu first with the button at the top left.',
+        'Find the visit with Robin Mockup two days ago and select it. If it falls in last month, select Previous month first.',
+        'Select Record contact. Do not use Start visit for a visit that is over.',
+        'Check that the date is the day the visit happened and that the contact method is In person.',
+        'Enter the duration: {duration} minutes.',
+        'Select Build note. Choose only what happened, then select Generate note.',
+        'Read the note. Check “I reviewed this note and confirm that it accurately reflects the contact”, then select Use this note.',
+        'In Review NJHMIS details, check the values against the visit. Face-to-Face must be Yes.',
+        'Select Save contact.',
       ],
       screen: 'calendar',
       evidence: 'contact',
@@ -241,26 +258,24 @@ const billing: TrainingModule = {
       title: 'How a claim is billed',
       points: [
         'Bill now lists every claim due within 28 days of its last day to bill. A claim can be filed until 6 months after its cycle ends.',
-        'Check the claim. The member ID, dates of service, level of need and authorization number come from the client record. Fix any orange box first.',
-        'Before you copy a box, check it against its source: the client record, the authorization letter or the Payer list in Availity.',
-        'An orange box is missing or not confirmed. Fix it or check it before you copy anything from the claim.',
-        'Copy only the boxes you checked into Availity, and submit the claim there. The app does not send claims.',
-        'Come back and select Mark as billed. It records that you submitted the claim in Availity. It does not submit it.',
-        'When the health plan answers, open Waiting for payment and select Paid or Denied. A denied claim inside its filing window goes back to Bill now.',
+        'Check each claim field against its source before copying it: the client record, the authorization letter or the Payer list in Availity.',
+        'Resolve missing or unconfirmed fields first. They are shown in orange.',
+        'Submit the claim in Availity yourself. Mark as billed only records that submission in Clinical Notes. It does not submit the claim.',
+        'In training, use the Training only button “Pretend I submitted it in Availity” instead. Nothing goes to Availity.',
+        'When the health plan responds, open Waiting for payment and select Paid or Denied. A denied claim inside its filing window goes back to Bill now.',
       ],
     },
     {
       kind: 'practice',
       title: 'Practice: bill Jordan Sample’s claim',
-      task: 'Bill Jordan Sample’s claim, then record that the health plan denied it. In practice you never open Availity: the claim window has a “Pretend I submitted it in Availity” button marked Training only instead.',
+      task: 'Bill Jordan Sample’s claim, then record that the health plan denied it. Training never opens Availity and never submits a claim.',
       hints: [
-        'You start on the screen you see after you sign in. On a phone, open the menu with the button at the top left. In the menu, select Billing.',
+        'In the menu, select Billing. On a phone, open the menu first with the button at the top left.',
         'Find Jordan Sample under Bill now and open the claim.',
         'The member ID is missing. Enter A12345678 and select Save to client details.',
         'The Payer box is orange. Check it against the Payer list in Availity before you copy it.',
         'Check the dates of service, the level of need and the authorization number against the client record.',
-        'Select the copy buttons to see what you would paste into Availity.',
-        'Select “Pretend I submitted it in Availity” at the bottom of the claim window. It stands in for submitting in Availity.',
+        'At the bottom of the claim window, select the Training only button “Pretend I submitted it in Availity”. It stands in for submitting the claim in Availity.',
         'Select Mark as billed, then close the claim window.',
         'Open Waiting for payment and select Denied on Jordan Sample’s claim.',
         'Check that the claim is back under Bill now.',

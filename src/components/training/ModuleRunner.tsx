@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { SCENARIOS } from '@/lib/practice/scenarios';
 import { onSandboxChange, sandboxTables, startSandbox, stopSandbox, TRAINING_MARK, type Trainee } from '@/lib/practice/sandbox';
 import { fillIn, isGraded, type Exercise, type Instruction, type Question, type Review, type TrainingModule } from '@/lib/training/modules';
-import { EVIDENCE, getPath, setPath } from '@/lib/training/evidence';
+import { dropHidden, EVIDENCE, fieldShown, getPath, setPath } from '@/lib/training/evidence';
 import { savePosition, startExercise, submitExercise, type Attempt, type Grade, type ModuleProgress } from '@/lib/training/progress';
 
 const contactSupport = () => window.dispatchEvent(new Event('open-support'));
@@ -358,7 +358,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                   </div>
                 )}
                 <div className={cn('space-y-4', reviewContent.sources.length === 0 && 'lg:col-span-2')}>
-                  {reviewContent.fields.map((f) => (
+                  {reviewContent.fields.filter((f) => fieldShown(f, answers)).map((f) => (
                     <div key={f.path} className="space-y-1.5">
                       {f.ask && <p className="pt-2 text-base font-semibold">{f.ask}</p>}
                       <fieldset data-path={f.path} className="space-y-1.5" disabled={!!grade}>
@@ -375,7 +375,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                               aria-pressed={on}
                               onClick={() =>
                                 setAnswers((a) => {
-                                  if (!f.multi) return setPath(a, f.path, o.id);
+                                  if (!f.multi) return dropHidden(setPath(a, f.path, o.id), reviewContent.fields);
                                   const list = (Array.isArray(getPath(a, f.path)) ? getPath(a, f.path) : []) as string[];
                                   return setPath(a, f.path, on ? list.filter((x) => x !== o.id) : [...list, o.id]);
                                 })
@@ -415,27 +415,19 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
                 <p className="text-[15px] font-medium">{fillIn(exercise.task, scenario)}</p>
                 <ReadAloud text={[fillIn(exercise.task, scenario), ...exercise.hints.map((h) => fillIn(h, scenario))].join('. ')} />
                 {exercise.hints.length > 0 && (
-                  <ol className="list-decimal space-y-1.5 pl-5 text-sm">
-                    {exercise.hints.map((h) => <li key={h}>{fillIn(h, scenario)}</li>)}
-                  </ol>
+                  <div className="space-y-1.5">
+                    <h3 className="text-sm font-semibold">Guided steps</h3>
+                    <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+                      {exercise.hints.map((h) => <li key={h}>{fillIn(h, scenario)}</li>)}
+                    </ol>
+                  </div>
                 )}
-                {exercise.marks?.map((m) => (
-                  <Button
-                    key={m.id}
-                    variant="outline"
-                    className="w-full justify-start border-2 border-dashed border-violet-500 bg-violet-50 text-violet-900 hover:bg-violet-100"
-                    disabled={!!marks[m.id] || (!!m.until && !!sandboxTables() && m.until(sandboxTables()!))}
-                    onClick={() => setMarks((x) => ({ ...x, [m.id]: new Date().toISOString() }))}
-                  >
-                    {marks[m.id] ? (
-                      <CheckCircle2 className="mr-1.5 h-4 w-4 text-emerald-600" />
-                    ) : (
-                      <span className="mr-2 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-                        Training only
-                      </span>
-                    )}
-                    {m.label}
-                  </Button>
+                {/* The Training only button itself sits in the claim window; this only reports it. */}
+                {exercise.marks?.filter((m) => marks[m.id]).map((m) => (
+                  <p key={m.id} className="flex items-center gap-1.5 rounded-md border-2 border-dashed border-violet-500 bg-violet-50 px-3 py-2 text-sm text-violet-900">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    Training only: {m.label}
+                  </p>
                 ))}
                 {result}
                 {actions}

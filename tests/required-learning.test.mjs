@@ -154,8 +154,9 @@ test('practice text never says the app submits claims or sends to NJHMIS', () =>
 
 test('lessons say a phone contact is not the in-person visit, and to check orange boxes', () => {
   const text = JSON.stringify(m.MODULES.map((x) => x.steps));
-  assert.match(text, /do not count as the in-person visit/);
+  assert.match(text, /These do not replace the in-person visit required in each 30-day cycle/);
   assert.match(text, /does not count as the in-person visit/);
-  assert.match(text, /An orange box is missing or not confirmed/);
+  assert.match(text, /Resolve missing or unconfirmed fields first. They are shown in orange/);
+  assert.match(text, /Check each claim field against its source before copying it/);
   assert.doesNotMatch(text, /Copy each box into Availity/);
 });

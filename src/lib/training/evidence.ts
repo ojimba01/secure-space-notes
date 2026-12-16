@@ -5,6 +5,7 @@
 // database compares them with the answer key, which the browser never sees.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Tables } from '@/lib/practice/query';
+import type { ReviewField } from './modules';
 import { PRACTICE } from '@/lib/practice/scenarios';
 import { daysToFinalDeadline } from '@/lib/billing';
 
@@ -15,6 +16,7 @@ const EVENT_FOR: Record<string, string | undefined> = {
   casey: 'practice-event-casey',
   riley: 'practice-event-today',
   sam: 'practice-event-past',
+  robin: 'practice-event-robin',
 };
 
 export interface EvidenceContext {
@@ -78,4 +80,24 @@ export function setPath(target: Record<string, any>, path: string, value: unknow
 
 export function getPath(source: Record<string, any>, path: string): unknown {
   return path.split('.').reduce<any>((at, p) => (at == null ? undefined : at[p]), source);
+}
+
+/** Whether a review field is shown, given the answers so far. */
+export function fieldShown(f: ReviewField, answers: Record<string, any>): boolean {
+  if (!f.showWhen) return true;
+  const v = getPath(answers, f.showWhen.path);
+  return typeof v === 'string' && !f.showWhen.notIn.includes(v);
+}
+
+/** Remove answers to fields that are no longer shown, so they are not sent for grading. */
+export function dropHidden(answers: Record<string, any>, fields: ReviewField[]): Record<string, any> {
+  let out = answers;
+  for (const f of fields) {
+    if (fieldShown(f, out) || getPath(out, f.path) === undefined) continue;
+    const parts = f.path.split('.');
+    out = structuredClone(out);
+    const parent = getPath(out, parts.slice(0, -1).join('.')) as Record<string, any> | undefined;
+    if (parent) delete parent[parts[parts.length - 1]];
+  }
+  return out;
 }
