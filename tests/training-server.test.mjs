@@ -122,7 +122,9 @@ function ideal(module, step, scenarioId, s) {
     case 'qa-review:9': return { answers: { best: 'specific' } };
     case 'qa-review:11': return { answers: { sky: 'individual', 'duration-blank': 'process', 'generic-goals': 'training' } };
     case 'qa-review:12': return FINAL_QA[scenarioId];
-    default: return { choice: 1 }; // the questions
+    default:
+      if (module === 'hsp-guide') return { played_to_end: true, elapsed_seconds: 999 };
+      return { choice: 1 }; // the questions
   }
 }
 
@@ -136,6 +138,8 @@ async function passModule(db, uid, moduleId) {
   for (const step of m.graded_steps) {
     const [{ start }] = await as(db, uid, 'select public.start_training_exercise($1, $2) as start', [moduleId, step]);
     const sid = await scenarioIdOf(db, start.attempt_id);
+    // A narrated slide must be open as long as its recording: start it long enough ago.
+    if (moduleId === 'hsp-guide') await db.query(`update public.training_attempts set started_at = now() - interval '2 minutes' where id = $1`, [start.attempt_id]);
     const [{ r }] = await as(db, uid, 'select public.submit_training_exercise($1, $2) as r', [
       start.attempt_id, JSON.stringify(ideal(moduleId, step, sid, start.scenario)),
     ]);
@@ -155,10 +159,10 @@ test('assignments follow job responsibility', { skip }, async () => {
   const mods = async (uid) =>
     (await as(db, uid, 'select module_id from public.training_assigned_modules(auth.uid()) order by 1')).map((r) => r.module_id);
   assert.deepEqual(await mods(ids.superadmin), []);
-  assert.deepEqual(await mods(ids.staff), ['calendar-visit', 'hsp', 'record-contact']);
-  assert.deepEqual(await mods(ids.adminWithClients), ['billing', 'calendar-visit', 'hsp', 'record-contact']);
+  assert.deepEqual(await mods(ids.staff), ['calendar-visit', 'hsp', 'hsp-guide', 'record-contact']);
+  assert.deepEqual(await mods(ids.adminWithClients), ['billing', 'calendar-visit', 'hsp', 'hsp-guide', 'record-contact']);
   assert.deepEqual(await mods(ids.adminNoClients), ['billing']);
-  assert.deepEqual(await mods(ids.qa), ['billing', 'calendar-visit', 'hsp', 'qa-review', 'record-contact']);
+  assert.deepEqual(await mods(ids.qa), ['billing', 'calendar-visit', 'hsp', 'hsp-guide', 'qa-review', 'record-contact']);
 });
 
 test('with the lock off, or before the effective date, nothing is closed', { skip }, async () => {
@@ -275,6 +279,7 @@ test('passing every assigned module on the server opens client records', { skip 
   assert.equal(await clientCount(db, ids.staff), 0, 'still closed with modules left');
   await passModule(db, ids.staff, 'calendar-visit');
   await passModule(db, ids.staff, 'hsp');
+  await passModule(db, ids.staff, 'hsp-guide');
   assert.equal(await cleared(db, ids.staff), true);
   assert.equal(await clientCount(db, ids.staff), 2);
   assert.equal((await as(db, ids.staff, 'select public.client_count_for_me() as n'))[0].n, 2);
@@ -287,7 +292,7 @@ test('QA review opens only after the casework modules, and grants no new client 
   const db = await setup();
   await lockOn(db);
   await assert.rejects(as(db, ids.qa, `select public.start_training_exercise('qa-review', 1)`), /builds on first/);
-  for (const m of ['record-contact', 'calendar-visit', 'hsp', 'billing']) await passModule(db, ids.qa, m);
+  for (const m of ['record-contact', 'calendar-visit', 'hsp-guide', 'hsp', 'billing']) await passModule(db, ids.qa, m);
   assert.equal(await cleared(db, ids.qa), false, 'QA review is still required');
   await passModule(db, ids.qa, 'qa-review');
   assert.equal(await cleared(db, ids.qa), true);
@@ -299,7 +304,7 @@ test('every scenario passes with correct work and fails each critical check', { 
   const db = await setup();
   const scenarios = (await db.query(`select s.module_id, s.step, s.scenario_id, s.scenario, s.answer_key from public.training_scenarios s
     join public.training_modules m on m.module_id = s.module_id and m.version = s.version where m.active`)).rows;
-  assert.equal(scenarios.length, 28);
+  assert.equal(scenarios.length, 40);
   for (const sc of scenarios) {
     const good = ideal(sc.module_id, sc.step, sc.scenario_id, sc.scenario);
     for (const c of sc.answer_key.checks) {
@@ -467,7 +472,7 @@ test('repayment is checked against what the member says they can pay', { skip },
 
 test('QA final through the server: an unsupported fact overrides a passing score, and the retry changes records', { skip }, async () => {
   const db = await setup();
-  for (const m of ['record-contact', 'calendar-visit', 'hsp']) await passModule(db, ids.qa, m);
+  for (const m of ['record-contact', 'calendar-visit', 'hsp-guide', 'hsp']) await passModule(db, ids.qa, m);
   const [qa] = (await db.query(`select graded_steps from public.training_modules where module_id = 'qa-review'`)).rows;
   for (const step of qa.graded_steps.filter((s) => s !== 12)) {
     const [{ start }] = await as(db, ids.qa, 'select public.start_training_exercise($1, $2) as start', ['qa-review', step]);
@@ -551,4 +556,25 @@ test('graded steps in the database match the steps in the app', { skip }, async 
     assert.deepEqual(row.graded_steps, graded, m.id);
   }
   for (const r of rows) assert.ok(MODULES.some((m) => m.id === r.module_id), `${r.module_id} is in the app`);
+});
+
+test('a narrated slide passes only after the server has seen it open as long as its recording', { skip }, async () => {
+  const db = await setup();
+  const [{ start }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 0]);
+  // Straight away, even claiming a long listen, it does not pass: the server measures the time.
+  const [{ r: early }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [
+    start.attempt_id, JSON.stringify({ played_to_end: true, elapsed_seconds: 999 }),
+  ]);
+  assert.equal(early.passed, false);
+  assert.ok(early.missed.some((m) => m.id === 'time'));
+  const [{ start: again }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 0]);
+  await db.query(`update public.training_attempts set started_at = now() - make_interval(secs => $2::int + 1) where id = $1`, [again.attempt_id, again.scenario.seconds]);
+  const [{ r: late }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [
+    again.attempt_id, JSON.stringify({ played_to_end: true }),
+  ]);
+  assert.equal(late.passed, true);
+  // The next slide cannot be skipped to before this one passed.
+  const [{ start: s2 }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 1]);
+  const [{ r: noPlay }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [s2.attempt_id, JSON.stringify({})]);
+  assert.equal(noPlay.passed, false);
 });

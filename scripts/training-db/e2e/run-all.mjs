@@ -19,4 +19,6 @@ run('phone-a11y.mjs');
 run('zero-and-lock.mjs');
 // Lessons beside a test step, and Read aloud.
 await setup({ reset: true, lock_enabled: false }); run('lessons-read-aloud.mjs');
+// The narrated HSP guide: no skipping, no muting, a failed recording.
+await setup({ reset: true, lock_enabled: false }); run('hsp-guide.mjs');
 await setup({ reset: true, lock_enabled: false });

@@ -148,7 +148,7 @@ test('an account with zero modules gets no client data while the lock is on', { 
   // Taking No training off gives the casework modules back.
   await db.query(`delete from public.training_responsibilities where profile_id = '${prof.testUser}'`);
   const mods = await asUser(db, ids.testUser, 'select module_id from public.training_assigned_modules(auth.uid()) order by 1');
-  assert.deepEqual(mods.map((m) => m.module_id), ['calendar-visit', 'hsp', 'record-contact']);
+  assert.deepEqual(mods.map((m) => m.module_id), ['calendar-visit', 'hsp', 'hsp-guide', 'record-contact']);
   // Superadmins stay exempt with zero modules.
   assert.deepEqual(await asUser(db, ids.superadmin, 'select public.training_cleared(auth.uid()) c'), [{ c: true }]);
 });

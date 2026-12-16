@@ -78,6 +78,7 @@ export async function trainingDb(PGlite, people = '') {
   await db.exec(read('docs/required-learning-2027.sql'));
   await db.exec(read('docs/required-learning-2027-seed.sql'));
   await db.exec(read('docs/required-learning-2027-calendar-v2.sql'));
+  await db.exec(read('docs/required-learning-2027-hsp-guide.sql'));
   await db.exec(GRANTS);
   if (people) await db.exec(people);
   return db;

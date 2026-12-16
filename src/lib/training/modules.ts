@@ -15,6 +15,7 @@
 // only for the version it was earned on.
 import type { Tables } from '@/lib/practice/query';
 import { HSP_MODULE, QA_MODULE } from './content';
+import { HSP_GUIDE_SLIDES } from './hspGuide';
 
 export const PROGRAM = {
   id: 'required-learning-2027',
@@ -91,7 +92,23 @@ export interface Review {
   content: Record<string, ReviewContent>;
 }
 
-export type ModuleStep = Instruction | Exercise | Question | Review;
+/**
+ * A slide read aloud from recorded audio. Next opens only once the narration
+ * has played to the end; there is no mute, seek or skip. The server checks
+ * that the slide was open at least as long as its audio.
+ */
+export interface Slide {
+  kind: 'slide';
+  title: string;
+  /** The main points shown on the slide. */
+  points: string[];
+  /** What the audio says, shown as the transcript. */
+  narration: string;
+  /** The recording, under public/. */
+  audio: string;
+}
+
+export type ModuleStep = Instruction | Exercise | Question | Review | Slide;
 
 export interface TrainingModule {
   id: string;
@@ -306,13 +323,22 @@ const billing: TrainingModule = {
   ],
 };
 
-export const MODULES: TrainingModule[] = [recordContact, calendarVisit, HSP_MODULE, billing, QA_MODULE];
+const hspGuide: TrainingModule = {
+  id: 'hsp-guide',
+  version: 1,
+  title: 'Guide to completing the HSP',
+  responsibility: 'casework',
+  minutes: 7,
+  steps: HSP_GUIDE_SLIDES.map((s) => ({ kind: 'slide' as const, ...s })),
+};
+
+export const MODULES: TrainingModule[] = [recordContact, calendarVisit, hspGuide, HSP_MODULE, billing, QA_MODULE];
 
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id) ?? null;
 
 /** The modules a responsibility brings. The database decides; this mirrors it for display. */
 export const MODULES_FOR: Record<Responsibility, string[]> = {
-  casework: ['record-contact', 'calendar-visit', 'hsp'],
+  casework: ['record-contact', 'calendar-visit', 'hsp-guide', 'hsp'],
   billing: ['billing'],
   qa_review: ['qa-review'],
   none: [],

@@ -108,7 +108,7 @@ test('every admin bills, case managers and admins with clients do casework, supe
   assert.deepEqual(m.responsibilitiesFor(p(['admin'], 0), null), ['billing']);
   assert.deepEqual(m.responsibilitiesFor(p(['admin', 'employee'], 38), null), ['casework', 'billing']);
   assert.deepEqual(m.responsibilitiesFor(p(['superadmin'], 1), null), []);
-  assert.deepEqual(m.assignedModules(['casework']).map((x) => x.id), ['record-contact', 'calendar-visit', 'hsp']);
+  assert.deepEqual(m.assignedModules(['casework']).map((x) => x.id), ['record-contact', 'calendar-visit', 'hsp-guide', 'hsp']);
   assert.deepEqual(m.assignedModules(['billing']).map((x) => x.id), ['billing']);
   assert.deepEqual(m.assignedModules(['qa_review']).map((x) => x.id), ['qa-review']);
 });

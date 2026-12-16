@@ -12,12 +12,13 @@ import { BookOpen, CheckCircle2, CircleAlert, LifeBuoy, Pause, RotateCcw } from 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { ReadAloud } from '@/components/training/ReadAloud';
 import { PracticeApp } from '@/components/training/PracticeApp';
+import { SlideStep } from '@/components/training/SlideStep';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { SCENARIOS } from '@/lib/practice/scenarios';
 import { onSandboxChange, sandboxTables, startSandbox, stopSandbox, TRAINING_MARK, type Trainee } from '@/lib/practice/sandbox';
-import { fillIn, isGraded, type Exercise, type Instruction, type Question, type Review, type TrainingModule } from '@/lib/training/modules';
+import { fillIn, isGraded, type Exercise, type Instruction, type Question, type Review, type Slide, type TrainingModule } from '@/lib/training/modules';
 import { dropHidden, EVIDENCE, fieldShown, getPath, setPath } from '@/lib/training/evidence';
 import { savePosition, startExercise, submitExercise, type Attempt, type Grade, type ModuleProgress } from '@/lib/training/progress';
 
@@ -107,6 +108,8 @@ type Failure = { what: 'start' | 'check' | 'save'; message: string; retry: () =>
 export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExit }) => {
   // A replay of a passed module starts at the beginning.
   const [index, setIndex] = useState(() => (progress?.passed_at ? 0 : Math.min(progress?.current_step ?? 0, module.steps.length - 1)));
+  /** The furthest step reached; slides before it were already heard. */
+  const [furthest, setFurthest] = useState(() => (progress?.passed_at ? module.steps.length : progress?.current_step ?? 0));
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [grade, setGrade] = useState<Grade | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -118,6 +121,8 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
   const step = module.steps[index];
   const exercise = step.kind === 'practice' || step.kind === 'demonstration' ? (step as Exercise) : null;
   const review = step.kind === 'review' ? (step as Review) : null;
+  const slide = step.kind === 'slide' ? (step as Slide) : null;
+  const slideCount = module.steps.filter((s) => s.kind === 'slide').length;
   const last = index === module.steps.length - 1;
 
   // A fresh copy of the made-up records for every exercise and every retry.
@@ -177,6 +182,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
       const kept = await savePosition(module.id, next);
       setFailure(null);
       setIndex(kept);
+      setFurthest((f) => Math.max(f, kept));
       window.scrollTo({ top: 0 });
     } catch (e) {
       setFailure({ what: 'save', message: e instanceof Error ? e.message : String(e), retry: () => void goTo(next) });
@@ -280,7 +286,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
           <p className="text-xs font-medium text-slate-600">{position}</p>
           <h1 className="text-lg font-semibold md:truncate">{module.title}</h1>
         </div>
-        <Badge variant="secondary" className="bg-amber-100 text-amber-900">Practice: made-up records only</Badge>
+        {!slide && <Badge variant="secondary" className="bg-amber-100 text-amber-900">Practice: made-up records only</Badge>}
         {step.kind !== 'instruction' && <LessonsSheet module={module} upTo={index} />}
         <Button variant="outline" size="sm" onClick={contactSupport}>
           <LifeBuoy className="mr-1.5 h-4 w-4" /> Contact support
@@ -319,6 +325,34 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
               <div className="flex justify-between pt-2">
                 <Button variant="outline" disabled={index === 0 || busy} onClick={() => void goTo(index - 1)}>Back</Button>
                 <Button disabled={busy} onClick={() => void goTo(index + 1)}>Next</Button>
+              </div>
+            </main>
+          )}
+
+          {slide && (
+            <main className="mx-auto w-full max-w-4xl flex-1 space-y-5 p-4 pb-24 md:p-8">
+              <SlideStep
+                key={`${index}-${generation}`}
+                slide={slide}
+                number={module.steps.slice(0, index + 1).filter((s) => s.kind === 'slide').length}
+                total={slideCount}
+                heard={index < furthest}
+                onListened={(secs) => void check({ played_to_end: true, listened_seconds: secs })}
+                onLoadError={() => setFailure({ what: 'start', message: 'The narration did not load.', retry: () => { setFailure(null); setGeneration((g) => g + 1); } })}
+              />
+              {grade && !grade.passed && (
+                <>
+                  {result}
+                  <Button onClick={() => { void begin(); setGeneration((g) => g + 1); }} disabled={busy}>
+                    <RotateCcw className="mr-1.5 h-4 w-4" /> Listen again
+                  </Button>
+                </>
+              )}
+              <div className="flex justify-between gap-2">
+                <Button variant="outline" disabled={index === 0 || busy} onClick={() => void goTo(index - 1)}>Back</Button>
+                <Button disabled={busy || !(grade?.passed || index < furthest)} onClick={() => (last ? onExit() : void goTo(index + 1))}>
+                  {last ? 'Finish module' : 'Next'}
+                </Button>
               </div>
             </main>
           )}
