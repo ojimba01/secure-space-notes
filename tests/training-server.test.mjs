@@ -278,8 +278,8 @@ test('passing every assigned module on the server opens client records', { skip 
   await passModule(db, ids.staff, 'record-contact');
   assert.equal(await clientCount(db, ids.staff), 0, 'still closed with modules left');
   await passModule(db, ids.staff, 'calendar-visit');
-  await passModule(db, ids.staff, 'hsp');
   await passModule(db, ids.staff, 'hsp-guide');
+  await passModule(db, ids.staff, 'hsp');
   assert.equal(await cleared(db, ids.staff), true);
   assert.equal(await clientCount(db, ids.staff), 2);
   assert.equal((await as(db, ids.staff, 'select public.client_count_for_me() as n'))[0].n, 2);

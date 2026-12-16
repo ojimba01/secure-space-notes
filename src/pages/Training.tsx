@@ -149,6 +149,11 @@ export default function Training() {
               const p = progress.find((r) => r.user_id === me.trainee.userId && r.module_id === m.id && r.version === m.version);
               const passed = !!p?.passed_at;
               const started = !!p && !passed;
+              // A module that builds on others opens once those are passed (the server checks the same).
+              const waitingOn = isSuperadmin ? [] : (m.prerequisites ?? []).filter((pre) => {
+                const pm = MODULES.find((x) => x.id === pre);
+                return !progress.some((r) => r.user_id === me.trainee.userId && r.module_id === pre && r.version === pm?.version && r.passed_at);
+              });
               return (
                 <Card key={m.id}>
                   <CardContent className="flex flex-wrap items-center gap-4 p-5">
@@ -162,12 +167,14 @@ export default function Training() {
                       <Badge className="bg-emerald-100 text-emerald-800">
                         <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Completed {format(new Date(p!.passed_at!), 'MMM d, yyyy')}
                       </Badge>
+                    ) : waitingOn.length > 0 ? (
+                      <Badge variant="outline">Opens after {waitingOn.map((pre) => MODULES.find((x) => x.id === pre)?.title ?? pre).join(', ')}</Badge>
                     ) : started ? (
                       <Badge variant="secondary">In progress · step {p!.current_step + 1} of {m.steps.length}</Badge>
                     ) : (
                       <Badge variant="outline">Not started</Badge>
                     )}
-                    <Button onClick={() => setRunning(m)}>
+                    <Button onClick={() => setRunning(m)} disabled={!passed && waitingOn.length > 0}>
                       <PlayCircle className="mr-1.5 h-4 w-4" />
                       {passed ? 'Replay' : started ? 'Resume' : 'Start'}
                     </Button>

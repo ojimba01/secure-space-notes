@@ -1,6 +1,8 @@
 // HSP module: server grading of review steps, critical miss, new scenario after fail
 import { open } from './lib.mjs';
 import { answerReview } from './review.mjs';
+// The HSP module opens after the narrated guide; record the guide as passed (its own test is hsp-guide.mjs).
+await fetch('http://localhost:5198/__training/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pass: ['hsp-guide'] }) });
 const { b, p, errs } = await open('http://localhost:5198/training?as=staff&reminders=0');
 const out = (...a) => console.log(...a);
 const status = async () => (await p.locator('main [role=status]').last().innerText()).replace(/\n+/g, ' | ');

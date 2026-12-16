@@ -10,7 +10,8 @@
 //
 // POST /__training/rpc     { user, fn, args }        a training function
 // POST /__training/table   { user, table }           rows the person may read
-// POST /__training/setup   { lock_enabled, effective_date, reset, approve_all, outage }   test setup
+// POST /__training/setup   { lock_enabled, effective_date, reset, approve_all, outage, pass }   test setup
+//   pass: module ids to record as passed for the staff test user (to skip the 6-minute narrated guide)
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { asUser, trainingDb } from '../training-db/local.mjs';
@@ -110,6 +111,11 @@ export function trainingServer() {
             }
             if (input.reset) {
               await db.exec('delete from public.training_lock_log; update public.training_modules set scoring_approved_by = null, scoring_approved_at = null; update public.training_settings set lock_changed_by = null, lock_changed_at = null, lock_reason = null;');
+            }
+            for (const moduleId of Array.isArray(input.pass) ? input.pass : []) {
+              await db.query(`insert into public.training_progress (user_id, module_id, version, current_step, passed_at)
+                select $1, module_id, version, 0, now() from public.training_modules where module_id = $2 and active
+                on conflict (user_id, module_id, version) do update set passed_at = now()`, [PEOPLE['u-staff'].uuid, moduleId]);
             }
             if (input.approve_all) {
               await db.exec("update public.training_modules set scoring_approved_by = 'Test', scoring_approved_at = now()");

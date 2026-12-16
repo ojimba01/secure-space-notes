@@ -4,7 +4,8 @@
 import { open } from './lib.mjs';
 const out = (...a) => console.log(...a);
 const { b, p, errs } = await open('http://localhost:5198/training?as=staff&reminders=0');
-const card = p.locator('main').getByText('Guide to completing the HSP').locator('xpath=ancestor::*[.//button][1]');
+out('HSP module before the guide:', (await p.locator('main').getByText(/^Opens after/).allInnerTexts()).join(' | '), '| HSP Start enabled:', await p.locator('main').getByText('Write an individualized HSP', { exact: true }).locator('xpath=ancestor::*[.//button][1]').getByRole('button').isEnabled());
+const card = p.locator('main').getByText('Guide to completing the HSP', { exact: true }).locator('xpath=ancestor::*[.//button][1]');
 await card.getByRole('button', { name: /^(Start|Resume)$/ }).click(); await p.waitForTimeout(1500);
 const next = p.getByRole('button', { name: 'Next' });
 out('slide 1 title:', await p.locator('section[aria-label^="Slide"] h2').innerText());
@@ -15,6 +16,9 @@ const play = p.getByRole('button', { name: 'Play narration' });
 if (await play.count()) await play.click();
 await p.waitForTimeout(1500);
 out('playing:', await p.evaluate(() => !document.querySelector('audio').paused));
+out('transcript open:', await p.locator('section[aria-label="Transcript"]').isVisible());
+await p.waitForTimeout(4000);
+out('sentence marked as it is read:', await p.locator('section[aria-label="Transcript"] .bg-amber-100').innerText().catch(() => 'none'));
 // Jump to the end: does not count as listening.
 await p.evaluate(() => { const a = document.querySelector('audio'); a.currentTime = a.duration - 0.2; });
 await p.waitForTimeout(1500);
@@ -30,6 +34,10 @@ await p.waitForTimeout(2000);
 out('after listening, Next open:', await next.isEnabled(), '|', (await p.locator('main').innerText()).match(/Narration complete/)?.[0]);
 await p.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/hsp-guide-slide.png` });
 await next.click(); await p.waitForTimeout(1500);
+await p.waitForTimeout(12000);
+const box = p.locator('section[aria-label="Transcript"] > div');
+out('slide 2 transcript scrolled with the voice:', await box.evaluate((e) => e.scrollTop > 0), '| marked:', (await p.locator('section[aria-label="Transcript"] .bg-amber-100').innerText().catch(() => 'none')).slice(0, 60));
+await p.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/hsp-guide-transcript.png` });
 out('slide 2:', await p.locator('section[aria-label^="Slide"] h2').innerText(), '| Next open:', await next.isEnabled());
 // Back to slide 1: already heard, Next open without listening again.
 await p.getByRole('button', { name: 'Back' }).click(); await p.waitForTimeout(1500);
@@ -39,7 +47,7 @@ await next.click(); await p.waitForTimeout(1500);
 await p.route('**/slide-03.mp3', (r) => r.abort());
 await p.route('**/slide-02.mp3', (r) => r.abort());
 await p.reload(); await p.waitForTimeout(2500);
-const c2 = p.locator('main').getByText('Guide to completing the HSP').locator('xpath=ancestor::*[.//button][1]');
+const c2 = p.locator('main').getByText('Guide to completing the HSP', { exact: true }).locator('xpath=ancestor::*[.//button][1]');
 if (await c2.count()) { await c2.getByRole('button', { name: /^(Start|Resume)$/ }).click(); await p.waitForTimeout(2000); }
 out('load failure:', (await p.locator('body').innerText()).match(/This step did not load|narration did not load/)?.[0], '| Retry:', await p.getByRole('button', { name: 'Retry' }).count(), '| Contact support:', await p.getByRole('button', { name: 'Contact support' }).count(), '| Next:', await next.count() ? await next.isEnabled() : 'not shown');
 await p.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/hsp-guide-failed.png` });

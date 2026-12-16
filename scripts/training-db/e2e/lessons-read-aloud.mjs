@@ -3,6 +3,8 @@
 // says so when no sound starts.
 import { open } from './lib.mjs';
 import { answerReview } from './review.mjs';
+// The HSP module opens after the narrated guide; record the guide as passed.
+await fetch('http://localhost:5198/__training/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pass: ['hsp-guide'] }) });
 const out = (...a) => console.log(...a);
 for (const mode of ['works', 'silent']) {
   const { b, p, errs } = await open('http://localhost:5198/training?as=staff&reminders=0', {});

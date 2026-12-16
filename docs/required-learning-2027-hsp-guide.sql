@@ -9,7 +9,8 @@
 -- at least 95% as long as its recording. The server measures the time itself
 -- (elapsed_seconds), so a browser cannot claim it.
 --
--- The module goes to everyone with casework, like the other casework modules.
+-- The module goes to everyone with casework, like the other casework modules,
+-- and must be passed before "Write an individualized HSP".
 -- It starts without a recorded scoring approval, so the training lock cannot be
 -- switched on until approve_training_scoring('hsp-guide', 1, ...) is run.
 
@@ -148,6 +149,9 @@ insert into public.training_modules (module_id, version, title, responsibility, 
 on conflict (module_id, version) do update set
   title = excluded.title, responsibility = excluded.responsibility,
   prerequisites = excluded.prerequisites, graded_steps = excluded.graded_steps, active = true;
+
+-- "Write an individualized HSP" opens once the guide is passed (Misky, 12/16/2026).
+update public.training_modules set prerequisites = '{hsp-guide}' where module_id = 'hsp' and version = 1;
 
 delete from public.training_scenarios where module_id = 'hsp-guide' and version = 1;
 

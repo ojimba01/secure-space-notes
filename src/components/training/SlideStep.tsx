@@ -10,6 +10,18 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Slide } from '@/lib/training/modules';
 
+/** The narration in sentences, each with the share of the recording it takes (by length). */
+function timedSentences(text: string) {
+  const parts = text.split(/(?<=[.?!:])\s+/).filter(Boolean);
+  const total = parts.reduce((n, p) => n + p.length, 0) || 1;
+  let at = 0;
+  return parts.map((p) => {
+    const start = at / total;
+    at += p.length;
+    return { text: p, start, end: at / total };
+  });
+}
+
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 interface Props {
@@ -123,6 +135,16 @@ export const SlideStep: React.FC<Props> = ({ slide, number, total, onListened, h
 
   const left = Math.max(0, duration - played);
 
+  // The transcript follows the voice: the sentence being read is marked and kept in view.
+  const sentences = React.useMemo(() => timedSentences(slide.narration), [slide.narration]);
+  const share = duration ? played / duration : 0;
+  const current = played > 0 && !done ? sentences.findIndex((x) => share < x.end) : -1;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>(`[data-sentence="${current}"]`);
+    if (el && box.current) box.current.scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: 'smooth' });
+  }, [current]);
+
   return (
     <div className="space-y-4">
       <section aria-label={`Slide ${number} of ${total}`} className="flex min-h-[18rem] flex-col justify-center rounded-xl bg-slate-900 px-6 py-8 text-white shadow-sm md:aspect-video md:min-h-0 md:px-12">
@@ -190,10 +212,20 @@ export const SlideStep: React.FC<Props> = ({ slide, number, total, onListened, h
         </p>
       </div>
 
-      <details className="rounded-lg border bg-card p-3 text-[15px]">
-        <summary className="cursor-pointer font-medium">Transcript</summary>
-        <p className="mt-2 leading-relaxed">{slide.narration}</p>
-      </details>
+      <section aria-label="Transcript" className="rounded-lg border bg-card p-3">
+        <h3 className="text-sm font-semibold">Transcript</h3>
+        <div ref={box} className="relative mt-2 max-h-40 overflow-y-auto pr-1 text-[15px] leading-relaxed">
+          {sentences.map((x, i) => (
+            <span
+              key={i}
+              data-sentence={i}
+              className={i === current ? 'rounded bg-amber-100 font-medium text-foreground' : current >= 0 && i > current ? 'text-slate-500' : 'text-foreground'}
+            >
+              {x.text}{' '}
+            </span>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };

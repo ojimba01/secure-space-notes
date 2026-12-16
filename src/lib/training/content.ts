@@ -198,6 +198,7 @@ export const HSP_MODULE: TrainingModule = {
   version: 1,
   title: 'Write an individualized HSP',
   responsibility: 'casework',
+  prerequisites: ['hsp-guide'],
   minutes: 12,
   steps: [
     {
