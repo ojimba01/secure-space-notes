@@ -15,7 +15,7 @@
 // only for the version it was earned on.
 import type { Tables } from '@/lib/practice/query';
 import { HSP_MODULE, QA_MODULE } from './content';
-import { HSP_GUIDE_SLIDES } from './hspGuide';
+import { HSP_GUIDE_STEPS } from './hspGuide';
 
 export const PROGRAM = {
   id: 'required-learning-2027',
@@ -328,8 +328,8 @@ const hspGuide: TrainingModule = {
   version: 1,
   title: 'Guide to completing the HSP',
   responsibility: 'casework',
-  minutes: 7,
-  steps: HSP_GUIDE_SLIDES.map((s) => ({ kind: 'slide' as const, ...s })),
+  minutes: 8,
+  steps: HSP_GUIDE_STEPS,
 };
 
 export const MODULES: TrainingModule[] = [recordContact, calendarVisit, hspGuide, HSP_MODULE, billing, QA_MODULE];

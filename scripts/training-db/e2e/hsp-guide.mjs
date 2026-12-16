@@ -29,30 +29,38 @@ await p.waitForTimeout(1200);
 out('muted after a script mutes it:', await p.evaluate(() => { const a = document.querySelector('audio'); return a.muted || a.volume < 1; }));
 // Listen to the end.
 if (await p.getByRole('button', { name: /^(Play|Resume) narration$/ }).count()) await p.getByRole('button', { name: /^(Play|Resume) narration$/ }).click();
-await p.waitForFunction(() => document.querySelector('audio').ended, null, { timeout: 30000 });
+await p.waitForFunction(() => document.querySelector('audio').ended, null, { timeout: 60000 });
 await p.waitForTimeout(2000);
 out('after listening, Next open:', await next.isEnabled(), '|', (await p.locator('main').innerText()).match(/Narration complete/)?.[0]);
 await p.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/hsp-guide-slide.png` });
 await next.click(); await p.waitForTimeout(1500);
+out('question 1:', (await p.locator('main').innerText()).match(/Kai Example[^?]*\?/)?.[0]);
+out('Lessons button on the question:', await p.getByRole('button', { name: 'Lessons' }).count());
+await p.getByText('There is no deadline, because Kai has somewhere to stay', { exact: true }).click();
+await p.getByRole('button', { name: 'Check answer' }).click(); await p.waitForTimeout(1200);
+out('wrong answer ->', (await p.locator('main [role=status]').last().innerText()).replace(/\n+/g, ' | '));
+await p.getByRole('button', { name: 'Try again' }).click(); await p.waitForTimeout(1200);
+await p.getByText('02/28/2027, when the cousin’s lease ends', { exact: true }).click();
+await p.getByRole('button', { name: 'Check answer' }).click(); await p.waitForTimeout(1200);
+out('right answer ->', (await p.locator('main [role=status]').last().innerText()).split('\n')[0]);
+await p.getByRole('button', { name: 'Next' }).last().click(); await p.waitForTimeout(2000);
+out('lesson 2:', await p.locator('section[aria-label^="Slide"] h2').innerText(), '| Next open:', await next.isEnabled());
 await p.waitForTimeout(12000);
-const box = p.locator('section[aria-label="Transcript"] > div');
-out('slide 2 transcript scrolled with the voice:', await box.evaluate((e) => e.scrollTop > 0), '| marked:', (await p.locator('section[aria-label="Transcript"] .bg-amber-100').innerText().catch(() => 'none')).slice(0, 60));
+out('lesson 2 marked sentence:', (await p.locator('section[aria-label="Transcript"] .bg-amber-100').innerText().catch(() => 'none')).slice(0, 70));
 await p.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/hsp-guide-transcript.png` });
-out('slide 2:', await p.locator('section[aria-label^="Slide"] h2').innerText(), '| Next open:', await next.isEnabled());
-// Back to slide 1: already heard, Next open without listening again.
+// Back to lesson 1: already heard, Next open without listening again.
 await p.getByRole('button', { name: 'Back' }).click(); await p.waitForTimeout(1500);
-out('back on slide 1, Next open:', await next.isEnabled());
-await next.click(); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: 'Back' }).last().click(); await p.waitForTimeout(1500);
+out('back on lesson 1, Next open:', await next.isEnabled(), '|', await p.locator('section[aria-label^="Slide"] h2').innerText());
 // A recording that does not load.
-await p.route('**/slide-03.mp3', (r) => r.abort());
-await p.route('**/slide-02.mp3', (r) => r.abort());
+await p.route('**/slide-01.mp3', (r) => r.abort());
 await p.reload(); await p.waitForTimeout(2500);
 const c2 = p.locator('main').getByText('Guide to completing the HSP', { exact: true }).locator('xpath=ancestor::*[.//button][1]');
 if (await c2.count()) { await c2.getByRole('button', { name: /^(Start|Resume)$/ }).click(); await p.waitForTimeout(2000); }
 out('load failure:', (await p.locator('body').innerText()).match(/This step did not load|narration did not load/)?.[0], '| Retry:', await p.getByRole('button', { name: 'Retry' }).count(), '| Contact support:', await p.getByRole('button', { name: 'Contact support' }).count(), '| Next:', await next.count() ? await next.isEnabled() : 'not shown');
 await p.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/hsp-guide-failed.png` });
-await p.unroute('**/slide-02.mp3'); await p.unroute('**/slide-03.mp3');
+await p.unroute('**/slide-01.mp3');
 await p.getByRole('button', { name: 'Retry' }).first().click(); await p.waitForTimeout(2000);
 out('after Retry, slide:', await p.locator('section[aria-label^="Slide"] h2').innerText().catch(() => 'none'));
-out('ERR', errs.filter((e) => !/slide-0[23]\.mp3|ERR_FAILED/.test(e)).slice(0, 5));
+out('ERR', errs.filter((e) => !/slide-01\.mp3|ERR_FAILED/.test(e)).slice(0, 5));
 await b.close();

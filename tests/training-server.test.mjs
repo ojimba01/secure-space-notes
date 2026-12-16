@@ -123,7 +123,7 @@ function ideal(module, step, scenarioId, s) {
     case 'qa-review:11': return { answers: { sky: 'individual', 'duration-blank': 'process', 'generic-goals': 'training' } };
     case 'qa-review:12': return FINAL_QA[scenarioId];
     default:
-      if (module === 'hsp-guide') return { played_to_end: true, elapsed_seconds: 999 };
+      if (module === 'hsp-guide' && step % 2 === 0) return { played_to_end: true, elapsed_seconds: 999 };
       return { choice: 1 }; // the questions
   }
 }
@@ -139,7 +139,7 @@ async function passModule(db, uid, moduleId) {
     const [{ start }] = await as(db, uid, 'select public.start_training_exercise($1, $2) as start', [moduleId, step]);
     const sid = await scenarioIdOf(db, start.attempt_id);
     // A narrated slide must be open as long as its recording: start it long enough ago.
-    if (moduleId === 'hsp-guide') await db.query(`update public.training_attempts set started_at = now() - interval '2 minutes' where id = $1`, [start.attempt_id]);
+    if (moduleId === 'hsp-guide' && step % 2 === 0) await db.query(`update public.training_attempts set started_at = now() - interval '2 minutes' where id = $1`, [start.attempt_id]);
     const [{ r }] = await as(db, uid, 'select public.submit_training_exercise($1, $2) as r', [
       start.attempt_id, JSON.stringify(ideal(moduleId, step, sid, start.scenario)),
     ]);
@@ -304,7 +304,7 @@ test('every scenario passes with correct work and fails each critical check', { 
   const db = await setup();
   const scenarios = (await db.query(`select s.module_id, s.step, s.scenario_id, s.scenario, s.answer_key from public.training_scenarios s
     join public.training_modules m on m.module_id = s.module_id and m.version = s.version where m.active`)).rows;
-  assert.equal(scenarios.length, 40);
+  assert.equal(scenarios.length, 38);
   for (const sc of scenarios) {
     const good = ideal(sc.module_id, sc.step, sc.scenario_id, sc.scenario);
     for (const c of sc.answer_key.checks) {
@@ -573,8 +573,9 @@ test('a narrated slide passes only after the server has seen it open as long as 
     again.attempt_id, JSON.stringify({ played_to_end: true }),
   ]);
   assert.equal(late.passed, true);
-  // The next slide cannot be skipped to before this one passed.
-  const [{ start: s2 }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 1]);
-  const [{ r: noPlay }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [s2.attempt_id, JSON.stringify({})]);
-  assert.equal(noPlay.passed, false);
+  // The next lesson cannot be started before the question after this one is passed.
+  await assert.rejects(as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 2]));
+  const [{ start: q }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 1]);
+  const [{ r: wrong }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [q.attempt_id, JSON.stringify({ choice: 0 })]);
+  assert.equal(wrong.passed, false);
 });

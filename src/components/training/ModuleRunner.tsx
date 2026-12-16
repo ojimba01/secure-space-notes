@@ -65,7 +65,11 @@ const LoadFailed: React.FC<{ message: string; onRetry: () => void }> = ({ messag
 
 /** The module's lessons, open beside any step without leaving it. */
 const LessonsSheet: React.FC<{ module: TrainingModule; upTo: number }> = ({ module, upTo }) => {
-  const lessons = module.steps.slice(0, upTo + 1).filter((s): s is Instruction => s.kind === 'instruction');
+  // Lessons so far: written lessons, and narrated slides (with what the voice said).
+  const lessons = module.steps
+    .slice(0, upTo + 1)
+    .filter((s): s is Instruction | Slide => s.kind === 'instruction' || s.kind === 'slide')
+    .map((l) => ({ title: l.title, points: l.kind === 'slide' ? [l.narration] : l.points }));
   if (lessons.length === 0) return null;
   const text = lessons.map((l) => [l.title, ...l.points].join('. ')).join('. ');
   return (
@@ -287,7 +291,7 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
           <h1 className="text-lg font-semibold md:truncate">{module.title}</h1>
         </div>
         {!slide && <Badge variant="secondary" className="bg-amber-100 text-amber-900">Practice: made-up records only</Badge>}
-        {step.kind !== 'instruction' && <LessonsSheet module={module} upTo={index} />}
+        {step.kind !== 'instruction' && step.kind !== 'slide' && <LessonsSheet module={module} upTo={index} />}
         <Button variant="outline" size="sm" onClick={contactSupport}>
           <LifeBuoy className="mr-1.5 h-4 w-4" /> Contact support
         </Button>
@@ -364,7 +368,10 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
               </div>
               <QuestionStep q={step} answer={choice} locked={!!grade} onAnswer={setChoice} />
               {result}
-              {actions}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                {actions}
+                {index > 0 && <Button variant="outline" disabled={busy} onClick={() => void goTo(index - 1)}>Back</Button>}
+              </div>
             </main>
           )}
 

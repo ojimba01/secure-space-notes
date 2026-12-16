@@ -2,12 +2,13 @@
 -- DRAFT, NOT RUN. Needs Misky's approval before it is applied to the live database.
 -- Run after required-learning-2027-seed.sql.
 --
--- Shade's "Guide to Completing HSP-Member Care Plan" is read aloud, one slide at
--- a time (src/lib/training/hspGuide.ts, audio in public/training/hsp-guide/).
--- Every slide is a graded step. It passes when the browser reports the
--- narration played to the end AND the server measures that the slide was open
--- at least 95% as long as its recording. The server measures the time itself
--- (elapsed_seconds), so a browser cannot claim it.
+-- Five short narrated lessons built from Shade's "Guide to Completing HSP-Member
+-- Care Plan" (src/lib/training/hspGuide.ts, audio in public/training/hsp-guide/),
+-- each followed by one question about a fictional member, Kai Example.
+-- A lesson passes when the browser reports the narration played to the end AND
+-- the server measures that it was open at least 95% as long as its recording.
+-- The server measures the time itself (elapsed_seconds), so a browser cannot
+-- claim it. Each question passes on the right answer.
 --
 -- The module goes to everyone with casework, like the other casework modules,
 -- and must be passed before "Write an individualized HSP".
@@ -145,7 +146,7 @@ begin
 end $$;
 
 insert into public.training_modules (module_id, version, title, responsibility, prerequisites, graded_steps, active) values
-  ('hsp-guide', 1, 'Guide to completing the HSP', 'casework', '{}', '{0,1,2,3,4,5,6,7,8,9,10,11}', true)
+  ('hsp-guide', 1, 'Guide to completing the HSP', 'casework', '{}', '{0,1,2,3,4,5,6,7,8,9}', true)
 on conflict (module_id, version) do update set
   title = excluded.title, responsibility = excluded.responsibility,
   prerequisites = excluded.prerequisites, graded_steps = excluded.graded_steps, active = true;
@@ -155,17 +156,16 @@ update public.training_modules set prerequisites = '{hsp-guide}' where module_id
 
 delete from public.training_scenarios where module_id = 'hsp-guide' and version = 1;
 
--- seconds = 95% of each recording's length (public/training/hsp-guide/durations.json).
+-- Lessons (even steps): seconds = 95% of each recording (public/training/hsp-guide/durations.json).
+-- Questions (odd steps): the right answer is the second option.
 insert into public.training_scenarios (module_id, version, step, scenario_id, scenario, answer_key) values
-('hsp-guide', 1, 0, 'slide-01', '{"seconds": 10}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 1, 'slide-02', '{"seconds": 17}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 2, 'slide-03', '{"seconds": 19}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 3, 'slide-04', '{"seconds": 22}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 4, 'slide-05', '{"seconds": 21}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 5, 'slide-06', '{"seconds": 16}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 6, 'slide-07', '{"seconds": 13}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 7, 'slide-08', '{"seconds": 18}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 8, 'slide-09', '{"seconds": 31}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 9, 'slide-10', '{"seconds": 41}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 10, 'slide-11', '{"seconds": 62}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 11, 'slide-12', '{"seconds": 71}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the slide''s narration to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The slide was open for less time than its narration. Listen to it again."}]}');
+('hsp-guide', 1, 0, 'lesson-1', '{"seconds": 28}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
+('hsp-guide', 1, 1, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "The deadline is when Kai''s current housing ends: the cousin''s lease, 02/28/2027."}]}'),
+('hsp-guide', 1, 2, 'lesson-2', '{"seconds": 32}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
+('hsp-guide', 1, 3, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "A reported balance can go in the plan. A monthly amount needs Kai''s stated ability to pay and confirmation."}]}'),
+('hsp-guide', 1, 4, 'lesson-3', '{"seconds": 24}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
+('hsp-guide', 1, 5, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "A fact the intake does not show is unverified, not false. Verify it with Kai or remove it."}]}'),
+('hsp-guide', 1, 6, 'lesson-4', '{"seconds": 46}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
+('hsp-guide', 1, 7, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Each action has one owner and one step you can see happen. Working together is not an action."}]}'),
+('hsp-guide', 1, 8, 'lesson-5', '{"seconds": 25}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
+('hsp-guide', 1, 9, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Do not repeat an action under different goals. Write a specific action for each goal."}]}');
