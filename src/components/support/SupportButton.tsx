@@ -37,7 +37,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/components/AuthProvider';
 import { ScreenshotMarkup } from '@/components/support/ScreenshotMarkup';
-import { TicketThread } from '@/components/support/TicketThread';
+import { Attachments, TicketThread } from '@/components/support/TicketThread';
 import {
   hasNewReply,
   newlyResolved,
@@ -50,6 +50,7 @@ import {
   uploadAttachment,
   type Attachment,
   type Ticket,
+  type TicketMessage,
   ticketTitle,
 } from '@/lib/support';
 
@@ -164,7 +165,7 @@ export const SupportButton: React.FC = () => {
     window.addEventListener('support:open', show);
     return () => window.removeEventListener('support:open', show);
   }, [refresh]);
-  const [replyNotice, setReplyNotice] = useState<{ ticket: Ticket; messages: string[] } | null>(null);
+  const [replyNotice, setReplyNotice] = useState<{ ticket: Ticket; messages: TicketMessage[] } | null>(null);
   // The latest copy, so a follow-up status that lands just after the reply still shows.
   const noticeTicket = replyNotice ? tickets.find((t) => t.id === replyNotice.ticket.id) ?? replyNotice.ticket : null;
   const followUp = noticeTicket?.status === 'action_required';
@@ -192,7 +193,7 @@ export const SupportButton: React.FC = () => {
     let cancelled = false;
     (async () => {
       const msgs = await loadMessages(t.id);
-      const unreadReplies = msgs.filter((m) => m.from_support && m.created_at > t.requester_seen_at).map((m) => m.body);
+      const unreadReplies = msgs.filter((m) => m.from_support && m.created_at > t.requester_seen_at);
       if (!cancelled && unreadReplies.length) setReplyNotice({ ticket: t, messages: unreadReplies });
     })();
     return () => {
@@ -358,7 +359,7 @@ export const SupportButton: React.FC = () => {
           }
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className={replyNotice?.messages.some((m) => m.attachments.length) ? 'max-w-2xl' : 'max-w-md'}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <MessageCircle className="h-5 w-5 text-primary" />
@@ -371,10 +372,11 @@ export const SupportButton: React.FC = () => {
             <DialogDescription>About: {replyNotice ? ticketTitle(replyNotice.ticket) : ''}</DialogDescription>
           </DialogHeader>
           <div className="max-h-[50vh] space-y-2 overflow-y-auto">
-            {replyNotice?.messages.map((body, i) => (
-              <p key={i} className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-sm">
-                {body}
-              </p>
+            {replyNotice?.messages.map((m) => (
+              <div key={m.id} className="rounded-md border bg-muted/40 p-3">
+                <p className="whitespace-pre-wrap text-sm">{m.body}</p>
+                <Attachments items={m.attachments} large />
+              </div>
             ))}
           </div>
           {replyNotice && noticeTicket && followUp && (

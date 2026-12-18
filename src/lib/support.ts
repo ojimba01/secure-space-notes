@@ -2,6 +2,7 @@
 // answered on the Support tickets page.
 import { supabase } from '@/integrations/supabase/client';
 import type { Diagnostic } from '@/lib/errorMessages';
+import { GUIDES } from '@/lib/helpGuides';
 
 // The tables are newer than the generated types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,6 +91,23 @@ export async function uploadAttachment(
 }
 
 /** Email support about a new ticket or a reply. Failing to email never fails the ticket. */
+/** The author written on the support assistant's automatic replies (supabase/functions/support-answer). */
+export const SUPPORT_ASSISTANT = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * Lets the support assistant answer a new request with the Help guide steps
+ * and their circled screenshots. It replies only when a guide fits; the
+ * function picks which guides this person can see.
+ */
+export async function askSupportAssistant(ticketId: string): Promise<void> {
+  try {
+    const guides = GUIDES.map((g) => ({ id: g.id, title: g.title, audience: g.audience, steps: g.steps }));
+    await supabase.functions.invoke('support-answer', { body: { ticketId, guides } });
+  } catch {
+    // Support answers as before.
+  }
+}
+
 export async function notifySupport(ticketId: string, messageId?: string): Promise<void> {
   try {
     await supabase.functions.invoke('support-notify', { body: { ticketId, messageId } });
@@ -134,6 +152,7 @@ export async function openTicket(
   const { data, error } = result;
   if (error) throw error;
   void notifySupport(data.id);
+  void askSupportAssistant(data.id);
   return data as Ticket;
 }
 
