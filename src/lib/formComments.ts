@@ -79,7 +79,7 @@ export interface TrackedChange {
 
 export interface AppNotification {
   id: string;
-  kind: 'form_comment' | 'form_corrected' | 'intake_assigned' | 'form_submitted' | 'call_reminder';
+  kind: 'form_comment' | 'form_corrected' | 'intake_assigned' | 'form_submitted' | 'call_reminder' | 'staff_message';
   title: string;
   body: string | null;
   client_id: string | null;
@@ -87,7 +87,8 @@ export interface AppNotification {
   created_at: string;
   read_at: string | null;
   /** For form_corrected: every answer changed, before and after. */
-  details: { changes?: TrackedChange[] } | null;
+  /** For staff_message: the message, picture and sender (src/lib/staffMessages.ts). */
+  details: { changes?: TrackedChange[]; message_id?: string; text?: string; image_path?: string | null; sender_name?: string } | null;
 }
 
 // Newer than the generated types.

@@ -161,6 +161,9 @@ function trainingFrom(table: string) {
   return builder;
 }
 const baseFrom = makeFrom(db, log);
+/** Files uploaded this visit, so a picture just attached can be shown. */
+const uploads = new Map<string, string>();
+(window as any).__helpUploads = uploads;
 
 export const supabase: any = {
   from: (table: string) => (TRAINING_TABLES.has(table) ? trainingFrom(table) : baseFrom(table)),
@@ -206,9 +209,19 @@ export const supabase: any = {
         }
         return { data: blankPdf(), error: null };
       },
-      upload: () => Promise.resolve({ data: { path: 'x' }, error: null }),
+      upload: (path: string, blob: Blob) => {
+        uploads.set(`${bucket}/${path}`, URL.createObjectURL(blob));
+        return Promise.resolve({ data: { path }, error: null });
+      },
       createSignedUrl: (path: string) =>
-        Promise.resolve({ data: { signedUrl: bucket === 'signatures' || bucket === 'support-attachments' ? signaturePng(path) : 'about:blank' }, error: null }),
+        Promise.resolve({
+          data: {
+            signedUrl:
+              uploads.get(`${bucket}/${path}`) ??
+              (bucket === 'signatures' || bucket === 'support-attachments' ? signaturePng(path) : 'about:blank'),
+          },
+          error: null,
+        }),
       getPublicUrl: () => ({ data: { publicUrl: 'about:blank' } }),
       list: () => Promise.resolve({ data: [], error: null }),
       remove: () => Promise.resolve({ data: [], error: null }),

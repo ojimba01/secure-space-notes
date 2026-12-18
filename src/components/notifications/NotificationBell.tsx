@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
-import { Bell, MessageSquareWarning, PencilLine, PhoneCall } from 'lucide-react';
+import { Bell, Megaphone, MessageSquareWarning, PencilLine, PhoneCall } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
@@ -85,7 +85,7 @@ export const NotificationBell: React.FC<{ className?: string }> = ({ className }
             <p className="p-6 text-center text-sm text-muted-foreground">No notifications.</p>
           ) : (
             items.map((n) => {
-              const Icon = n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' || n.kind === 'call_reminder' ? PhoneCall : MessageSquareWarning;
+              const Icon = n.kind === 'staff_message' ? Megaphone : n.kind === 'form_corrected' ? PencilLine : n.kind === 'intake_assigned' || n.kind === 'call_reminder' ? PhoneCall : MessageSquareWarning;
               return (
                 <button
                   key={n.id}
@@ -93,7 +93,7 @@ export const NotificationBell: React.FC<{ className?: string }> = ({ className }
                   onClick={() => openItem(n)}
                   className={`flex w-full gap-3 border-b px-4 py-3 text-left last:border-0 hover:bg-muted/50 ${n.read_at ? '' : 'bg-amber-50/60'}`}
                 >
-                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${n.kind === 'form_corrected' ? 'text-primary' : 'text-amber-700'}`} />
+                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${n.kind === 'form_corrected' || n.kind === 'staff_message' ? 'text-primary' : 'text-amber-700'}`} />
                   <span className="min-w-0">
                     <span className={`block text-sm ${n.read_at ? '' : 'font-semibold'}`}>{n.title}</span>
                     {n.body && <span className="block text-sm text-muted-foreground">{n.body}</span>}
