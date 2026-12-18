@@ -242,7 +242,7 @@ export function hmisValue(
     case 'veteran':
       return yesNo(intake?.veteran);
     case 'pregnant':
-      return yesNo(intake?.pregnant);
+      return ({ yes: 'Yes', no: 'No', na: 'N/A' } as Record<string, string>)[intake?.pregnant ?? ''] ?? yesNo(intake?.pregnant);
     case 'domesticViolence':
       return yesNo(intake?.domestic_violence_victim);
     case 'hiv':

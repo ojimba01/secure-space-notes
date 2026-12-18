@@ -35,6 +35,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { BillingClient } from '@/hooks/useBilling';
 import { todayAgency, type BillingCycle } from '@/lib/billing';
 import { isPracticing, PRACTICE_MESSAGE } from '@/lib/practiceMode';
+import { isSandboxActive, TRAINING_MARK } from '@/lib/practice/sandbox';
 import { fetchClientAuthorizations, type ClientAuthorization } from '@/lib/authorizations';
 import {
   AGENCY_DIAGNOSIS_CODES,
@@ -839,6 +840,24 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
             <Button variant="outline" onClick={saveToClient} disabled={savingClient}>
               {savingClient ? 'Saving…' : 'Save to client details'}
             </Button>
+            {selected && selected.cycle.billing_status !== 'Submitted' && (
+              <p className="basis-full text-sm font-medium text-foreground sm:order-first sm:mr-auto sm:basis-auto">
+                Mark as billed does not submit the claim. Submit it in Availity first.
+              </p>
+            )}
+            {/* Training never opens Availity: this stands in for submitting there. */}
+            {isSandboxActive() && selected && selected.cycle.billing_status !== 'Submitted' && (
+              <Button
+                variant="outline"
+                className="border-2 border-dashed border-violet-500 bg-violet-50 text-violet-900 hover:bg-violet-100"
+                onClick={() => window.dispatchEvent(new CustomEvent(TRAINING_MARK, { detail: 'availity' }))}
+              >
+                <span className="mr-2 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                  Training only
+                </span>
+                Pretend I submitted it in Availity
+              </Button>
+            )}
             {sheet && selected && selected.cycle.billing_status !== 'Submitted' && (
               <Button onClick={markSubmitted} disabled={markingSubmitted}>
                 {markingSubmitted ? 'Saving…' : 'Mark as billed'}

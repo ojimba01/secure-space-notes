@@ -115,3 +115,12 @@ test('the prefixes and the template agree on how many rows there are', async () 
     .filter((n) => /^member_\d+_name$/.test(n));
   assert.equal(onForm.length, INTAKE_HOUSEHOLD_PREFIXES.length);
 });
+
+// The pregnant column only accepts yes, no and na. A capitalised answer made
+// every completed intake that answered question 43 fail to save its details.
+test('question 43 is stored in the values the database accepts', () => {
+  for (const [box, stored] of [['Yes', 'yes'], ['No', 'no'], ['N_A', 'na']]) {
+    const { draft } = intakeDraftFromPdfFields({ pregnant: box });
+    assert.equal(draft.pregnant, stored);
+  }
+});

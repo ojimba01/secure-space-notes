@@ -472,7 +472,8 @@ export const INTAKE_CHOICE_VALUES: Record<string, Record<string, string>> = {
     '3_Bedrooms': '3 bedrooms',
     '4__Bedrooms': '4+ bedrooms',
   },
-  pregnant: { Yes: 'Yes', No: 'No', N_A: 'N/A' },
+  // The column accepts only these three values (client_intakes_pregnant_check).
+  pregnant: { Yes: 'yes', No: 'no', N_A: 'na' },
 };
 
 /** Columns typed boolean in the database. Yes/No radios; anything else is null. */

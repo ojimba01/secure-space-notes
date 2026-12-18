@@ -16,6 +16,7 @@
 // Microsoft 365 account, so that name lands somewhere the agency controls --
 // which is the assumption this whole feed rests on.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { isTrainingCleared } from '../_shared/training.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -189,18 +190,22 @@ Deno.serve(async (req) => {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('first_name, last_name, active')
+    .select('user_id, first_name, last_name, active')
     .eq('id', sub.profile_id)
     .maybeSingle();
 
   // A deactivated account keeps no live feed.
   if (!profile?.active) return new Response('Not found', { status: 404 });
 
+  // Until the person passes their required training the feed keeps working
+  // but carries no events, so no client name leaves through it.
+  const cleared = await isTrainingCleared(supabase, profile.user_id);
+
   const now = new Date();
   const from = addDays(now, -DAYS_BACK).toISOString();
   const to = addDays(now, DAYS_AHEAD).toISOString();
 
-  const { data, error } = await supabase
+  const { data, error } = !cleared ? { data: [], error: null } : await supabase
     .from('calendar_events')
     .select(
       'id, title, description, event_type, status, modality, start_time, end_time, client_id,' +

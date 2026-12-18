@@ -13,7 +13,19 @@
 // answers with an error saying nothing was saved, which the screens already
 // show. Reads are untouched. A few writes about the person themselves still go
 // through, so announcements, the tour and Support keep working.
+//
+// A training exercise goes further (src/lib/practice/sandbox.ts): every read
+// and write goes to made-up records held in the tab, server functions other
+// than Support are answered there, and the device's location is never asked.
 import { supabase } from '@/integrations/supabase/client';
+import {
+  isSandboxActive,
+  sandboxClient,
+  TRAINING_RPCS,
+  SANDBOX_PASSTHROUGH,
+  SANDBOX_PASSTHROUGH_BUCKETS,
+  SANDBOX_PASSTHROUGH_FUNCTIONS,
+} from '@/lib/practice/sandbox';
 
 const reasons = new Set<'walkthrough' | 'switch'>();
 const listeners = new Set<() => void>();
@@ -27,6 +39,9 @@ const ALWAYS_ALLOWED = new Set([
   'user_onboarding',
   'support_tickets',
   'support_ticket_messages',
+  // Training progress is the person's own record, saved while they practise.
+  'training_progress',
+  'training_responsibilities',
 ]);
 /** Database functions that only read. */
 const READ_ONLY_FUNCTIONS = new Set([
@@ -44,8 +59,11 @@ const WRITES = new Set(['insert', 'update', 'upsert', 'delete']);
 const STORAGE_WRITES = new Set(['upload', 'update', 'remove', 'move', 'copy']);
 
 export function isPracticing(): boolean {
-  return reasons.size > 0;
+  return reasons.size > 0 || isSandboxActive();
 }
+
+/** Server functions a walkthrough may still call: Support and the Help assistant. */
+const PRACTICE_FUNCTIONS = new Set(['support-notify', 'help-assistant']);
 
 export function practiceReasons(): ReadonlySet<'walkthrough' | 'switch'> {
   return reasons;
@@ -93,6 +111,7 @@ export function installPracticeGuard(): void {
 
   const from = client.from.bind(client);
   client.from = (table: string) => {
+    if (isSandboxActive() && !SANDBOX_PASSTHROUGH.has(table)) return sandboxClient.from(table);
     const builder = from(table);
     if (ALWAYS_ALLOWED.has(table)) return builder;
     return new Proxy(builder, {
@@ -107,11 +126,30 @@ export function installPracticeGuard(): void {
   };
 
   const rpc = client.rpc.bind(client);
-  client.rpc = (fn: string, ...args: unknown[]) =>
-    isPracticing() && !READ_ONLY_FUNCTIONS.has(fn) ? blockedQuery() : rpc(fn, ...args);
+  client.rpc = (fn: string, ...args: unknown[]) => {
+    if (TRAINING_RPCS.has(fn)) return rpc(fn, ...args);
+    if (isSandboxActive()) return sandboxClient.rpc(fn, args[0]);
+    return isPracticing() && !READ_ONLY_FUNCTIONS.has(fn) ? blockedQuery() : rpc(fn, ...args);
+  };
+
+  // Server functions send things out (AI wording, email), so practice stops
+  // them too, apart from Support and the Help assistant.
+  const invoke = client.functions.invoke.bind(client.functions);
+  client.functions.invoke = (fn: string, ...args: unknown[]) => {
+    if (isSandboxActive() && !SANDBOX_PASSTHROUGH_FUNCTIONS.has(fn)) return sandboxClient.invoke(fn);
+    if (isPracticing() && !PRACTICE_FUNCTIONS.has(fn)) return Promise.resolve(blockedResult());
+    return invoke(fn, ...args);
+  };
+
+  // Live updates from the real database would mix real records into practice.
+  const channel = client.channel.bind(client);
+  client.channel = (...args: unknown[]) => (isSandboxActive() ? sandboxClient.channel() : channel(...args));
+  const removeChannel = client.removeChannel.bind(client);
+  client.removeChannel = (ch: { __sandbox?: boolean }) => (ch?.__sandbox ? Promise.resolve('ok') : removeChannel(ch));
 
   const storageFrom = client.storage.from.bind(client.storage);
   client.storage.from = (bucket: string) => {
+    if (isSandboxActive() && !SANDBOX_PASSTHROUGH_BUCKETS.has(bucket)) return sandboxClient.storage(bucket);
     const api = storageFrom(bucket);
     if (bucket === 'support-attachments') return api;
     return new Proxy(api, {

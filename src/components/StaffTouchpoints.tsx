@@ -94,7 +94,9 @@ export const StaffTouchpoints: React.FC<Props> = ({ onOpenClient }) => {
       levelOfNeed: t.level_of_need,
       locked: true,
       calendarEventId: t.id,
-      date: daysBetween(t.date, today) > 0 ? today : t.date,
+      // A touchpoint scheduled for later and done now is recorded for today,
+      // never for a day that has not come yet. The calendar does the same.
+      date: t.date > today ? today : t.date,
       contactMethod: t.modality,
       touchpointType: t.touchpoint_type,
     });
@@ -156,11 +158,13 @@ export const StaffTouchpoints: React.FC<Props> = ({ onOpenClient }) => {
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {statusBadge(touchpointStatus(t, today))}
-        {t.status !== 'completed' && t.modality === 'in_person' && t.date <= today && (
+        {/* Start visit records the moment it is pressed, so it is offered on
+            the visit's own day only. A past visit is recorded with Record contact. */}
+        {t.status !== 'completed' && t.modality === 'in_person' && t.date === today && (
           <VisitButton clientId={t.client_id} eventId={t.id} />
         )}
         {t.status !== 'completed' && (
-          <Button size="sm" variant="outline" onClick={(e) => { stop(e); addFromTouchpoint(t); }}>Add touchpoint</Button>
+          <Button size="sm" variant="outline" onClick={(e) => { stop(e); addFromTouchpoint(t); }}>Record contact</Button>
         )}
         <Button
           size="sm"
@@ -183,7 +187,7 @@ export const StaffTouchpoints: React.FC<Props> = ({ onOpenClient }) => {
         </div>
         <Button className="gap-2" onClick={() => openAdd(null)}>
           <Plus className="h-4 w-4" />
-          Add touchpoint
+          Record contact
         </Button>
       </div>
 
@@ -267,8 +271,8 @@ export const StaffTouchpoints: React.FC<Props> = ({ onOpenClient }) => {
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">HMIS case log</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Filled from what you have logged. Check it, then submit it at the end of each work week.
+            <p className="text-sm font-medium text-foreground">
+              Nothing is sent to NJHMIS. Download the log and file it yourself.
             </p>
           </CardHeader>
           <CardContent>

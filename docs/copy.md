@@ -326,7 +326,7 @@ The admin view. Two tabs: **All cases** ("Every case manager") and **My cases**
 
 ### All cases
 
-"Every case manager, their month, and the log they file at the end of it."
+"Every case manager, their week, and the case log they file at the end of it."
 
 Four numbers across the top, supporting the page rather than being it:
 
@@ -337,7 +337,7 @@ Four numbers across the top, supporting the page rather than being it:
 | Scheduled | For this week |
 | Logged | {Month} {Year} |
 
-**Case managers** — "Press a name to open their {Month} case log."
+**Case managers** — "Press a name to open their case log for this week."
 
 Who appears is a rule, not a list of names. Superadmins never do — the owner and
 the root accounts carry no caseload in any meaningful sense. Admins appear only
@@ -345,12 +345,12 @@ when they have clients: one admin carries the largest caseload in the agency and
 another carries none, so the role cannot settle it and the caseload does. Staff
 appear whether or not they have clients, being new or between assignments.
 
-**Past logs** — "Pick a month, or a run of them. Tick case managers to narrow it
-— leave them all clear for everybody." From and To month pickers, a row of
-tick boxes, and **Find logs**. Results read `{staff}` · `{Month} {Year}` with
-`{n} entries`, newest first; pressing one opens that month's form. **Download
+**Past case logs** — "Pick a week, or a run of them. Tick case managers to
+narrow it — leave them all clear for everybody." From and To week pickers, a
+row of tick boxes, and **Find logs**. Results read `{staff}` · `week ending
+{date}` with `{n} entries`, newest first; pressing one opens that week's form. **Download
 all as one PDF** stitches the range into a single document, flattened so it
-prints the same everywhere. A month nobody logged anything in is left out rather
+prints the same everywhere. A week nobody logged anything in is left out rather
 than listed as a blank form. Each row:
 the name, then `{n} clients` and `· {n} overdue` in red when there are any,
 then a badge reading `{n} logged` — touchpoints recorded that month, which is
@@ -372,7 +372,7 @@ client's name alone.
 
 ## My touchpoints
 
-"Your work queue and your monthly log." Sections in the order somebody works:
+"Your work queue and your weekly case log." Sections in the order somebody works:
 
 **This month** — `{date}–{date} · {n} logged this week. Full detail is on your
 calendar.` Every touchpoint scheduled in the current calendar month, in date
@@ -394,40 +394,44 @@ the row is the button.
 
 ### HMIS case log
 
-"Filled from what you have logged. Check it, then submit it at the end of the
-month."
+"Filled from what you have logged. Check it, then submit it at the end of each
+work week."
+
+**The case log is weekly.** One log per case manager per work week, Monday to
+Sunday, named for the Sunday it ends on ("Week Ending" on the form). The owner
+confirmed this on 12/14/2026. It was monthly before.
 
 One row per touchpoint, oldest first, numbered straight through. A client met
 twice appears twice, each with its own date.
 
 | Control | Words |
 |---|---|
-| Month picker | `{Month} {Year}`, back to September 2026 and no further |
+| Week picker | The week, named for its Sunday |
 | Where the rows came from | `From logged touchpoints` / `Edited by hand` |
 | Buttons | Refill from touchpoints · View form · Download · Add row · Save changes |
 
 Footer: `{n} entries`, then `· fits one page` or `· prints on {n} pages,
 numbered straight through`.
 
-Empty: "No touchpoints logged in {Month} {Year}. Rows appear here as they are
-logged, or add one by hand."
+Empty: "No touchpoints logged {week}. Rows appear here as they are logged, or
+add one by hand."
 
 **There is no submitted state, and that is deliberate.** The app cannot reach
 HMIS, so a Submit button promised a transmission that never happened. The log is
 always current; filing it means downloading it and sending it yourself.
 
 An administrator reads a log. They never rewrite somebody else's account of
-their own month.
+their own week.
 
 **View form** opens the filled PDF in the page, with zoom, the same viewer the
 other templates use. **Download** saves it.
 
 **The form itself.** The PDF the state issues has no fields — 152 places to
 write and nothing to type into. The app lays fields over the table and fills
-them: Case Manager, Month, then `#`, Client Name, Phone #, Completed (a tick),
-Date as `MM/DD/YYYY`. Thirty rows a page; a longer month runs onto a second
+them: Case Manager, Week Ending, then `#`, Client Name, Phone #, Completed (a tick),
+Date as `MM/DD/YYYY`. Thirty rows a page; a longer week runs onto a second
 page and keeps counting at 31. Downloads as
-`HMIS Case Log — {staff} — {Month} {Year}.pdf`.
+`HMIS Case Log — {staff} — week ending {date}.pdf`.
 
 ---
 

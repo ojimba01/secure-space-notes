@@ -1,6 +1,7 @@
 // Compliance cron: monthly generation, daily status recompute, month-end emergency
 // stop-gate, and weekly fair-rotation audit. Invoke with { job }.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { isTrainingCleared } from '../_shared/training.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -88,8 +89,14 @@ async function adminEmails() {
   const { data: roles } = await supabase.from('user_roles').select('user_id').in('role', ['admin', 'superadmin']);
   const ids = (roles ?? []).map((r) => r.user_id);
   if (!ids.length) return [];
-  const { data: profs } = await supabase.from('profiles').select('email').in('user_id', ids);
-  return (profs ?? []).map((p) => p.email).filter(Boolean);
+  const { data: profs } = await supabase.from('profiles').select('user_id, email').in('user_id', ids);
+  // These emails name clients: only people who have passed their required
+  // training receive them.
+  const out: string[] = [];
+  for (const p of profs ?? []) {
+    if (p.email && (await isTrainingCleared(supabase, p.user_id))) out.push(p.email);
+  }
+  return out;
 }
 
 async function sendEmail(subject: string, html: string) {

@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { PracticeBar } from "./components/PracticeBar";
 import { VisitBar } from "./components/visits/VisitControls";
@@ -28,6 +28,8 @@ import { BillingTour } from '@/components/help/BillingTour';
 import { HelpCenter } from "@/components/help/HelpCenter";
 import { AppUpdate } from "@/components/AppUpdate";
 import { WhatsNew } from "@/components/WhatsNew";
+import Training from "./pages/Training";
+import { useTrainingLock } from "@/hooks/useTrainingStatus";
 
 // The migration tooling pulls in ZIP/spreadsheet parsing, so it is only
 // fetched when an admin actually opens Advanced Tools.
@@ -53,6 +55,20 @@ const PageActivityTracker = () => {
 };
 
 const queryClient = new QueryClient();
+
+/**
+ * 2027 Required Learning: while someone's assigned training is unfinished and
+ * the lock applies (useTrainingLock), every page but training, account and
+ * support sends them to training. Sign-in pages stay open.
+ */
+const OPEN_WHILE_LOCKED = ['/training', '/auth', '/reset-password'];
+const TrainingGate = ({ children }: { children: JSX.Element }) => {
+  const lock = useTrainingLock();
+  const { pathname } = useLocation();
+  if (lock === 'open' || OPEN_WHILE_LOCKED.includes(pathname)) return children;
+  if (lock === 'checking') return <PageShell>{null}</PageShell>;
+  return <Navigate to="/training" replace />;
+};
 
 // Each of these pages checks access itself, and those checks follow a preview:
 // previewing an admin opens Billing, previewing a case manager is sent home.
@@ -87,7 +103,9 @@ const App = () => (
             <AppUpdate />
             <WhatsNew />
             <ErrorBoundary>
+            <TrainingGate>
             <Routes>
+              <Route path="/training" element={<Training />} />
               <Route path="/" element={<Index />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/admin" element={<SuperadminRoute><Admin /></SuperadminRoute>} />
@@ -144,6 +162,7 @@ const App = () => (
               <Route path="/onboarding" element={<HelpGuide />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
+            </TrainingGate>
             </ErrorBoundary>
           </ViewAsProvider>
         </BrowserRouter>

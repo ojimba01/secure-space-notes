@@ -1040,7 +1040,7 @@ export const AddClientDialog: React.FC<AddClientDialogProps> = ({
                 disabled={isSubmitting}
                 onClick={() => form.handleSubmit((d) => handleSubmit(d, 'touchpoint'))()}
               >
-                Add touchpoint
+                Record contact
               </Button>
             </div>
 

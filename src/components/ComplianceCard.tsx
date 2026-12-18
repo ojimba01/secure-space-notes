@@ -235,7 +235,7 @@ export const ComplianceCard: React.FC<Props> = ({
                 <Sparkles className="h-4 w-4 mr-1" /> Clinical note
               </Button>
               <Button size="sm" variant="outline" onClick={() => { setWithBuilder(false); setLogOpen(true); }}>
-                <Plus className="h-4 w-4 mr-1" /> Add touchpoint
+                <Plus className="h-4 w-4 mr-1" /> Record contact
               </Button>
             </div>
 

@@ -7,6 +7,7 @@
 // middle of something (a form, a touchpoint or an upload is open, a dialog is
 // open, or they are typing), they are asked to save first, and the page
 // reloads once they have.
+import { isSandboxActive } from '@/lib/practice/sandbox';
 import { hasOpenTask, onTasksChange } from '@/lib/staffActivity';
 
 const CHECK_MS = 120_000;
@@ -33,6 +34,8 @@ export function setUnsavedWork(key: string, value: boolean): void {
 
 /** Whether reloading now would lose something the person is working on. */
 export function isBusy(): boolean {
+  // A training exercise is work in progress: tours wait, and an update waits.
+  if (isSandboxActive()) return true;
   if (hasOpenTask() || unsaved.size > 0) return true;
   if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return true;
   return Date.now() - lastTyped < TYPING_MS;
