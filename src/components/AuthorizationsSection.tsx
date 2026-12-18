@@ -26,7 +26,7 @@ import { ShieldCheck, Plus, RotateCcw, ChevronDown, ChevronRight } from 'lucide-
 import { supabase } from '@/integrations/supabase/client';
 import { RestartAuthorizationDialog } from '@/components/RestartAuthorizationDialog';
 import { UndoRestartButton } from '@/components/UndoRestartButton';
-import { lastEnd, pendingRestart, type PendingRestart } from '@/lib/restartAuthorization';
+import { daysSinceLastEnded, pendingRestart, type PendingRestart } from '@/lib/restartAuthorization';
 import { todayAgency } from '@/lib/billing';
 import {
   AUTHORIZATION_STATUSES,
@@ -90,9 +90,12 @@ export const AuthorizationsSection: React.FC<Props> = ({ clientId, clientName, o
   const profileId = useEffectiveProfileId();
   // Anyone can record and correct the authorizations of a client they can
   // see (the database limits staff to their own clients). Restarting, and
-  // undoing a restart, rewrite billing and stay with administrators.
+  // Restarting a returning client is open to anyone who can edit (the
+  // database limits staff to their own open clients). Undoing a restart
+  // deletes billing cycles, so it stays with administrators.
   const canEdit = !isViewingAs;
-  const canRestart = isAdmin && !isViewingAs;
+  const canRestart = canEdit;
+  const canUndoRestart = isAdmin && !isViewingAs;
 
   const [rows, setRows] = useState<ClientAuthorization[]>([]);
   const [loading, setLoading] = useState(true);
@@ -251,13 +254,7 @@ export const AuthorizationsSection: React.FC<Props> = ({ clientId, clientName, o
   const earlier = useMemo(() => rows.filter((r) => (r.round ?? 1) < round), [rows, round]);
 
   // Days since the latest authorization ended, when it has and no newer one exists.
-  const endedSince = useMemo(() => {
-    if (pending) return null;
-    const last = lastEnd(rows);
-    if (!last) return null;
-    const days = Math.round((Date.parse(todayAgency()) - Date.parse(last)) / 86_400_000);
-    return days > 0 ? days : null;
-  }, [rows, pending]);
+  const endedSince = useMemo(() => daysSinceLastEnded(rows, pending, todayAgency()), [rows, pending]);
 
   const undone = async () => {
     await load();
@@ -377,7 +374,7 @@ export const AuthorizationsSection: React.FC<Props> = ({ clientId, clientName, o
             </span>
             {canRestart && (
               <div className="ml-auto flex gap-2">
-                {canUndo && <UndoRestartButton clientId={clientId} clientName={clientName ?? 'This client'} onUndone={undone} />}
+                {canUndoRestart && canUndo && <UndoRestartButton clientId={clientId} clientName={clientName ?? 'This client'} onUndone={undone} />}
                 <Button size="sm" onClick={() => setRestarting(true)}>
                   Complete restart
                 </Button>
@@ -411,7 +408,7 @@ export const AuthorizationsSection: React.FC<Props> = ({ clientId, clientName, o
             {round > 1 && (
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-muted-foreground">Round {round}</p>
-                {canRestart && canUndo && !pending && (
+                {canUndoRestart && canUndo && !pending && (
                   <UndoRestartButton clientId={clientId} clientName={clientName ?? 'This client'} onUndone={undone} />
                 )}
               </div>

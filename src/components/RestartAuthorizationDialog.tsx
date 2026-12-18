@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
 import { UndoRestartButton } from '@/components/UndoRestartButton';
 import { useToast } from '@/hooks/use-toast';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
 import { defaultEndDate, fetchClientAuthorizations, formatAuthDate, type AuthorizationType } from '@/lib/authorizations';
 import {
@@ -67,6 +68,8 @@ export const RestartAuthorizationDialog: React.FC<Props> = ({ open, onOpenChange
   const [closed, setClosed] = useState(false);
   const [undecided, setUndecided] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
+  // Undoing deletes billing cycles, which only administrators may do.
+  const { isAdmin } = useIsAdmin();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -257,7 +260,7 @@ export const RestartAuthorizationDialog: React.FC<Props> = ({ open, onOpenChange
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between">
-          {pending && canUndo ? (
+          {pending && canUndo && isAdmin ? (
             <UndoRestartButton
               clientId={clientId}
               clientName={clientName}

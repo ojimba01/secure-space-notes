@@ -17,6 +17,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CalendarView } from '@/components/CalendarView';
 import { ClientWorkflowCard } from '@/components/ClientWorkflowCard';
 import { AuthorizationsSection } from '@/components/AuthorizationsSection';
+import { RestartAuthorizationDialog } from '@/components/RestartAuthorizationDialog';
+import { fetchClientAuthorizations } from '@/lib/authorizations';
+import { daysSinceLastEnded, pendingRestart } from '@/lib/restartAuthorization';
+import { todayAgency } from '@/lib/billing';
 import { FromDocuments } from '@/components/FromDocuments';
 
 import { isCaseClosed, serviceStartDate } from '@/lib/workflow';
@@ -77,6 +81,9 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
   const [activeTab, setActiveTab] = useState(initialTab ?? 'overview');
   /** "Add authorization" on the Overview: open the form on the Authorizations tab. */
   const [addAuthorization, setAddAuthorization] = useState(false);
+  const [restartOpen, setRestartOpen] = useState(false);
+  // Days since the last authorization ended, for the Restart bar on the Overview.
+  const [authorizationEndedDays, setAuthorizationEndedDays] = useState<number | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [hmisOpen, setHmisOpen] = useState(false);
@@ -95,6 +102,16 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
     setRecordVersion((v) => v + 1);
   };
   const formsChanged = () => setFormsVersion((v) => v + 1);
+  useEffect(() => {
+    let live = true;
+    fetchClientAuthorizations(client.id)
+      .then((rows) => live && setAuthorizationEndedDays(daysSinceLastEnded(rows, pendingRestart(client), todayAgency())))
+      .catch(() => live && setAuthorizationEndedDays(null));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client.id, client.restart_pending_at, recordVersion]);
   const [reassignDialogOpen, setReassignDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
@@ -323,6 +340,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
                     setActiveTab('authorizations');
                   }
             }
+            authorizationEndedDays={authorizationEndedDays}
+            onRestartAuthorization={isViewingAs ? undefined : () => setRestartOpen(true)}
           />
 
           <ClientWorkflowCard
@@ -454,6 +473,18 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
         )}
       </Tabs>
 
+      {restartOpen && (
+        <RestartAuthorizationDialog
+          open
+          onOpenChange={setRestartOpen}
+          clientId={client.id}
+          clientName={`${client.first_name} ${client.last_name}`}
+          onStarted={async () => {
+            setRestartOpen(false);
+            await recordChanged();
+          }}
+        />
+      )}
       <CloseCaseDialog
         open={closeDialogOpen}
         onOpenChange={setCloseDialogOpen}

@@ -176,8 +176,8 @@ const SuggestionLine: React.FC<{
   </div>
 );
 
-const Block: React.FC<{ title: string; children: React.ReactNode; wide?: boolean; threeColumns?: boolean; action?: React.ReactNode }> = ({
-  title, children, wide = false, threeColumns = false, action,
+const Block: React.FC<{ title: string; children: React.ReactNode; wide?: boolean; threeColumns?: boolean; action?: React.ReactNode; notice?: React.ReactNode }> = ({
+  title, children, wide = false, threeColumns = false, action, notice,
 }) => (
   <Card className={wide ? 'lg:col-span-2' : ''}>
     <CardContent className="p-6">
@@ -185,6 +185,7 @@ const Block: React.FC<{ title: string; children: React.ReactNode; wide?: boolean
         <h3 className="text-[17px] font-semibold text-foreground">{title}</h3>
         {action}
       </div>
+      {notice}
       <dl
         className={`grid gap-x-6 gap-y-5 ${threeColumns ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} ${wide ? 'lg:grid-cols-3' : ''}`}
       >
@@ -247,7 +248,11 @@ export const ClientOverview: React.FC<{
   refreshKey?: number;
   /** Opens the Add authorization form (on the Authorizations tab). */
   onAddAuthorization?: () => void;
-}> = ({ client, editing = false, onDone, onSaved, caseManagerName, showCaseManager, refreshKey = 0, onAddAuthorization }) => {
+  /** Days since the last authorization ended, when a restart is due. */
+  authorizationEndedDays?: number | null;
+  /** Opens Restart authorization. */
+  onRestartAuthorization?: () => void;
+}> = ({ client, editing = false, onDone, onSaved, caseManagerName, showCaseManager, refreshKey = 0, onAddAuthorization, authorizationEndedDays = null, onRestartAuthorization }) => {
   const { toast } = useToast();
   const { isAdmin } = useIsAdmin();
   const { guardWrite } = useViewAs();
@@ -633,6 +638,21 @@ export const ClientOverview: React.FC<{
                 <Plus className="mr-2 h-4 w-4" />
                 Add authorization
               </Button>
+            ) : undefined
+          }
+          notice={
+            !editing && onRestartAuthorization && authorizationEndedDays != null ? (
+              <div
+                data-overview-restart
+                className="mb-5 flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+              >
+                <span>
+                  The last authorization ended {authorizationEndedDays} {authorizationEndedDays === 1 ? 'day' : 'days'} ago.
+                </span>
+                <Button size="sm" className="ml-auto" onClick={onRestartAuthorization}>
+                  Restart authorization
+                </Button>
+              </div>
             ) : undefined
           }
         >

@@ -44,6 +44,23 @@ export function lastEnd(rows: Pick<ClientAuthorization, 'end_date'>[]): string |
   return ends.at(-1) ?? null;
 }
 
+/**
+ * Days since the client's last authorization ended, when it has ended, no
+ * newer one exists and no restart is waiting. Null otherwise. This is when a
+ * returning client needs Restart authorization.
+ */
+export function daysSinceLastEnded(
+  rows: Pick<ClientAuthorization, 'end_date'>[],
+  pending: unknown,
+  today: string,
+): number | null {
+  if (pending) return null;
+  const last = lastEnd(rows);
+  if (!last) return null;
+  const days = Math.round((Date.parse(today) - Date.parse(last)) / DAY);
+  return days > 0 ? days : null;
+}
+
 /** Days between the last authorization's end and the new start (0 when they touch). */
 export function gapDays(previousEnd: string | null, start: string): number | null {
   if (!previousEnd || !start) return null;
