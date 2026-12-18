@@ -24,7 +24,7 @@ import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useViewAs } from '@/components/ViewAsProvider';
 import { VisitAvailabilitySection } from '@/components/VisitAvailability';
 import { formatDay } from '@/lib/dates';
-import { Check, X } from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import { ToastAction } from '@/components/ui/toast';
 import { undoAccept, type FieldProposal } from '@/lib/documentProposals';
 import type { AuthorizationProposal } from '@/lib/authorizationProposals';
@@ -176,14 +176,15 @@ const SuggestionLine: React.FC<{
   </div>
 );
 
-const Block: React.FC<{ title: string; children: React.ReactNode; wide?: boolean; threeColumns?: boolean }> = ({
-  title, children, wide = false, threeColumns = false,
+const Block: React.FC<{ title: string; children: React.ReactNode; wide?: boolean; threeColumns?: boolean; action?: React.ReactNode }> = ({
+  title, children, wide = false, threeColumns = false, action,
 }) => (
   <Card className={wide ? 'lg:col-span-2' : ''}>
     <CardContent className="p-6">
-      <h3 className="mb-5 text-[17px] font-semibold text-foreground">
-        {title}
-      </h3>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[17px] font-semibold text-foreground">{title}</h3>
+        {action}
+      </div>
       <dl
         className={`grid gap-x-6 gap-y-5 ${threeColumns ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} ${wide ? 'lg:grid-cols-3' : ''}`}
       >
@@ -244,7 +245,9 @@ export const ClientOverview: React.FC<{
   showCaseManager?: boolean;
   /** Bumped when documents are added or removed, so suggestions are read again. */
   refreshKey?: number;
-}> = ({ client, editing = false, onDone, onSaved, caseManagerName, showCaseManager, refreshKey = 0 }) => {
+  /** Opens the Add authorization form (on the Authorizations tab). */
+  onAddAuthorization?: () => void;
+}> = ({ client, editing = false, onDone, onSaved, caseManagerName, showCaseManager, refreshKey = 0, onAddAuthorization }) => {
   const { toast } = useToast();
   const { isAdmin } = useIsAdmin();
   const { guardWrite } = useViewAs();
@@ -621,7 +624,18 @@ export const ClientOverview: React.FC<{
           )}
         </Block>
 
-        <Block title="Authorizations" threeColumns>
+        <Block
+          title="Authorizations"
+          threeColumns
+          action={
+            !editing && onAddAuthorization ? (
+              <Button size="sm" variant="outline" data-overview-add-authorization onClick={onAddAuthorization}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add authorization
+              </Button>
+            ) : undefined
+          }
+        >
           <Row label="30-day start">{date('iat_date')}</Row>
           <Row label="30-day end"><Derived start={v.iat_date} days={30} /></Row>
           <Row label="30-day auth #">{text('auth_30_number', client.auth_30_number)}</Row>

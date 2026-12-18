@@ -75,6 +75,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
   const { user } = useAuth();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState(initialTab ?? 'overview');
+  /** "Add authorization" on the Overview: open the form on the Authorizations tab. */
+  const [addAuthorization, setAddAuthorization] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [hmisOpen, setHmisOpen] = useState(false);
@@ -313,6 +315,14 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
             caseManagerName={caseManagerName}
             showCaseManager={isAdmin}
             refreshKey={formsVersion + recordVersion}
+            onAddAuthorization={
+              isViewingAs
+                ? undefined
+                : () => {
+                    setAddAuthorization(true);
+                    setActiveTab('authorizations');
+                  }
+            }
           />
 
           <ClientWorkflowCard
@@ -371,7 +381,14 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
         </TabsContent>
 
         <TabsContent value="authorizations" className="space-y-6">
-          <AuthorizationsSection key={`authorizations-${client.id}-${recordVersion}`} clientId={client.id} clientName={`${client.first_name} ${client.last_name}`} onUpdate={recordChanged} />
+          <AuthorizationsSection
+            key={`authorizations-${client.id}-${recordVersion}`}
+            clientId={client.id}
+            clientName={`${client.first_name} ${client.last_name}`}
+            onUpdate={recordChanged}
+            startAdding={addAuthorization}
+            onStartedAdding={() => setAddAuthorization(false)}
+          />
         </TabsContent>
 
         <TabsContent value="documents">

@@ -49,6 +49,9 @@ interface Props {
   /** For the second-authorization window's title. */
   clientName?: string;
   onUpdate?: () => void;
+  /** Open the Add authorization form straight away (from the Overview's button). */
+  startAdding?: boolean;
+  onStartedAdding?: () => void;
 }
 
 interface FormState {
@@ -80,7 +83,7 @@ const blank = (): FormState => ({
  * lives here — including repeat 180-day reauthorizations — so staff can see
  * what covers today and what has lapsed.
  */
-export const AuthorizationsSection: React.FC<Props> = ({ clientId, clientName, onUpdate }) => {
+export const AuthorizationsSection: React.FC<Props> = ({ clientId, clientName, onUpdate, startAdding = false, onStartedAdding }) => {
   const { toast } = useToast();
   const { isAdmin } = useIsAdmin();
   const { isViewingAs } = useViewAs();
@@ -135,6 +138,13 @@ export const AuthorizationsSection: React.FC<Props> = ({ clientId, clientName, o
     setEditing(null);
     setAdding(true);
   };
+
+  useEffect(() => {
+    if (!startAdding || !canEdit) return;
+    openAdd();
+    onStartedAdding?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startAdding]);
 
   const openEdit = (row: ClientAuthorization) => {
     setForm({
