@@ -17,6 +17,7 @@ import {
   askFollowUp,
   reply,
   signedUrl,
+  SUPPORT_ASSISTANT,
   uploadAttachment,
   type Attachment,
   type Ticket,
@@ -87,7 +88,7 @@ const ShotsProvider: React.FC<{ paths: string[]; children: React.ReactNode }> = 
 
 const shotPaths = (items: Attachment[]) => items.filter((a) => a.kind === 'screenshot').map((a) => a.path);
 
-const AttachmentView: React.FC<{ a: Attachment }> = ({ a }) => {
+const AttachmentView: React.FC<{ a: Attachment; large?: boolean }> = ({ a, large }) => {
   const shots = useContext(ShotsContext);
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -96,8 +97,8 @@ const AttachmentView: React.FC<{ a: Attachment }> = ({ a }) => {
   if (!url) return <div className="h-20 w-32 animate-pulse rounded bg-muted" />;
   if (a.kind === 'screenshot') {
     return (
-      <button type="button" title="View screenshot" onClick={() => shots?.open(a.path)} className="rounded border transition hover:ring-2 hover:ring-primary">
-        <img src={url} alt="Screenshot" className="max-h-48 rounded" />
+      <button type="button" title="View screenshot" onClick={() => shots?.open(a.path)} className={`rounded border transition hover:ring-2 hover:ring-primary ${large ? 'w-full' : ''}`}>
+        <img src={url} alt="Screenshot" className={large ? 'w-full rounded' : 'max-h-48 rounded'} />
       </button>
     );
   }
@@ -112,13 +113,14 @@ const AttachmentView: React.FC<{ a: Attachment }> = ({ a }) => {
   );
 };
 
-export const Attachments: React.FC<{ items: Attachment[] }> = ({ items }) => {
+/** large: screenshots at full width, one under another, as in the reply pop-up. */
+export const Attachments: React.FC<{ items: Attachment[]; large?: boolean }> = ({ items, large }) => {
   const inThread = useContext(ShotsContext);
   if (!items.length) return null;
   const list = (
-    <div className="mt-2 flex flex-wrap gap-2">
+    <div className={large ? 'mt-2 space-y-2' : 'mt-2 flex flex-wrap gap-2'}>
       {items.map((a) => (
-        <AttachmentView key={a.path} a={a} />
+        <AttachmentView key={a.path} a={a} large={large} />
       ))}
     </div>
   );
@@ -221,7 +223,7 @@ export const TicketThread: React.FC<Props> = ({ ticket, asSupport, requesterName
           <React.Fragment key={m.id}>
             {bubble(
               m.from_support,
-              m.from_support ? 'Support' : requesterName ?? 'You',
+              m.from_support ? (m.author === SUPPORT_ASSISTANT ? 'Support assistant' : 'Support') : requesterName ?? 'You',
               m.created_at,
               m.body,
               m.attachments,
