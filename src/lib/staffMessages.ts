@@ -1,6 +1,6 @@
 // Staff messages: an admin sends a saved how-to message, with an optional
 // screenshot, to staff. Each one is a notification of kind 'staff_message'
-// (docs/staff-messages-migration.sql); every recipient gets their own row, so
+// (supabase/migrations/20261218033500_staff_messages.sql); every recipient gets their own row, so
 // each keeps it, reads it and opens it again in their Inbox under Messages.
 import { supabase } from '@/integrations/supabase/client';
 import { visibleProfiles } from '@/lib/testAccounts';

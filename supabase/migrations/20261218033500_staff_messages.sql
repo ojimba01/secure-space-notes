@@ -1,4 +1,4 @@
--- NOT APPLIED. Waits on the owner's approval; once applied, save it as supabase/migrations/<timestamp>_staff_messages.sql.
+-- Applied to the live database on 12/18/2026 (approved by the owner; rolled-back test passed 9/9). Safe to rerun.
 -- Staff messages: an admin sends a saved how-to message, with an optional
 -- screenshot, to one or more staff. Each recipient keeps it in their Inbox
 -- under Messages and can open it again at any time.

@@ -1,4 +1,4 @@
--- Undo docs/staff-messages-migration.sql.
+-- Undo supabase/migrations/20261218033500_staff_messages.sql.
 -- Removes every staff message and the rules; pictures stay in the bucket
 -- until deleted in Storage.
 drop policy if exists "Read staff message pictures" on storage.objects;
