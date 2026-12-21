@@ -1,152 +1,21 @@
--- 2027 Required Learning: "Guide to completing the HSP", a narrated slide module.
+-- 2027 Required Learning: "Guide to completing the HSP".
 -- DRAFT, NOT RUN. Needs Misky's approval before it is applied to the live database.
 -- Run after required-learning-2027-seed.sql.
 --
--- Five short narrated lessons built from Shade's "Guide to Completing HSP-Member
--- Care Plan" (src/lib/training/hspGuide.ts, audio in public/training/hsp-guide/),
--- each followed by one question about a fictional member, Kai Example.
--- A lesson passes when the browser reports the narration played to the end AND
--- the server measures that it was open at least 95% as long as its recording.
--- The server measures the time itself (elapsed_seconds), so a browser cannot
--- claim it. Each question passes on the right answer.
+-- Five short lessons built from Shade's "Guide to Completing HSP-Member Care
+-- Plan" (src/lib/training/hspGuide.ts). Each lesson is text on screen with a
+-- recording of the same words (public/training/hsp-guide/); staff may read,
+-- listen, or both, and the lesson itself is not graded. Each lesson is
+-- followed by one question about a fictional member, Kai Example, and the
+-- questions are what is graded (Misky, 12/21/2026).
 --
 -- The module goes to everyone with casework, like the other casework modules,
--- and must be passed before "Write an individualized HSP".
--- It starts without a recorded scoring approval, so the training lock cannot be
--- switched on until approve_training_scoring('hsp-guide', 1, ...) is run.
-
--- A check for "at least this number".
-create or replace function public.training_check(_check jsonb, _evidence jsonb, _scenario jsonb)
-returns boolean language plpgsql stable as $$
-declare
-  v jsonb := public.training_value(_evidence, _check->>'path');
-  expected jsonb;
-  today date := (now() at time zone 'America/New_York')::date;
-begin
-  if _check ? 'eq' then
-    expected := _check->'eq';
-    if jsonb_typeof(expected) = 'object' and expected ? 'scenario' then
-      expected := _scenario -> (expected->>'scenario');
-    end if;
-    return v is not null and v = expected;
-  elsif _check ? 'in' then
-    return v is not null and (_check->'in') @> jsonb_build_array(v);
-  elsif _check ? 'subset_of' then
-    return v is not null and jsonb_typeof(v) = 'array' and (_check->'subset_of') @> v;
-  elsif _check ? 'is' then
-    return v is not null and v = (_check->'is');
-  elsif _check ? 'present' then
-    return v is not null and v <> 'null'::jsonb and v <> '""'::jsonb;
-  elsif _check ? 'contains' then
-    return v is not null and jsonb_typeof(v) = 'array' and v @> jsonb_build_array(_check->'contains');
-  elsif _check ? 'matches_one' then
-    -- Answers that must fit together: v has every key of one listed object.
-    return v is not null and jsonb_typeof(v) = 'object'
-       and exists (select 1 from jsonb_array_elements(_check->'matches_one') e where v @> e);
-  elsif _check ? 'excludes' then
-    return v is not null and jsonb_typeof(v) = 'array' and not (v @> jsonb_build_array(_check->'excludes'));
-  elsif _check ? 'at_least' then
-    -- A number no smaller than the expected one (seconds a slide was open).
-    expected := _check->'at_least';
-    if jsonb_typeof(expected) = 'object' and expected ? 'scenario' then
-      expected := _scenario -> (expected->>'scenario');
-    end if;
-    return v is not null and jsonb_typeof(v) = 'number' and (v #>> '{}')::numeric >= (expected #>> '{}')::numeric;
-  elsif _check ? 'date_for_reason' then
-    if v is null or jsonb_typeof(v) <> 'object' then return false; end if;
-    declare
-      spec jsonb := _check->'date_for_reason';
-      d jsonb := v -> (spec->>'date');
-      w jsonb := spec->'windows' -> (v->>(spec->>'reason'));
-    begin
-      if d is null or jsonb_typeof(d) <> 'string' or w is null then return false; end if;
-      return (d #>> '{}')::date between (w->>0)::date and (w->>1)::date;
-    end;
-  elsif _check ? 'date_between' then
-    if v is null or jsonb_typeof(v) <> 'string' then return false; end if;
-    return (v #>> '{}')::date between (_check->'date_between'->>0)::date and (_check->'date_between'->>1)::date;
-  elsif _check ? 'date_is' then
-    expected := _check->'date_is';
-    if jsonb_typeof(expected) = 'object' and expected ? 'scenario' then
-      expected := _scenario -> (expected->>'scenario');
-    end if;
-    if v is null or jsonb_typeof(v) <> 'string' then return false; end if;
-    if expected = '"last_tuesday"'::jsonb then
-      -- The most recent Tuesday before today, in the agency's time zone.
-      return (v #>> '{}')::date = today - (((extract(dow from today)::int - 2 + 7) % 7)
-                                           + case when extract(dow from today)::int = 2 then 7 else 0 end);
-    end if;
-    return (v #>> '{}')::date = today - (expected #>> '{}')::int;
-  end if;
-  return false;
-end $$;
-
--- The server adds how long the attempt was open.
-create or replace function public.submit_training_exercise(_attempt_id uuid, _evidence jsonb)
-returns jsonb language plpgsql volatile security definer set search_path = public as $$
-declare
-  uid uuid := auth.uid();
-  a public.training_attempts;
-  sc public.training_scenarios;
-  m public.training_modules;
-  c jsonb;
-  total numeric := 0;
-  got numeric := 0;
-  critical_miss boolean := false;
-  miss_list jsonb := '[]';
-  ok boolean;
-  result_score numeric;
-  result_passed boolean;
-  module_passed boolean := false;
-begin
-  select * into a from public.training_attempts where id = _attempt_id for update;
-  if a.id is null or a.user_id is distinct from uid then raise exception 'Unknown attempt.'; end if;
-  if a.submitted_at is not null then
-    raise exception 'This attempt was already checked. Start the exercise again.';
-  end if;
-  -- How long the attempt was open, measured here; whatever the browser sent under this name is replaced.
-  _evidence := coalesce(_evidence, '{}'::jsonb)
-    || jsonb_build_object('elapsed_seconds', round(extract(epoch from (now() - a.started_at))::numeric, 1));
-  select * into sc from public.training_scenarios
-   where module_id = a.module_id and version = a.version and step = a.step and scenario_id = a.scenario_id;
-  select * into m from public.training_modules where module_id = a.module_id and version = a.version;
-
-  for c in select * from jsonb_array_elements(sc.answer_key->'checks') loop
-    total := total + coalesce((c->>'points')::numeric, 1);
-    ok := public.training_check(c, coalesce(_evidence, '{}'), sc.scenario);
-    if ok then
-      got := got + coalesce((c->>'points')::numeric, 1);
-    else
-      miss_list := miss_list || jsonb_build_array(jsonb_build_object('id', c->>'id', 'improve', c->>'improve'));
-      if coalesce((c->>'critical')::boolean, false) then critical_miss := true; end if;
-    end if;
-  end loop;
-  result_score := case when total = 0 then 0 else round(got / total, 4) end;
-  result_passed := not critical_miss and result_score >= coalesce((sc.answer_key->>'pass')::numeric, 1);
-
-  update public.training_attempts
-     set submitted_at = now(), score = result_score, passed = result_passed, missed = miss_list
-   where id = a.id;
-
-  if result_passed then
-    -- The module is passed when every graded step has a passed attempt.
-    module_passed := not exists (
-      select 1 from unnest(m.graded_steps) s
-       where not exists (select 1 from public.training_attempts t
-                          where t.user_id = uid and t.module_id = m.module_id and t.version = m.version
-                            and t.step = s and t.passed));
-    update public.training_progress
-       set current_step = greatest(current_step, a.step + 1),
-           passed_at = case when module_passed then coalesce(passed_at, now()) else passed_at end,
-           updated_at = now()
-     where user_id = uid and module_id = a.module_id and version = a.version;
-  end if;
-  return jsonb_build_object('passed', result_passed, 'score', result_score,
-                            'missed', miss_list, 'module_passed', module_passed);
-end $$;
+-- and must be passed before "Write an individualized HSP". It starts without a
+-- recorded scoring approval, so the training lock cannot be switched on until
+-- approve_training_scoring('hsp-guide', 1, ...) is run.
 
 insert into public.training_modules (module_id, version, title, responsibility, prerequisites, graded_steps, active) values
-  ('hsp-guide', 1, 'Guide to completing the HSP', 'casework', '{}', '{0,1,2,3,4,5,6,7,8,9}', true)
+  ('hsp-guide', 1, 'Guide to completing the HSP', 'casework', '{}', '{1,3,5,7,9}', true)
 on conflict (module_id, version) do update set
   title = excluded.title, responsibility = excluded.responsibility,
   prerequisites = excluded.prerequisites, graded_steps = excluded.graded_steps, active = true;
@@ -156,16 +25,10 @@ update public.training_modules set prerequisites = '{hsp-guide}' where module_id
 
 delete from public.training_scenarios where module_id = 'hsp-guide' and version = 1;
 
--- Lessons (even steps): seconds = 95% of each recording (public/training/hsp-guide/durations.json).
--- Questions (odd steps): the right answer is the second option.
+-- The questions (odd steps). The right answer is the second option.
 insert into public.training_scenarios (module_id, version, step, scenario_id, scenario, answer_key) values
-('hsp-guide', 1, 0, 'lesson-1', '{"seconds": 28}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 1, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "The deadline is when Kai''s current housing ends: the cousin''s lease, 02/28/2027."}]}'),
-('hsp-guide', 1, 2, 'lesson-2', '{"seconds": 32}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 3, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "A reported balance can go in the plan. A monthly amount needs Kai''s stated ability to pay and confirmation."}]}'),
-('hsp-guide', 1, 4, 'lesson-3', '{"seconds": 24}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
+('hsp-guide', 1, 1, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Kai must leave when the cousin''s lease ends, 02/28/2027. That is the deadline."}]}'),
+('hsp-guide', 1, 3, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Write the balance as Kai reported it. Confirm the amount and what Kai can pay before a monthly payment goes in the plan."}]}'),
 ('hsp-guide', 1, 5, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "A fact the intake does not show is unverified, not false. Verify it with Kai or remove it."}]}'),
-('hsp-guide', 1, 6, 'lesson-4', '{"seconds": 46}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 7, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Each action has one owner and one step you can see happen. Working together is not an action."}]}'),
-('hsp-guide', 1, 8, 'lesson-5', '{"seconds": 25}', '{"pass": 1, "checks": [{"id": "played", "critical": true, "path": "played_to_end", "is": true, "improve": "Listen to the lesson to the end."}, {"id": "time", "critical": true, "path": "elapsed_seconds", "at_least": {"scenario": "seconds"}, "improve": "The lesson was open for less time than its narration. Listen to it again."}]}'),
-('hsp-guide', 1, 9, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Do not repeat an action under different goals. Write a specific action for each goal."}]}');
+('hsp-guide', 1, 7, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Each action has one owner and one step the facts support. Working together is not an action."}]}'),
+('hsp-guide', 1, 9, 'q', '{}', '{"pass": 1, "checks": [{"id": "answer", "path": "choice", "eq": 1, "improve": "Review each goal''s purpose. Replace the repeated action with a step Kai''s reported needs support, or verify or remove a goal with no supported need."}]}');

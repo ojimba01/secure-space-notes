@@ -123,7 +123,6 @@ function ideal(module, step, scenarioId, s) {
     case 'qa-review:11': return { answers: { sky: 'individual', 'duration-blank': 'process', 'generic-goals': 'training' } };
     case 'qa-review:12': return FINAL_QA[scenarioId];
     default:
-      if (module === 'hsp-guide' && step % 2 === 0) return { played_to_end: true, elapsed_seconds: 999 };
       return { choice: 1 }; // the questions
   }
 }
@@ -138,8 +137,6 @@ async function passModule(db, uid, moduleId) {
   for (const step of m.graded_steps) {
     const [{ start }] = await as(db, uid, 'select public.start_training_exercise($1, $2) as start', [moduleId, step]);
     const sid = await scenarioIdOf(db, start.attempt_id);
-    // A narrated slide must be open as long as its recording: start it long enough ago.
-    if (moduleId === 'hsp-guide' && step % 2 === 0) await db.query(`update public.training_attempts set started_at = now() - interval '2 minutes' where id = $1`, [start.attempt_id]);
     const [{ r }] = await as(db, uid, 'select public.submit_training_exercise($1, $2) as r', [
       start.attempt_id, JSON.stringify(ideal(moduleId, step, sid, start.scenario)),
     ]);
@@ -304,7 +301,7 @@ test('every scenario passes with correct work and fails each critical check', { 
   const db = await setup();
   const scenarios = (await db.query(`select s.module_id, s.step, s.scenario_id, s.scenario, s.answer_key from public.training_scenarios s
     join public.training_modules m on m.module_id = s.module_id and m.version = s.version where m.active`)).rows;
-  assert.equal(scenarios.length, 38);
+  assert.equal(scenarios.length, 33);
   for (const sc of scenarios) {
     const good = ideal(sc.module_id, sc.step, sc.scenario_id, sc.scenario);
     for (const c of sc.answer_key.checks) {
@@ -552,30 +549,21 @@ test('graded steps in the database match the steps in the app', { skip }, async 
   for (const m of MODULES) {
     const row = rows.find((r) => r.module_id === m.id);
     assert.ok(row, `${m.id} is in the database`);
-    const graded = m.steps.map((s, i) => (s.kind === 'instruction' ? null : i)).filter((i) => i !== null);
+    const graded = m.steps.map((s, i) => (s.kind === 'instruction' || s.kind === 'slide' ? null : i)).filter((i) => i !== null);
     assert.deepEqual(row.graded_steps, graded, m.id);
   }
   for (const r of rows) assert.ok(MODULES.some((m) => m.id === r.module_id), `${r.module_id} is in the app`);
 });
 
-test('a narrated slide passes only after the server has seen it open as long as its recording', { skip }, async () => {
+test('the HSP guide grades its questions, not listening', { skip }, async () => {
   const db = await setup();
-  const [{ start }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 0]);
-  // Straight away, even claiming a long listen, it does not pass: the server measures the time.
-  const [{ r: early }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [
-    start.attempt_id, JSON.stringify({ played_to_end: true, elapsed_seconds: 999 }),
-  ]);
-  assert.equal(early.passed, false);
-  assert.ok(early.missed.some((m) => m.id === 'time'));
-  const [{ start: again }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 0]);
-  await db.query(`update public.training_attempts set started_at = now() - make_interval(secs => $2::int + 1) where id = $1`, [again.attempt_id, again.scenario.seconds]);
-  const [{ r: late }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [
-    again.attempt_id, JSON.stringify({ played_to_end: true }),
-  ]);
-  assert.equal(late.passed, true);
-  // The next lesson cannot be started before the question after this one is passed.
-  await assert.rejects(as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 2]));
+  const [{ m }] = (await db.query(`select graded_steps as m from public.training_modules where module_id = 'hsp-guide' and active`)).rows;
+  assert.deepEqual(m, [1, 3, 5, 7, 9]);
+  // A lesson is not graded: it cannot be started as an exercise.
+  await assert.rejects(as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 0]));
   const [{ start: q }] = await as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 1]);
   const [{ r: wrong }] = await as(db, ids.staff, 'select public.submit_training_exercise($1, $2) as r', [q.attempt_id, JSON.stringify({ choice: 0 })]);
   assert.equal(wrong.passed, false);
+  // The next question waits for this one.
+  await assert.rejects(as(db, ids.staff, 'select public.start_training_exercise($1, $2) as start', ['hsp-guide', 3]));
 });

@@ -93,17 +93,14 @@ export interface Review {
 }
 
 /**
- * A slide read aloud from recorded audio. Next opens only once the narration
- * has played to the end; there is no mute, seek or skip. The server checks
- * that the slide was open at least as long as its audio.
+ * A lesson shown as text and read aloud from a recording of the same words.
+ * Staff may read, listen, or both; Next never waits for the audio.
  */
 export interface Slide {
   kind: 'slide';
   title: string;
-  /** The main points shown on the slide. */
-  points: string[];
-  /** What the audio says, shown as the transcript. */
-  narration: string;
+  /** What is on screen and in the recording, paragraph by paragraph. */
+  paragraphs: string[];
   /** The recording, under public/. */
   audio: string;
 }
@@ -345,7 +342,7 @@ export const MODULES_FOR: Record<Responsibility, string[]> = {
 };
 
 /** Whether a step is graded on the server. */
-export const isGraded = (s: ModuleStep) => s.kind !== 'instruction';
+export const isGraded = (s: ModuleStep) => s.kind !== 'instruction' && s.kind !== 'slide';
 
 /** Fill {name} in a task from the scenario the server handed out. */
 export const fillIn = (text: string, scenario: Record<string, unknown> | null | undefined) =>

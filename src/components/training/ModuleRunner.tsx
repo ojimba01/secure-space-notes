@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import { ReadAloud } from '@/components/training/ReadAloud';
 import { PracticeApp } from '@/components/training/PracticeApp';
 import { SlideStep } from '@/components/training/SlideStep';
+import { HSP_GUIDE_TIMINGS } from '@/lib/training/hspGuideTimings';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -69,7 +70,7 @@ const LessonsSheet: React.FC<{ module: TrainingModule; upTo: number }> = ({ modu
   const lessons = module.steps
     .slice(0, upTo + 1)
     .filter((s): s is Instruction | Slide => s.kind === 'instruction' || s.kind === 'slide')
-    .map((l) => ({ title: l.title, points: l.kind === 'slide' ? [l.narration] : l.points }));
+    .map((l) => ({ title: l.title, points: l.kind === 'slide' ? l.paragraphs : l.points }));
   if (lessons.length === 0) return null;
   const text = lessons.map((l) => [l.title, ...l.points].join('. ')).join('. ');
   return (
@@ -112,8 +113,6 @@ type Failure = { what: 'start' | 'check' | 'save'; message: string; retry: () =>
 export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExit }) => {
   // A replay of a passed module starts at the beginning.
   const [index, setIndex] = useState(() => (progress?.passed_at ? 0 : Math.min(progress?.current_step ?? 0, module.steps.length - 1)));
-  /** The furthest step reached; slides before it were already heard. */
-  const [furthest, setFurthest] = useState(() => (progress?.passed_at ? module.steps.length : progress?.current_step ?? 0));
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [grade, setGrade] = useState<Grade | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -186,7 +185,6 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
       const kept = await savePosition(module.id, next);
       setFailure(null);
       setIndex(kept);
-      setFurthest((f) => Math.max(f, kept));
       window.scrollTo({ top: 0 });
     } catch (e) {
       setFailure({ what: 'save', message: e instanceof Error ? e.message : String(e), retry: () => void goTo(next) });
@@ -336,25 +334,14 @@ export const ModuleRunner: React.FC<Props> = ({ module, trainee, progress, onExi
           {slide && (
             <main className="mx-auto w-full max-w-4xl flex-1 space-y-5 p-4 pb-24 md:p-8">
               <SlideStep
-                key={`${index}-${generation}`}
                 slide={slide}
                 number={module.steps.slice(0, index + 1).filter((s) => s.kind === 'slide').length}
                 total={slideCount}
-                heard={index < furthest}
-                onListened={(secs) => void check({ played_to_end: true, listened_seconds: secs })}
-                onLoadError={() => setFailure({ what: 'start', message: 'The narration did not load.', retry: () => { setFailure(null); setGeneration((g) => g + 1); } })}
+                starts={HSP_GUIDE_TIMINGS[slide.audio]?.starts}
               />
-              {grade && !grade.passed && (
-                <>
-                  {result}
-                  <Button onClick={() => { void begin(); setGeneration((g) => g + 1); }} disabled={busy}>
-                    <RotateCcw className="mr-1.5 h-4 w-4" /> Listen again
-                  </Button>
-                </>
-              )}
               <div className="flex justify-between gap-2">
                 <Button variant="outline" disabled={index === 0 || busy} onClick={() => void goTo(index - 1)}>Back</Button>
-                <Button disabled={busy || !(grade?.passed || index < furthest)} onClick={() => (last ? onExit() : void goTo(index + 1))}>
+                <Button disabled={busy} onClick={() => (last ? onExit() : void goTo(index + 1))}>
                   {last ? 'Finish module' : 'Next'}
                 </Button>
               </div>
