@@ -16,6 +16,7 @@ import { useIsSuperadmin } from '@/hooks/useIsSuperadmin';
 import { ClientProfileDialog } from '@/components/billing/ClientProfileDialog';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
 import { RevenueTab } from '@/components/billing/RevenueTab';
+import { PaymentsTab } from '@/components/billing/PaymentsTab';
 import { ProviderSetup } from '@/components/billing/ProviderSetup';
 import { BillingDashboard } from '@/components/billing/BillingDashboard';
 import { REVENUE_OPENED, START_BILLING_TOUR, START_REVENUE_TOUR } from '@/components/help/BillingTour';
@@ -54,7 +55,7 @@ const lonClass = (v: string) => (v === 'Low' ? 'border-emerald-300 bg-emerald-10
 // has closed the money cannot be claimed at all, so it is no longer work: those
 // cycles move to their own list rather than sitting in a queue asking for action.
 /** The four steps of billing, in the order they are done. */
-type Section = 'bill' | 'revenue';
+type Section = 'bill' | 'payments' | 'revenue';
 
 /** How close a cycle is to the last day it can be filed. */
 type Band = 'overdue' | 'week' | 'month' | 'later';
@@ -211,16 +212,17 @@ export function BillingWorkspace() {
 
 
     <div className="flex flex-wrap items-center justify-between gap-3">
-      {isSuperadmin ? <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
+      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
         <StepButton step={1} label="Claims" active={section==='bill'} onClick={()=>setSection('bill')}/>
-        <StepButton step={2} label="Revenue" tour="revenue-tab" active={section==='revenue'} onClick={()=>setSection('revenue')}/>
-      </div> : <span/>}
+        <StepButton step={2} label="Payments" active={section==='payments'} onClick={()=>setSection('payments')}/>
+        {isSuperadmin && <StepButton step={3} label="Revenue" tour="revenue-tab" active={section==='revenue'} onClick={()=>setSection('revenue')}/>}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {section==='revenue'
           ? <Button size="sm" onClick={()=>window.dispatchEvent(new Event(START_REVENUE_TOUR))}>
               <PlayCircle className="mr-2 h-4 w-4"/>How to read revenue
             </Button>
-          : <Button size="sm" onClick={()=>window.dispatchEvent(new Event(START_BILLING_TOUR))}>
+          : section==='bill' && <Button size="sm" onClick={()=>window.dispatchEvent(new Event(START_BILLING_TOUR))}>
               <PlayCircle className="mr-2 h-4 w-4"/>How to bill
             </Button>}
         <Button variant="outline" size="sm" onClick={()=>setAgencyOpen(v=>!v)}>
@@ -230,7 +232,8 @@ export function BillingWorkspace() {
     </div>
     {agencyOpen && <ProviderSetup/>}
 
-    {section==='revenue' ? <RevenueTab clients={clients} cycles={cycles} viewOverride={practice?practiceRevenueView:undefined} onViewChange={practice?setPracticeRevenueView:undefined}/>
+    {section==='payments' ? <PaymentsTab clients={clients} cycles={cycles}/>
+    : section==='revenue' ? <RevenueTab clients={clients} cycles={cycles} viewOverride={practice?practiceRevenueView:undefined} onViewChange={practice?setPracticeRevenueView:undefined}/>
     : <>
       <BillingDashboard clients={clients} cycles={cycles} updateCycle={cycleWriter}/>
 
