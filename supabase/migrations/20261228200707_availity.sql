@@ -1,5 +1,5 @@
--- NOT APPLIED. Waits for the owner's approval before it is run on the live
--- database. Safe to rerun.
+-- Availity API: transaction ID on billing periods and an audit row per call.
+-- Approved by the owner on 12/28/2026. Safe to rerun.
 --
 -- Availity API: keep Availity's transaction ID on the billing period a claim
 -- was sent for, and an audit row for every call the availity edge function

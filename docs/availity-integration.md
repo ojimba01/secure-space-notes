@@ -53,7 +53,7 @@ a token until a minute before it expires. Calls go to
 1. Deploy the `availity` edge function (ask Lovable, then check its logs).
 2. Add the sandbox Client ID and Client Secret as function secrets and set
    `AVAILITY_MODE` to `sandbox`, then run the sandbox scenarios.
-3. Run `docs/proposals/NOT-APPLIED-availity.sql` (transaction ID column and
+3. Run `supabase/migrations/20261228200707_availity.sql` (transaction ID column and
    the audit table).
 4. Fill in the Availity customer ID and each MCO's payer ID under Edit agency
    details, from Availity's Payer List.

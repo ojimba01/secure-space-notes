@@ -119,7 +119,7 @@ export function AvailitySend(props: Props) {
         submitted_date: todayAgency(),
         claim_number: selected.cycle.claim_number || patientControlNumber(client) || null,
       });
-      // Kept once the availity_transaction_id column exists (docs/proposals/NOT-APPLIED-availity.sql).
+      // Kept once the availity_transaction_id column exists (supabase/migrations/20261228200707_availity.sql).
       if (result.transactionId) {
         await supabase.from('billing_cycles').update({ availity_transaction_id: result.transactionId } as never).eq('id', selected.cycle.id)
           .then(() => undefined, () => undefined);

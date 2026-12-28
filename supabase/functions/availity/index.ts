@@ -17,27 +17,22 @@
 //          agreement, and runs only under the HIPAA BAA that covers this
 //          project's database and functions.
 //
+// In sandbox mode only Availity's own test member IDs are sent; a request
+// with any other member ID is refused here, so a real client's details never
+// reach the sandbox.
+//
 // Each call is written to availity_requests when that table exists (see
-// docs/proposals/NOT-APPLIED-availity.sql): who, which endpoint, the HTTP
+// supabase/migrations/20261228200707_availity.sql): who, which endpoint, the HTTP
 // status and Availity's trace ID. Request and response bodies are not stored,
 // because they carry member details.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { BASE, SANDBOX_MEMBER, forgetToken, memberIds, mode, token } from '../_shared/availity.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: cors });
-
-type Mode = 'demo' | 'sandbox' | 'standard';
-
-const API_HOST = 'https://build.api.availity.com';
-const TOKEN_URL = 'https://avlogin.availity.com/oauth/v1/token';
-const BASE: Record<Mode, string> = {
-  demo: `${API_HOST}/demo`,
-  sandbox: `${API_HOST}/sandbox`,
-  standard: API_HOST,
-};
 
 /** The only calls this function makes. Anything else is refused. */
 const ACTIONS: Record<string, { method: 'GET' | 'POST'; path: string; query?: string[] }> = {
@@ -56,31 +51,6 @@ const ACTIONS: Record<string, { method: 'GET' | 'POST'; path: string; query?: st
   remitClaimSearch: { method: 'POST', path: '/api/v1/remittance/claims/search' },
   remitClaimDetails: { method: 'POST', path: '/api/v1/remittance/claims/details' },
 };
-
-function mode(): Mode {
-  const m = (Deno.env.get('AVAILITY_MODE') ?? 'demo').trim().toLowerCase();
-  return m === 'sandbox' || m === 'standard' ? m : 'demo';
-}
-
-let cached: { token: string; until: number } | null = null;
-
-/** A bearer token, reused until a minute before it expires (Availity's last 15 minutes). */
-async function token(): Promise<string> {
-  if (cached && Date.now() < cached.until) return cached.token;
-  const id = Deno.env.get('AVAILITY_CLIENT_ID');
-  const secret = Deno.env.get('AVAILITY_CLIENT_SECRET');
-  if (!id || !secret) throw new Error('Availity credentials are not set.');
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: secret, scope: 'auth_extend_m2m' }),
-  });
-  if (!res.ok) throw new Error(res.status === 401 ? 'Availity refused the Client ID or Client Secret.' : `Availity sign-in failed (${res.status}).`);
-  const body = await res.json();
-  const life = Number(body.expires_in) || 900;
-  cached = { token: body.access_token, until: Date.now() + Math.max(life - 60, 30) * 1000 };
-  return cached.token;
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -121,6 +91,12 @@ Deno.serve(async (req) => {
   for (const k of action.query ?? []) if (params[k] !== undefined && params[k] !== '') qs.append(k, String(params[k]));
   const target = `${BASE[current]}${path}${qs.size ? `?${qs}` : ''}`;
 
+  // The sandbox is for Availity's made-up members only (see SANDBOX_MEMBER).
+  if (current === 'sandbox') {
+    const real = memberIds(input.body).filter((id) => id && !SANDBOX_MEMBER.test(id));
+    if (real.length) return json({ error: "Sandbox mode takes only Availity's test members. Nothing was sent.", mode: current }, 400);
+  }
+
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (action.method === 'POST') headers['Content-Type'] = 'application/json';
   if (current === 'demo') {
@@ -144,7 +120,7 @@ Deno.serve(async (req) => {
       body: action.method === 'POST' ? JSON.stringify(input.body ?? {}) : undefined,
     });
     status = res.status;
-    if (res.status === 401 && current !== 'demo') cached = null;
+    if (res.status === 401 && current !== 'demo') forgetToken();
     const text = await res.text();
     try { body = text ? JSON.parse(text) : null; } catch { body = text; }
     const b = body as Record<string, any> | null;
