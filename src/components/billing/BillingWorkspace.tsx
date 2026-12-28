@@ -18,6 +18,7 @@ import { CloseCaseDialog } from '@/components/CloseCaseDialog';
 import { RevenueTab } from '@/components/billing/RevenueTab';
 import { ProviderSetup } from '@/components/billing/ProviderSetup';
 import { BillingDashboard } from '@/components/billing/BillingDashboard';
+import { ClaimHistoryReview } from '@/components/billing/ClaimHistoryReview';
 import { REVENUE_OPENED, START_BILLING_TOUR, START_REVENUE_TOUR } from '@/components/help/BillingTour';
 
 
@@ -233,6 +234,7 @@ export function BillingWorkspace() {
     {section==='revenue' ? <RevenueTab clients={clients} cycles={cycles} viewOverride={practice?practiceRevenueView:undefined} onViewChange={practice?setPracticeRevenueView:undefined}/>
     : <>
       <BillingDashboard clients={clients} cycles={cycles} updateCycle={cycleWriter}/>
+      {!practice && <ClaimHistoryReview clients={clients} cycles={cycles} updateCycle={cycleWriter}/>}
 
 
       {/* The two short lists side by side on a wide screen; either alone takes the width. */}

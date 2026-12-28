@@ -141,6 +141,27 @@ export function seed(): Tables {
     { id: 'y-missed', client_id: 'c-2', cycle_number: 8, phase: '150-Day', cycle_start: day(-260), cycle_end: day(-231), final_deadline: day(-48), billed_amount: 320, paid_amount: 0, billing_status: 'Not Billed', payment_status: 'Unpaid', claim_number: null, submitted_date: null, paid_date: null, is_auto_generated: true, is_active: true, notes: null, approval_state: null },
   );
 
+  // Availity "Claim Submitted" pages from before the app tracked claims, for
+  // Billing's Claims found in documents (src/lib/claimConfirmations.ts).
+  const third = (id: string) => cycles.find((y) => y.id === `y-${id}-3`);
+  const shift = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const payer: Record<string, string> = { Horizon: 'HORIZON NJ HEALTH', Aetna: 'AETNA BETTER HEALTH OF NEW JERSEY', Wellpoint: 'WELLPOINT NEW JERSEY', UnitedHealthcare: 'UNITEDHEALTHCARE COMMUNITY PLAN' };
+  const confirmations = [
+    { client: 'c-1', off: 0 }, { client: 'c-2', off: 0 }, { client: 'c-4', off: 9 }, { client: 'c-6', off: 1 },
+    { client: 'c-7', off: 0, member: 'UH4410999' }, { client: 'c-5', off: 9 },
+  ].flatMap((x, i) => {
+    const y = third(x.client); const c = clients.find((k) => k.id === x.client);
+    if (!y || !c) return [];
+    const start = shift(y.cycle_start, x.off); const end = shift(y.cycle_end, x.off);
+    return [{
+      id: `cc-${i}`, client_id: x.client, employee_id: 'p-admin', form_type: 'Claim Confirmation', title: 'Claim Confirmation', status: 'submitted',
+      file_path: `forms/${x.client}/cc-${i}/claim.pdf`, source: 'bulk_import', source_filename: `${c.last_name.toUpperCase()}_${c.first_name.toUpperCase()} - BILLING 3.pdf`,
+      field_member_id: x.member ?? c.member_id, field_service_start: start, field_service_end: end, field_submission_date: [shift(y.cycle_end, 12), day(-1)].sort()[0],
+      field_total_charges: 320, created_at: at(-30), processing_status: 'done',
+      extracted_text: `Claim Submitted\nYour claim has been successfully submitted to ${payer[c.insurance] ?? 'HORIZON NJ HEALTH'} for further processing.\nTransaction ID 9001${4400 + i}\nPatient Account Number ${c.first_name[0]}${c.last_name[0]}${c.member_id}`,
+    }];
+  });
+
   const contacts = [
     { client: 'c-1', d: -3, m: 'in_person', t: 'housing_application', n: 'Met at the library. Reviewed two listings and booked a viewing for Friday.' },
     { client: 'c-2', d: -5, m: 'phone', t: 'general_checkin', n: 'Checked in by phone. Income documents are ready for the voucher application.' },
@@ -254,7 +275,7 @@ export function seed(): Tables {
       { id: 'vv-2', client_id: 'c-2', employee_id: 'p-staff', event_id: null, started_at: at(-2, 14), start_lat: 39.9402, start_lng: -75.1051, start_accuracy_m: 20, ended_at: at(-2, 15), end_lat: null, end_lng: null, end_accuracy_m: null, state_status: 'not_sent', created_at: at(-2, 14) },
       { id: 'vv-3', client_id: 'c-5', employee_id: 'p-riley', event_id: null, started_at: at(-3, 9), start_lat: 39.9312, start_lng: -75.1102, start_accuracy_m: 15, ended_at: at(-3, 10), end_lat: 39.9581, end_lng: -75.0702, end_accuracy_m: 30, state_status: 'not_sent', created_at: at(-3, 9) },
     ],
-    client_forms: forms,
+    client_forms: [...forms, ...confirmations],
     compliance_settings: [],
     user_tutorial_progress: staff.map((s) => ({ user_id: s.user_id, completed: true, current_step: 10 })),
     user_onboarding: staff.map((s) => ({ id: `o-${s.id}`, user_id: s.user_id, completed_at: at(-300) })),
