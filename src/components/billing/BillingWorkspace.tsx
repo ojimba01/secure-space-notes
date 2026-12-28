@@ -234,7 +234,7 @@ export function BillingWorkspace() {
     {section==='revenue' ? <RevenueTab clients={clients} cycles={cycles} viewOverride={practice?practiceRevenueView:undefined} onViewChange={practice?setPracticeRevenueView:undefined}/>
     : <>
       <BillingDashboard clients={clients} cycles={cycles} updateCycle={cycleWriter}/>
-      {!practice && <ClaimHistoryReview clients={clients} cycles={cycles} updateCycle={cycleWriter}/>}
+      {!practice && <ClaimHistoryReview clients={clients} cycles={cycles} updateCycle={cycleWriter} refresh={refreshBilling}/>}
 
 
       {/* The two short lists side by side on a wide screen; either alone takes the width. */}

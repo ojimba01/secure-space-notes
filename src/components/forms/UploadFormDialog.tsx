@@ -31,6 +31,7 @@ import { COMPLETED_STATUS, FORM_TYPES, STAFF_SELECTABLE_TYPES } from '@/lib/form
 import { startDocumentQueue } from '@/lib/documentQueue';
 import { suggestDocumentName, tagsFromFilename, extensionOf } from '@/lib/documentNaming';
 import { recordFormVersion, sha256Hex } from '@/lib/formVersions';
+import { duplicateMessage, findStoredCopy } from '@/lib/duplicateDocuments';
 import { identityFromFields, recognizeDocument } from '@/lib/documentRecognition';
 import { Upload } from 'lucide-react';
 import { readUhcWorkbook } from '@/lib/uhcMoveIn/fill';
@@ -302,6 +303,14 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
 
     setSaving(true);
     try {
+      const fileHash = await sha256Hex(await file.arrayBuffer());
+      const copy = await findStoredCopy(fileHash);
+      if (copy) {
+        const message = duplicateMessage(copy, clientId);
+        setProblems({ file: message });
+        toast({ title: 'Already uploaded', description: message, variant: 'destructive' });
+        return;
+      }
       const folder = `forms/${clientId}/${crypto.randomUUID()}`;
       const filePath = spreadsheet ? `${folder}/uhc-move-in-supports.xlsx` : `${folder}/form.pdf`;
 
@@ -310,7 +319,6 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
         .upload(filePath, file, { contentType: spreadsheet ? XLSX_TYPE : 'application/pdf' });
       if (uploadError) throw uploadError;
 
-      const fileHash = await sha256Hex(await file.arrayBuffer());
       const { data: inserted, error } = await supabase
         .from('client_forms')
         .insert({

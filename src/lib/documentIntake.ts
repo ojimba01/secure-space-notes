@@ -3,6 +3,7 @@ import { extractDocumentText } from '@/lib/documentText';
 import { readFormValues } from '@/lib/documentRecognition';
 import { recognizeFormType } from '@/lib/formAutofill';
 import { recordFormVersion, sha256Hex } from '@/lib/formVersions';
+import { duplicateMessage, findStoredCopy } from '@/lib/duplicateDocuments';
 import { extensionOf, suggestDocumentName, tagsFromFilename } from '@/lib/documentNaming';
 
 import {
@@ -273,6 +274,12 @@ export async function applyIntake(
     try {
       const file = reading.file;
       const bytes = await file.arrayBuffer();
+      const fileHash = await sha256Hex(bytes);
+      const copy = await findStoredCopy(fileHash);
+      if (copy) {
+        failed.push({ name: file.name, error: duplicateMessage(copy, clientId) });
+        continue;
+      }
       const ext = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')) : '';
       const storagePath = `forms/${clientId}/${crypto.randomUUID()}${ext}`;
       const contentType = ext.toLowerCase() === '.pdf' ? 'application/pdf' : 'application/octet-stream';
@@ -292,7 +299,7 @@ export async function applyIntake(
           file_path: storagePath,
           original_file_path: storagePath,
           file_size: file.size,
-          file_hash: await sha256Hex(bytes),
+          file_hash: fileHash,
           status: 'approved',
           external_status: 'not_applicable',
           source: 'bulk_import',

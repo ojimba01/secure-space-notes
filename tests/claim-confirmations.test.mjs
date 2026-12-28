@@ -105,3 +105,67 @@ test('only a matched confirmation can be recorded', () => {
   const [row] = matchConfirmations([doc({ field_member_id: '1' })], [client], [cycle()]);
   assert.throws(() => recordedPatch(row));
 });
+
+// ---- Billing dates follow filed claims ----
+const { planDateMoves, movePatch, undoMovePatch, movedFrom } = await import(
+  `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
+);
+const run = () => [
+  cycle({ id: 'y-1', cycle_number: 1, cycle_start: '2025-12-11', cycle_end: '2026-01-09' }),
+  cycle({ id: 'y-2', cycle_number: 2, cycle_start: '2026-01-10', cycle_end: '2026-02-08' }),
+  cycle({ id: 'y-3', cycle_number: 3, cycle_start: '2026-02-09', cycle_end: '2026-03-10' }),
+];
+
+test('a claim filed 5 days later moves that period and the unbilled ones after it', () => {
+  const moves = planDateMoves([doc()], [client], run());
+  assert.deepEqual(moves.map((m) => [m.cycleId, m.toStart, m.toEnd]), [
+    ['y-1', '2025-12-16', '2026-01-14'],
+    ['y-2', '2026-01-15', '2026-02-13'],
+    ['y-3', '2026-02-14', '2026-03-15'],
+  ]);
+});
+
+test('an exact match moves nothing', () => {
+  assert.deepEqual(planDateMoves([doc()], [client], [cycle()]), []);
+});
+
+test('a claim more than 15 days off moves nothing', () => {
+  assert.deepEqual(planDateMoves([doc({ field_service_start: '2026-01-01', field_service_end: '2026-01-30' })], [client], [cycle({ cycle_start: '2025-12-10', cycle_end: '2026-01-08' })]), []);
+});
+
+test('a different member ID moves nothing', () => {
+  assert.deepEqual(planDateMoves([doc({ field_member_id: '1' })], [client], run()), []);
+});
+
+test('a claim that is not 30 days moves nothing', () => {
+  assert.deepEqual(planDateMoves([doc({ field_service_end: '2026-01-20' })], [client], run()), []);
+});
+
+test('a billed period is never moved, and the run stops before the next billed one', () => {
+  const cycles = run();
+  cycles[0].billing_status = 'Submitted';
+  assert.deepEqual(planDateMoves([doc()], [client], cycles), []);
+  const later = run();
+  later[2].billing_status = 'Submitted';
+  later[2].cycle_start = '2026-02-20'; later[2].cycle_end = '2026-03-21';
+  assert.deepEqual(planDateMoves([doc()], [client], later).map((m) => m.cycleId), ['y-1', 'y-2']);
+});
+
+test('a move that would overlap the period before is not made', () => {
+  const cycles = [cycle({ id: 'y-0', cycle_number: 0, cycle_start: '2025-11-18', cycle_end: '2025-12-17', billing_status: 'Submitted' }), cycle({ id: 'y-1', cycle_start: '2025-12-20', cycle_end: '2026-01-18' })];
+  assert.deepEqual(planDateMoves([doc()], [client], cycles), []);
+});
+
+test('moving keeps the old dates for Undo, and Undo puts them back for good', () => {
+  const c = run()[0];
+  const [m] = planDateMoves([doc()], [client], [c]);
+  const moved = { ...c, ...movePatch(c, m) };
+  assert.equal(moved.is_auto_generated, false);
+  assert.deepEqual(movedFrom(moved), { start: '2025-12-11', end: '2026-01-09' });
+  const back = { ...moved, ...undoMovePatch(moved) };
+  assert.equal(back.cycle_start, '2025-12-11');
+  assert.equal(back.is_auto_generated, true);
+  assert.equal(movedFrom(back), null);
+  // An undone period is not moved again.
+  assert.deepEqual(planDateMoves([doc()], [client], [back]), []);
+});
