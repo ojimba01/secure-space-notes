@@ -1,0 +1,12 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claim-status/summarySearch?identifier=X",
+  "scenario": "202_accepted",
+  "body": null
+ },
+ "status": 202,
+ "response": {
+  "identifier": "550e8400-e29b-41d4-a716-446655440001"
+ }
+}

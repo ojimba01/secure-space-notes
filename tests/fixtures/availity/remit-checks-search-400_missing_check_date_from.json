@@ -1,0 +1,31 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/remittance/checks/search",
+  "scenario": "400_missing_check_date_from",
+  "body": {
+   "checkDateFrom": "2024-01-01",
+   "checkDateTo": "2024-01-31",
+   "organizationIdentifier": "345678966",
+   "taxIdentifier": "345678966",
+   "npi": "2154879631",
+   "payerIdentifier": "AVPAYER",
+   "checkNumber": "EFT3256976450",
+   "checkValue": 1500
+  }
+ },
+ "status": 400,
+ "response": {
+  "userMessage": "The request contains invalid data.",
+  "developerMessage": "Request validation failed. 1 field(s) have errors.",
+  "reasonCode": 1001,
+  "statusCode": 400,
+  "errors": [
+   {
+    "field": "checkDateFrom",
+    "code": "REQUIRED_FIELD_MISSING",
+    "errorMessage": "Field required"
+   }
+  ]
+ }
+}

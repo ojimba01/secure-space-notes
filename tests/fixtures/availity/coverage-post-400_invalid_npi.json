@@ -1,0 +1,41 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/coverages",
+  "scenario": "400_invalid_npi",
+  "body": {
+   "payerIdentifier": "AVPAYER",
+   "providerNpi": "2154879631",
+   "providerTaxIdentifier": "345678966",
+   "memberIdentifier": "MBR000000001",
+   "patientLastName": "Miller",
+   "patientFirstName": "John",
+   "patientBirthDate": "1990-01-15",
+   "asOfDate": "2026-07-21",
+   "subscriberRelationshipCode": "18",
+   "serviceTypes": [
+    "30"
+   ],
+   "patientGender": "Male",
+   "patientState": "FL",
+   "providerLastName": "Smith",
+   "providerType": "Professional",
+   "placeOfServiceCode": "11",
+   "submitterIdentifier": "987654321"
+  }
+ },
+ "status": 400,
+ "response": {
+  "userMessage": "One or more fields contain invalid data",
+  "developerMessage": "providerNpi must be 10 digits starting with 1, 2, 3, or 4",
+  "reasonCode": 1001,
+  "statusCode": 400,
+  "errors": [
+   {
+    "field": "providerNpi",
+    "code": "PATTERN_MISMATCH",
+    "errorMessage": "Enter a valid National Provider Identifier (NPI) containing 10 numeric digits and beginning with a 1, 2, 3, or 4"
+   }
+  ]
+ }
+}

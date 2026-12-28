@@ -1,0 +1,206 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claim-status/detailSearch?identifier=X",
+  "scenario": "200_success",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "completeCode": 4,
+  "traceIds": {
+   "AVAILITY_TRACE_ID": "550e8400-e29b-41d4-a716-446655440002",
+   "PAYER_TRACE_ID": "87654321"
+  },
+  "errors": [],
+  "claim": {
+   "customerIdentifier": "25918",
+   "claimNumber": "CLM2024001",
+   "type": "PROFESSIONAL",
+   "status": "FINALIZED",
+   "statusCode": "45",
+   "statusCodeDescription": "Processed according to contract provisions",
+   "categoryCode": "F1",
+   "categoryCodeDescription": "Finalized/Payment  The Claim/Line has been paid",
+   "effectiveDate": "2026-01-20T14:32:17Z",
+   "finalizedDate": "2026-01-20",
+   "fromDate": "2026-01-15",
+   "toDate": "2026-01-15",
+   "facilityTypeCode": "11",
+   "facilityTypeCodeDescription": "Office",
+   "controlNumber": "CLMCTRL001",
+   "userIdentifier": "demouser01",
+   "isAdjusted": false,
+   "isEligibleForAttachment": false,
+   "isAttachmentRequired": false,
+   "isEligibleForChat": false,
+   "isEligibleForCorrection": true,
+   "isEligibleForMessaging": false,
+   "isEligibleForValueAdds": true,
+   "isEligibleForAppeal": true,
+   "isEligibleForOverpayment": false,
+   "isSummary": false,
+   "amounts": {
+    "BILLED": {
+     "value": "100.00"
+    },
+    "ALLOWED": {
+     "value": "85.00"
+    },
+    "INSURANCE_TOTAL_PAID": {
+     "value": "69.99"
+    },
+    "PATIENT_RESPONSIBILITY": {
+     "value": "15.01"
+    },
+    "DEDUCTIBLE": {
+     "value": "0.00"
+    },
+    "COPAY": {
+     "value": "15.01"
+    }
+   },
+   "errors": [],
+   "payer": {
+    "identifier": "AVPAYER",
+    "name": "Availity Test Payer",
+    "phone": "904-555-0100"
+   },
+   "submitter": {
+    "identifier": "345678966",
+    "lastName": "Demo Health Services"
+   },
+   "providers": [
+    {
+     "type": "BILLING",
+     "npi": "2154879631",
+     "taxIdentifier": "345678966",
+     "lastName": "Demo Health Services",
+     "firstName": "Robert",
+     "address": {
+      "address1": "456 Medical Center Dr",
+      "address2": "Building B",
+      "city": "LakeLand",
+      "state": "FL",
+      "zip": "00000"
+     }
+    },
+    {
+     "type": "RENDERING",
+     "npi": "2154879631",
+     "lastName": "Smith",
+     "firstName": "Robert"
+    }
+   ],
+   "subscriber": {
+    "memberIdentifier": "MBR000000001",
+    "lastName": "Miller",
+    "firstName": "John",
+    "groupNumber": "GRP-SAMPLE-001"
+   },
+   "patient": {
+    "lastName": "Miller",
+    "firstName": "John",
+    "middleName": "P",
+    "birthDate": "1990-01-15",
+    "accountNumber": "ACC-2024-78901",
+    "memberIdentifier": "MBR000000001",
+    "subscriberRelationship": "SELF",
+    "subscriberRelationshipCode": "18"
+   },
+   "remittanceInfo": [
+    {
+     "identifier": "RMT-2024-001",
+     "checkNumber": "EFT3256976450",
+     "checkAmount": "69.99",
+     "checkDate": "2026-01-22",
+     "checkStatus": "CASHED",
+     "checkCashedDate": "2026-01-22T10:15:43Z",
+     "remittanceDate": "2026-01-22",
+     "payeeType": "PROVIDER",
+     "payeeName": "Demo Health Services",
+     "payeeNPI": "2154879631"
+    }
+   ],
+   "statusDetails": [
+    {
+     "statusCode": "45",
+     "statusCodeDescription": "Processed according to contract provisions",
+     "categoryCode": "F1",
+     "categoryCodeDescription": "Finalized/Payment  The Claim/Line has been paid",
+     "effectiveDate": "2026-01-20T14:32:17Z"
+    }
+   ],
+   "remarks": [],
+   "customRemarks": [],
+   "appeals": [],
+   "otherInsurances": [],
+   "otherIDs": {},
+   "additionalProperties": {},
+   "serviceLines": [
+    {
+     "lineNumber": 1,
+     "procedureQualifierCode": "HC",
+     "procedureQualifierCodeDescription": "Health Care Financing Administration Common Procedural Coding System (HCPCS) Codes",
+     "procedureCode": "88305",
+     "procedureCodeDescription": "Surgical pathology, gross and microscopic examination",
+     "quantity": "1",
+     "controlNumber": "1",
+     "fromDate": "2026-01-15",
+     "toDate": "2026-01-15",
+     "status": "PAID",
+     "statusCode": "107",
+     "statusCodeDescription": "PAID",
+     "categoryCode": "F1",
+     "categoryCodeDescription": "Finalized/Payment",
+     "effectiveDate": "2026-01-20T14:32:17Z",
+     "amounts": {
+      "BILLED": {
+       "detail": "USD",
+       "value": "100.00"
+      },
+      "ALLOWED": {
+       "detail": "USD",
+       "value": "85.00"
+      },
+      "INSURANCE_TOTAL_PAID": {
+       "detail": "USD",
+       "value": "69.99"
+      },
+      "DEDUCTIBLE": {
+       "value": "0.00"
+      },
+      "COPAY": {
+       "value": "15.01"
+      }
+     },
+     "remarks": [
+      {
+       "code": "M1",
+       "reason": "X-ray not taken within the past 12 months or near enough to the start of treatment."
+      }
+     ],
+     "customRemarks": [],
+     "statusDetails": [
+      {
+       "statusCode": "107",
+       "statusCodeDescription": "PAID",
+       "categoryCode": "F1",
+       "categoryCodeDescription": "Finalized/Payment",
+       "effectiveDate": "2026-01-20T14:32:17Z"
+      }
+     ]
+    }
+   ]
+  },
+  "request": {
+   "payerIdentifier": "AVPAYER",
+   "requestType": "CLAIM_NUMBER",
+   "claimNumber": "CLM2024001",
+   "parentTransactionIdentifier": "550e8400-e29b-41d4-a716-446655440001",
+   "claimIndex": 0,
+   "providerNpi": "2154879631",
+   "providerTaxIdentifier": "345678966"
+  }
+ }
+}

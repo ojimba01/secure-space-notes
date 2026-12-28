@@ -1,0 +1,29 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/remittance/checks/search",
+  "scenario": "200_empty",
+  "body": {
+   "checkDateFrom": "2024-01-01",
+   "checkDateTo": "2024-01-31",
+   "organizationIdentifier": "345678966",
+   "taxIdentifier": "345678966",
+   "npi": "2154879631",
+   "payerIdentifier": "AVPAYER",
+   "checkNumber": "EFT3256976450",
+   "checkValue": 1500
+  }
+ },
+ "status": 200,
+ "response": {
+  "edges": [],
+  "pageInfo": {
+   "hasNextPage": false,
+   "hasPreviousPage": false,
+   "startCursor": "MA__",
+   "endCursor": "MA__"
+  },
+  "totalCount": 0,
+  "edgeCount": 0
+ }
+}

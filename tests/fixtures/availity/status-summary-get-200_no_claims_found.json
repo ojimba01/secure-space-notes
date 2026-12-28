@@ -1,0 +1,38 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claim-status/summarySearch?identifier=X",
+  "scenario": "200_no_claims_found",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "completeCode": 4,
+  "offset": 0,
+  "limit": 50,
+  "count": 0,
+  "totalCount": 0,
+  "items": [],
+  "traceIds": {
+   "PAYER_TRACE_ID": "759bdd43ef7814c",
+   "AVAILITY_TRACE_ID": "000656cb-dc98-c448-0004-581129b58a23",
+   "FAST_PATH_ID": "1929370659"
+  },
+  "errors": [
+   {
+    "code": "CS_2001",
+    "errorMessage": "The payer could not find any results based on your search. Please refine your search criteria."
+   }
+  ],
+  "request": {
+   "offset": 0,
+   "limit": 50,
+   "payerIdentifier": "AVPAYER",
+   "requestType": "MEMBER_ID",
+   "memberIdentifier": "MBR000000001",
+   "providerNpi": "2154879631",
+   "fromDate": "2026-01-15",
+   "toDate": "2026-01-15"
+  }
+ }
+}

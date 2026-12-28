@@ -39,6 +39,7 @@ const FIELDS: { field: keyof AvailityProviderSettings; label: string; hint?: str
   { field: 'phone', label: 'Phone', hint: 'Optional' },
   { field: 'fax', label: 'Fax', hint: 'Optional' },
   { field: 'defaultModifier', label: 'Line modifier on H0044' },
+  { field: 'customerIdentifier', label: 'Availity customer ID', hint: 'For sending claims' },
 ];
 
 const isRequired = (f: keyof AvailityProviderSettings) => REQUIRED_PROVIDER_FIELDS.includes(f);
@@ -102,7 +103,7 @@ export const ProviderSetup: React.FC<{ onChanged?: (s: AvailityProviderSettings)
             <h2 className="text-lg font-semibold">The agency's Availity details</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
               These are the same on every claim. Add them once here and the app fills them in for each
-              client. Nothing is sent to Availity from this app.
+              client.
             </p>
           </div>
           {gaps.length === 0 ? (
@@ -147,10 +148,11 @@ export const ProviderSetup: React.FC<{ onChanged?: (s: AvailityProviderSettings)
           )}
         </p>
 
-        <div className="mt-4 grid gap-2 sm:grid-cols-[10rem_1fr_1fr]">
+        <div className="mt-4 grid gap-2 sm:grid-cols-[10rem_1fr_1fr_10rem]">
           <span />
           <span className="text-xs font-medium text-muted-foreground">Eligibility and benefits</span>
           <span className="text-xs font-medium text-muted-foreground">Claims and encounters</span>
+          <span className="text-xs font-medium text-muted-foreground">Payer ID</span>
           {MCO_OPTIONS.map((mco) => (
             <React.Fragment key={mco}>
               <span className="self-center text-sm font-medium">{mco}</span>
@@ -171,6 +173,16 @@ export const ProviderSetup: React.FC<{ onChanged?: (s: AvailityProviderSettings)
                   setDraft({
                     ...draft,
                     payersClaims: { ...draft.payersClaims, [mco]: e.target.value },
+                  })
+                }
+              />
+              <Input
+                placeholder="From the Payer List"
+                value={draft.payerIdsApi?.[mco] ?? ''}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    payerIdsApi: { ...(draft.payerIdsApi ?? {}), [mco]: e.target.value.trim() },
                   })
                 }
               />

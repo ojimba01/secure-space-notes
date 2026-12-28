@@ -1,0 +1,84 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/coverages",
+  "scenario": "200_success",
+  "body": {
+   "payerIdentifier": "AVPAYER",
+   "providerNpi": "2154879631",
+   "providerTaxIdentifier": "345678966",
+   "memberIdentifier": "MBR000000001",
+   "patientLastName": "Miller",
+   "patientFirstName": "John",
+   "patientBirthDate": "1990-01-15",
+   "asOfDate": "2026-07-21",
+   "subscriberRelationshipCode": "18",
+   "serviceTypes": [
+    "30"
+   ],
+   "patientGender": "Male",
+   "patientState": "FL",
+   "providerLastName": "Smith",
+   "providerType": "Professional",
+   "placeOfServiceCode": "11",
+   "submitterIdentifier": "987654321"
+  }
+ },
+ "status": 200,
+ "response": {
+  "identifier": "2020104642585568409",
+  "customerIdentifier": "25918",
+  "controlNumber": "75206414553",
+  "status": "Complete",
+  "statusCode": "4",
+  "createdDate": "2026-07-21T00:00:00.000+0000",
+  "updatedDate": "2026-07-21T00:00:00.000+0000",
+  "expirationDate": "2026-07-22T00:00:00.000+0000",
+  "asOfDate": "2026-07-21T00:00:00.000+0000",
+  "requestedServiceTypes": [
+   {
+    "code": "30",
+    "value": "Health Benefit Plan Coverage"
+   }
+  ],
+  "subscriber": {
+   "firstName": "John",
+   "middleName": "P",
+   "lastName": "Miller",
+   "memberIdentifier": "MBR000000001"
+  },
+  "patient": {
+   "firstName": "John",
+   "middleName": "P",
+   "lastName": "Miller",
+   "subscriberRelationship": "Self",
+   "subscriberRelationshipCode": "18",
+   "gender": "Male",
+   "genderCode": "M",
+   "birthDate": "1990-01-15"
+  },
+  "payer": {
+   "payerIdentifier": "AVPAYER",
+   "name": "Availity Test Payer",
+   "payerResponseName": "AVPAYER",
+   "payerResponseIdentifier": "953123499",
+   "isThirdPartyAdministrator": false
+  },
+  "requestingProvider": {
+   "lastName": "Smith",
+   "npi": "2154879631",
+   "taxIdentifier": "345678966"
+  },
+  "plans": [
+   {
+    "status": "Active Coverage",
+    "statusCode": "1",
+    "eligibilityStartDate": "2022-01-01T00:00:00.000+0000",
+    "insuranceType": "Point of Service (POS)",
+    "insuranceTypeCode": "PS",
+    "description": "Open Access MC"
+   }
+  ],
+  "hasHRAInformation": false
+ }
+}

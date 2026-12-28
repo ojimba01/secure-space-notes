@@ -1,0 +1,20 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/claim-status/detailSearch",
+  "scenario": "202_accepted",
+  "body": {
+   "payerIdentifier": "AVPAYER",
+   "requestType": "CLAIM_NUMBER",
+   "claimNumber": "CLM2024001",
+   "parentTransactionIdentifier": "550e8400-e29b-41d4-a716-446655440001",
+   "claimIndex": 0,
+   "providerNpi": "2154879631",
+   "providerTaxIdentifier": "345678966"
+  }
+ },
+ "status": 202,
+ "response": {
+  "identifier": "550e8400-e29b-41d4-a716-446655440002"
+ }
+}

@@ -1,0 +1,61 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/payer-list?transactionType=270",
+  "scenario": null,
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "totalCount": 2,
+  "count": 2,
+  "offset": 0,
+  "limit": 50,
+  "payers": [
+   {
+    "name": "Availity Test Payer",
+    "payerIdentifier": "AVPAYER",
+    "displayName": "Availity Test Payer",
+    "shortName": "AVPAYER",
+    "processingRoutes": [
+     {
+      "transactionDescription": "Eligibility and Benefits Inquiry",
+      "submissionMode": "RealTime",
+      "effectiveDate": "2025-09-01T04:00:00.000+00:00",
+      "availability": "Available",
+      "enrollmentRequired": false
+     },
+     {
+      "transactionDescription": "Eligibility and Benefits Inquiry",
+      "submissionMode": "API",
+      "effectiveDate": "2025-09-01T04:00:00.000+00:00",
+      "availability": "Contract Required",
+      "enrollmentRequired": false
+     },
+     {
+      "transactionDescription": "Eligibility and Benefits Inquiry",
+      "submissionMode": "Portal",
+      "effectiveDate": "2026-01-15T07:00:00.000+00:00",
+      "availability": "Available",
+      "enrollmentRequired": false
+     }
+    ]
+   },
+   {
+    "name": "Availity Star Health",
+    "payerIdentifier": "ASH2025",
+    "displayName": "Availity health",
+    "shortName": "ASH2025",
+    "processingRoutes": [
+     {
+      "transactionDescription": "Eligibility and Benefits Inquiry",
+      "submissionMode": "Portal",
+      "effectiveDate": "2026-01-15T07:00:00.000+00:00",
+      "availability": "Available",
+      "enrollmentRequired": false
+     }
+    ]
+   }
+  ]
+ }
+}

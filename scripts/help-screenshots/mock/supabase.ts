@@ -227,10 +227,47 @@ export const supabase: any = {
       remove: () => Promise.resolve({ data: [], error: null }),
     }),
   },
-  functions: { invoke: () => Promise.resolve({ data: null, error: null }) },
+  functions: {
+    invoke: (name: string, opts?: { body?: any }) =>
+      name === 'availity' ? availityDemo(opts?.body ?? {}) : Promise.resolve({ data: null, error: null }),
+  },
   channel: () => {
     const ch: any = { on: () => ch, subscribe: () => ch, unsubscribe: () => {} };
     return ch;
   },
   removeChannel: () => {},
 };
+
+// The availity edge function in test-data mode: the same calls, answered by
+// Availity's public demo server (made-up data). The page asks for
+// /__availity_demo__/..., which the capture script passes on to
+// https://build.api.availity.com/demo.
+const AVAILITY_ACTIONS: Record<string, { method: 'GET' | 'POST'; path: string; query?: string[] }> = {
+  coverageSubmit: { method: 'POST', path: '/api/v1/coverages' },
+  coverageGet: { method: 'GET', path: '/api/v1/coverages/{identifier}' },
+  claimSubmit: { method: 'POST', path: '/api/v1/claims' },
+  claimGet: { method: 'GET', path: '/api/v1/claims', query: ['identifier', 'type', 'payerIdentifier'] },
+  statusSearch: { method: 'POST', path: '/api/v1/claim-status/summarySearch' },
+  statusResult: { method: 'GET', path: '/api/v1/claim-status/summarySearch', query: ['identifier'] },
+  checkSearch: { method: 'POST', path: '/api/v1/remittance/checks/search' },
+  checkDetails: { method: 'POST', path: '/api/v1/remittance/checks/details' },
+};
+
+async function availityDemo(input: { action?: string; body?: unknown; params?: Record<string, string>; scenario?: string }) {
+  if (input.action === 'mode') return { data: { mode: 'demo' }, error: null };
+  const a = AVAILITY_ACTIONS[input.action ?? ''];
+  if (!a) return { data: null, error: new Error('Unknown action') };
+  const params = input.params ?? {};
+  const path = a.path.replace('{identifier}', encodeURIComponent(params.identifier ?? ''));
+  const qs = new URLSearchParams();
+  for (const k of a.query ?? []) if (params[k]) qs.append(k, params[k]);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (input.scenario) headers['x-scenario-id'] = input.scenario;
+  const res = await fetch(`/__availity_demo__${path}${qs.size ? `?${qs}` : ''}`, {
+    method: a.method, headers, body: a.method === 'POST' ? JSON.stringify(input.body ?? {}) : undefined,
+  });
+  const text = await res.text();
+  let body: unknown = text;
+  try { body = JSON.parse(text); } catch { /* keep text */ }
+  return { data: { status: res.status, body, mode: 'demo' }, error: null };
+}

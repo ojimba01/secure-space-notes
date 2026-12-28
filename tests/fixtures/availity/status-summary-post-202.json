@@ -1,0 +1,20 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/claim-status/summarySearch",
+  "scenario": "202_accepted",
+  "body": {
+   "payerIdentifier": "AVPAYER",
+   "requestType": "MEMBER_ID",
+   "memberIdentifier": "MBR000000001",
+   "providerNpi": "2154879631",
+   "providerTaxIdentifier": "345678966",
+   "fromDate": "2026-01-15",
+   "toDate": "2026-01-15"
+  }
+ },
+ "status": 202,
+ "response": {
+  "identifier": "550e8400-e29b-41d4-a716-446655440001"
+ }
+}

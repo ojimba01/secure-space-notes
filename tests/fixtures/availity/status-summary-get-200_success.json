@@ -1,0 +1,232 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claim-status/summarySearch?identifier=X",
+  "scenario": "200_success",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "completeCode": 4,
+  "offset": 0,
+  "limit": 50,
+  "count": 2,
+  "totalCount": 2,
+  "traceIds": {
+   "PAYER_TRACE_ID": "759bdd43ef7814c",
+   "AVAILITY_TRACE_ID": "550e8400-e29b-41d4-a716-446655440001"
+  },
+  "errors": [],
+  "request": {
+   "offset": 0,
+   "limit": 50,
+   "payerIdentifier": "AVPAYER",
+   "requestType": "MEMBER_ID",
+   "memberIdentifier": "MBR000000001",
+   "providerNpi": "2154879631",
+   "providerTaxIdentifier": "345678966",
+   "fromDate": "2026-01-15",
+   "toDate": "2026-01-15"
+  },
+  "items": [
+   {
+    "customerIdentifier": "25918",
+    "claimNumber": "CLM2024001",
+    "type": "PROFESSIONAL",
+    "status": "FINALIZED",
+    "statusCode": "20",
+    "statusCodeDescription": "Accepted for processing",
+    "categoryCode": "F0",
+    "categoryCodeDescription": "Finalized",
+    "customStatusCode": "A1",
+    "customStatusCodeDescription": "Approved - Standard Processing",
+    "customCategoryCode": "FC",
+    "customCategoryCodeDescription": "Finalized - Contract",
+    "submittedDate": "2025-11-15",
+    "receivedDate": "2025-11-16",
+    "exchangeDate": "2026-01-15T10:00:00Z",
+    "effectiveDate": "2026-01-20T14:32:17Z",
+    "finalizedDate": "2025-12-01",
+    "fromDate": "2026-01-15",
+    "toDate": "2026-01-15",
+    "lineOfBusiness": "Commercial",
+    "controlNumber": "75206414553",
+    "userIdentifier": "USR-001",
+    "claimGenerationKey": "GENKEY-2024-001",
+    "isEligibleForValueAdds": true,
+    "isEligibleForAttachment": false,
+    "isAttachmentRequired": false,
+    "isEligibleForChat": false,
+    "isEligibleForCorrection": false,
+    "isEligibleForMessaging": false,
+    "isEligibleForAppeal": false,
+    "isEligibleForOverpayment": false,
+    "isAdjusted": false,
+    "isSummary": false,
+    "amounts": {
+     "BILLED": {
+      "value": "500.00",
+      "detail": "USD"
+     },
+     "INSURANCE_TOTAL_PAID": {
+      "value": "420.00",
+      "detail": "USD"
+     }
+    },
+    "payer": {
+     "identifier": "AVPAYER",
+     "name": "Availity Test Payer",
+     "phone": "904-555-0100",
+     "fax": "904-555-0101",
+     "email": "claims@avpayer.example.com",
+     "ediAccessNumber": "EDI-12345"
+    },
+    "submitter": {
+     "identifier": "345678966",
+     "lastName": "Demo Health Services",
+     "firstName": "Robert"
+    },
+    "providers": [
+     {
+      "type": "BILLING",
+      "npi": "2154879631",
+      "taxIdentifier": "345678966",
+      "lastName": "Demo Health Services",
+      "firstName": "Robert",
+      "payerAssignedIdentifier": "PAP-98233"
+     }
+    ],
+    "subscriber": {
+     "memberIdentifier": "MBR000000001",
+     "lastName": "Miller",
+     "firstName": "John",
+     "groupNumber": "GRP-SAMPLE-001"
+    },
+    "patient": {
+     "lastName": "Miller",
+     "firstName": "John",
+     "middleName": "P",
+     "birthDate": "1990-01-15",
+     "gender": "M",
+     "accountNumber": "ACC-2024-78901",
+     "memberIdentifier": "MBR000000001",
+     "subscriberRelationship": "SELF",
+     "subscriberRelationshipCode": "18"
+    },
+    "errors": [],
+    "remarks": [],
+    "customRemarks": [],
+    "otherInsurances": [],
+    "appeals": [],
+    "otherIDs": {},
+    "additionalProperties": {},
+    "statusDetails": [
+     {
+      "statusCode": "20",
+      "statusCodeDescription": "Accepted for processing",
+      "categoryCode": "F0",
+      "categoryCodeDescription": "Finalized",
+      "effectiveDate": "2026-01-20T14:32:17Z",
+      "entityCode": "41",
+      "entityCodeDescription": "Subscriber"
+     }
+    ],
+    "serviceLines": [
+     {
+      "lineNumber": 1,
+      "procedureQualifierCode": "HC",
+      "procedureQualifierCodeDescription": "Health Care Financing Administration Common Procedural Coding System (HCPCS) Codes",
+      "procedureCode": "99213",
+      "procedureCodeDescription": "Office/outpatient visit, est patient, 20-29 min",
+      "serviceCode": "99213",
+      "serviceCodeDescription": "Office visit, established patient",
+      "quantity": "1",
+      "controlNumber": "1",
+      "fromDate": "2026-01-15",
+      "toDate": "2026-01-15",
+      "status": "FINALIZED",
+      "statusCode": "20",
+      "statusCodeDescription": "Accepted for processing",
+      "categoryCode": "F0",
+      "categoryCodeDescription": "Finalized",
+      "effectiveDate": "2026-01-20T14:32:17Z",
+      "modifiers": {
+       "26": "Professional Component"
+      },
+      "diagnosisCodes": [
+       "M79.3",
+       "R10.9"
+      ],
+      "amounts": {
+       "BILLED": {
+        "value": "500.00",
+        "detail": "USD"
+       },
+       "INSURANCE_TOTAL_PAID": {
+        "value": "420.00",
+        "detail": "USD"
+       }
+      },
+      "remarks": [],
+      "customRemarks": [],
+      "statusDetails": [
+       {
+        "statusCode": "20",
+        "statusCodeDescription": "Accepted for processing",
+        "categoryCode": "F0",
+        "categoryCodeDescription": "Finalized",
+        "effectiveDate": "2026-01-20T14:32:17Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "customerIdentifier": "25918",
+    "claimNumber": "CLM2024002",
+    "type": "PROFESSIONAL",
+    "status": "PENDING",
+    "statusCode": "4",
+    "statusCodeDescription": "Pending",
+    "categoryCode": "P1",
+    "categoryCodeDescription": "Pending - Under review",
+    "fromDate": "2026-01-15",
+    "toDate": "2026-01-15",
+    "isEligibleForValueAdds": false,
+    "isSummary": true,
+    "isAdjusted": false,
+    "isEligibleForAttachment": false,
+    "isAttachmentRequired": false,
+    "isEligibleForChat": false,
+    "isEligibleForCorrection": false,
+    "isEligibleForMessaging": false,
+    "isEligibleForAppeal": false,
+    "isEligibleForOverpayment": false,
+    "amounts": {
+     "BILLED": {
+      "value": "250.00",
+      "detail": "USD"
+     }
+    },
+    "payer": {
+     "identifier": "AVPAYER",
+     "name": "Availity Test Payer"
+    },
+    "patient": {
+     "lastName": "Miller",
+     "firstName": "John",
+     "birthDate": "1990-01-15",
+     "memberIdentifier": "MBR000000001",
+     "subscriberRelationship": "SELF"
+    },
+    "errors": [],
+    "remarks": [],
+    "customRemarks": [],
+    "appeals": [],
+    "otherInsurances": [],
+    "otherIDs": {},
+    "additionalProperties": {}
+   }
+  ]
+ }
+}

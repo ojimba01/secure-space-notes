@@ -1,0 +1,60 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/remittance/checks/search",
+  "scenario": "200_success",
+  "body": {
+   "checkDateFrom": "2024-01-01",
+   "checkDateTo": "2024-01-31",
+   "organizationIdentifier": "345678966",
+   "taxIdentifier": "345678966",
+   "npi": "2154879631",
+   "payerIdentifier": "AVPAYER",
+   "checkNumber": "EFT3256976450",
+   "checkValue": 1500
+  }
+ },
+ "status": 200,
+ "response": {
+  "edges": [
+   {
+    "cursor": "MA__",
+    "node": {
+     "checkDate": "2026-01-15T00:00:00",
+     "checkNumber": "EFT3256976450",
+     "checkValue": 1500.0,
+     "payerName": "Availity Test Payer",
+     "payeeNpi": "2154879631",
+     "payeeTaxIdentifier": "345678966",
+     "payeeName": "Demo Health Services",
+     "totalClaimCount": 54,
+     "hasExternalEob": false,
+     "hasProviderLevelBalance": false
+    }
+   },
+   {
+    "cursor": "MQ__",
+    "node": {
+     "checkDate": "2026-01-15T00:00:00",
+     "checkNumber": "EFT3256976450",
+     "checkValue": 1500.0,
+     "payerName": "Availity Test Payer",
+     "payeeNpi": "2154879631",
+     "payeeTaxIdentifier": "345678966",
+     "payeeName": "Demo Health Services",
+     "totalClaimCount": 54,
+     "hasExternalEob": false,
+     "hasProviderLevelBalance": false
+    }
+   }
+  ],
+  "pageInfo": {
+   "hasNextPage": false,
+   "hasPreviousPage": false,
+   "startCursor": "MA__",
+   "endCursor": "MQ__"
+  },
+  "totalCount": 5,
+  "edgeCount": 2
+ }
+}

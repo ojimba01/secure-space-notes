@@ -1,0 +1,22 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claim-status/detailSearch?identifier=X",
+  "scenario": "404_not_found",
+  "body": null
+ },
+ "status": 404,
+ "response": {
+  "userMessage": "The requested transaction could not be found.",
+  "developerMessage": "No transaction exists with the provided identifier.",
+  "reasonCode": 4001,
+  "statusCode": 404,
+  "errors": [
+   {
+    "field": "identifier",
+    "code": "TRANSACTION_NOT_FOUND",
+    "errorMessage": "The requested transaction could not be found."
+   }
+  ]
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claim-status/summarySearch?identifier=X",
+  "scenario": "410_request_expired",
+  "body": null
+ },
+ "status": 410,
+ "response": {
+  "userMessage": "This request has expired. Please submit a new request.",
+  "developerMessage": "The request identifier has expired. Ticket IDs are valid for 24 hours.",
+  "reasonCode": 4001,
+  "statusCode": 410,
+  "errors": [
+   {
+    "field": "identifier",
+    "code": "REQUEST_EXPIRED",
+    "errorMessage": "This request has expired. Please submit a new request."
+   }
+  ]
+ }
+}

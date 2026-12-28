@@ -1,0 +1,97 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/claims",
+  "scenario": "503_service_unavailable",
+  "body": {
+   "claim": {
+    "patient": {
+     "lastName": "Miller",
+     "firstName": "Sarah",
+     "middleName": "J",
+     "birthDate": "1985-03-15",
+     "genderCode": "F",
+     "subscriberRelationshipCode": "18",
+     "addressLine1": "742 Evergreen Terrace",
+     "city": "Springfield",
+     "stateCode": "GA",
+     "zipCode": "303010000",
+     "countryCode": "US"
+    },
+    "subscriber": {
+     "memberIdentifier": "MBR000000001",
+     "groupNumber": "GRP-COM-50100"
+    },
+    "billingProvider": {
+     "lastName": "Sunrise Family Medicine",
+     "npi": "1234567890",
+     "taxIdentifier": {
+      "ein": "581234567"
+     },
+     "specialtyCode": "207Q00000X",
+     "addressLine1": "100 Medical Plaza Dr",
+     "addressLine2": "Suite 200",
+     "city": "Springfield",
+     "stateCode": "GA",
+     "zipCode": "303020000",
+     "countryCode": "US",
+     "contactInformation": {
+      "contactName": "Billing Department",
+      "methods": {
+       "phone": "7705551234",
+       "fax": "7705551235",
+       "email": "billing@sunrisemed.example.com"
+      }
+     }
+    },
+    "payer": {
+     "identifier": "AVPAYER",
+     "claimFilingIndicatorCode": "CI",
+     "responsibilitySequenceCode": "P"
+    },
+    "claimInformation": {
+     "controlNumber": "PAT-20260710-001",
+     "placeOfServiceCode": "11",
+     "frequencyTypeCode": "1",
+     "benefitsAssignmentCertification": "Y",
+     "providerAcceptAssignmentCode": "A",
+     "informationReleaseCode": "Y",
+     "providerSignatureOnFile": "Y",
+     "diagnoses": [
+      {
+       "code": "J06.9"
+      },
+      {
+       "code": "R05.9"
+      }
+     ],
+     "serviceLines": [
+      {
+       "procedureCode": "99213",
+       "amount": "150.00",
+       "quantity": "1",
+       "quantityTypeCode": "UN",
+       "fromDate": "2026-07-10",
+       "toDate": "2026-07-10",
+       "placeOfServiceCode": "11",
+       "diagnosisCodePointer1": "J06.9",
+       "diagnosisCodePointer2": "R05.9"
+      }
+     ]
+    },
+    "submitter": {}
+   },
+   "type": "PC",
+   "customerIdentifier": "25918",
+   "payerIdentifier": "AVPAYER"
+  }
+ },
+ "status": 503,
+ "response": {
+  "userMessage": "This service is temporarily unavailable. Please try again later.",
+  "developerMessage": "Downstream dependency is currently unreachable.",
+  "reasonCode": 5003,
+  "statusCode": 503,
+  "errors": []
+ }
+}

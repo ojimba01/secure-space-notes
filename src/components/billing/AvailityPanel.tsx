@@ -37,6 +37,7 @@ import { todayAgency, type BillingCycle } from '@/lib/billing';
 import { isPracticing, PRACTICE_MESSAGE } from '@/lib/practiceMode';
 import { isSandboxActive, TRAINING_MARK } from '@/lib/practice/sandbox';
 import { fetchClientAuthorizations, type ClientAuthorization } from '@/lib/authorizations';
+import { AvailitySend } from '@/components/billing/AvailitySend';
 import {
   AGENCY_DIAGNOSIS_CODES,
   DEFAULT_DIAGNOSIS_CODE,
@@ -691,8 +692,7 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
             </DialogTitle>
             {!sheet && (
               <p className="text-sm text-muted-foreground">
-                Put this beside the Availity page and copy each box across. Nothing is sent to Availity
-                from this app.
+                Send to Availity below, or put this beside the Availity page and copy each box across.
               </p>
             )}
           </DialogHeader>
@@ -702,6 +702,11 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
           <>
             <h3 className="text-lg font-semibold">1. Check eligibility</h3>
             {renderSections(eligibilityFields)}
+            {availityClient && settings && (
+              <AvailitySend page="eligibility" client={availityClient} settings={settings} gender={gender} relationship={relationship}
+                selected={selected} diagnosisCode={diagnosisCode} updateCycle={updateCycle}
+                onBilled={() => clientId && selected && onBilled?.(clientId, selected.cycle.id)} />
+            )}
             <h3 className="pt-2 text-lg font-semibold">2. File the claim</h3>
             {selected ? (
               <>
@@ -710,6 +715,11 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
                   {usDate(selected.deadline)}
                 </p>
                 {renderSections(claimFields)}
+                {availityClient && settings && (
+              <AvailitySend page="claim" client={availityClient} settings={settings} gender={gender} relationship={relationship}
+                selected={selected} diagnosisCode={diagnosisCode} updateCycle={updateCycle}
+                onBilled={() => clientId && selected && onBilled?.(clientId, selected.cycle.id)} />
+            )}
               </>
             ) : (
               <p className="text-sm text-muted-foreground">This billing period cannot be billed.</p>
@@ -735,6 +745,11 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
           {page === 'eligibility' && (
             <>
               {renderSections(eligibilityFields)}
+              {availityClient && settings && (
+                <AvailitySend page="eligibility" client={availityClient} settings={settings} gender={gender} relationship={relationship}
+                  selected={selected} diagnosisCode={diagnosisCode} updateCycle={updateCycle}
+                  onBilled={() => clientId && selected && onBilled?.(clientId, selected.cycle.id)} />
+              )}
               <Card className="border-slate-300 bg-slate-50 p-4">
                 <p className="text-sm">
                   Then press <span className="font-semibold">Submit</span> at the bottom of the
@@ -795,6 +810,11 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
           {selected && (
             <>
               {renderSections(claimFields)}
+              {availityClient && settings && (
+                <AvailitySend page="claim" client={availityClient} settings={settings} gender={gender} relationship={relationship}
+                  selected={selected} diagnosisCode={diagnosisCode} updateCycle={updateCycle}
+                  onBilled={() => clientId && selected && onBilled?.(clientId, selected.cycle.id)} />
+              )}
 
               <Card className="border-slate-300 bg-slate-50 p-4">
                 <div className="space-y-3">

@@ -255,7 +255,17 @@ export function seed(): Tables {
       { id: 'vv-3', client_id: 'c-5', employee_id: 'p-riley', event_id: null, started_at: at(-3, 9), start_lat: 39.9312, start_lng: -75.1102, start_accuracy_m: 15, ended_at: at(-3, 10), end_lat: 39.9581, end_lng: -75.0702, end_accuracy_m: 30, state_status: 'not_sent', created_at: at(-3, 9) },
     ],
     client_forms: forms,
-    compliance_settings: [],
+    // Made-up agency details, and test payer IDs from Availity's demo data.
+    compliance_settings: [{
+      key: 'availity_provider',
+      value: {
+        organization: 'Example Housing Services', providerName: 'Example Housing Services', contactName: 'Billing Office',
+        specialtyCode: '', providerNpi: '2154879631', providerEin: '345678966', addressLine1: '1 Main Street',
+        city: 'Camden', state: 'NJ', zip: '08102', phone: '8565550100', fax: '', defaultModifier: 'U5',
+        payersEligibility: {}, payersClaims: {}, customerIdentifier: '25918',
+        payerIdsApi: { Aetna: 'AVPAYER', Horizon: 'AVPAYER', Wellpoint: 'AVPAYER', UnitedHealthcare: 'AVPAYER', Fidelis: 'AVPAYER' },
+      },
+    }],
     user_tutorial_progress: staff.map((s) => ({ user_id: s.user_id, completed: true, current_step: 10 })),
     user_onboarding: staff.map((s) => ({ id: `o-${s.id}`, user_id: s.user_id, completed_at: at(-300) })),
     onboarding_content: [],

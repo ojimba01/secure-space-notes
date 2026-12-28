@@ -1,0 +1,25 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/remittance/checks/details",
+  "scenario": "404_check_not_found",
+  "body": {
+   "checkNumber": "EFT3256976450",
+   "checkDateFrom": "2024-01-01",
+   "checkDateTo": "2024-01-31",
+   "organizationIdentifier": "345678966",
+   "taxIdentifier": "345678966",
+   "npi": "2154879631",
+   "payerIdentifier": "AVPAYER",
+   "checkValue": 1500
+  }
+ },
+ "status": 404,
+ "response": {
+  "userMessage": "An error occurred processing your request.",
+  "developerMessage": "Internal Availity API returned HTTP 404",
+  "reasonCode": 4001,
+  "statusCode": 404,
+  "errors": []
+ }
+}

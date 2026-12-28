@@ -1,0 +1,41 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/coverages",
+  "scenario": "400_missing_payer_id",
+  "body": {
+   "payerIdentifier": "AVPAYER",
+   "providerNpi": "2154879631",
+   "providerTaxIdentifier": "345678966",
+   "memberIdentifier": "MBR000000001",
+   "patientLastName": "Miller",
+   "patientFirstName": "John",
+   "patientBirthDate": "1990-01-15",
+   "asOfDate": "2026-07-21",
+   "subscriberRelationshipCode": "18",
+   "serviceTypes": [
+    "30"
+   ],
+   "patientGender": "Male",
+   "patientState": "FL",
+   "providerLastName": "Smith",
+   "providerType": "Professional",
+   "placeOfServiceCode": "11",
+   "submitterIdentifier": "987654321"
+  }
+ },
+ "status": 400,
+ "response": {
+  "userMessage": "Required field is missing",
+  "developerMessage": "Please enter a valid Payer ID.",
+  "reasonCode": 1001,
+  "statusCode": 400,
+  "errors": [
+   {
+    "field": "payerIdentifier",
+    "code": "REQUIRED_FIELD_MISSING",
+    "errorMessage": "Please enter a valid Payer ID."
+   }
+  ]
+ }
+}

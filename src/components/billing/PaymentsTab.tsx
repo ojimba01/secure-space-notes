@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FileDropZone } from '@/components/FileDropZone';
+import { AvailityPayments } from '@/components/billing/AvailityPayments';
 import type { BillingClient } from '@/hooks/useBilling';
 import type { BillingCycle } from '@/lib/billing';
 import { allLines, reconcile, type Cents, type RemitClaim, type RemitLine, type Remittance } from '@/lib/remittance/read';
@@ -45,12 +46,16 @@ export function PaymentsTab({ clients, cycles }: { clients: BillingClient[]; cyc
   const [file, setFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [remit, setRemit] = useState<Remittance | null>(null);
+  const [pdfRemit, setRemit] = useState<Remittance | null>(null);
+  // A payment loaded from Availity's remittance API instead of a PDF.
+  const [apiRemit, setApiRemit] = useState<Remittance | null>(null);
+  const remit = apiRemit ?? pdfRemit;
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
 
   useEffect(() => {
     if (!file) { setRemit(null); setFileUrl(null); setDecisions({}); setError(null); return; }
+    setApiRemit(null);
     const url = URL.createObjectURL(file);
     setFileUrl(url);
     let stale = false;
@@ -108,6 +113,7 @@ export function PaymentsTab({ clients, cycles }: { clients: BillingClient[]; cyc
         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">Preview only. Nothing is saved.</span>
       </div>
       <FileDropZone id="remittance-file" file={file} onChange={setFile} accept="application/pdf,.pdf" label="Upload remittance PDF" />
+      <AvailityPayments onLoad={(r) => { setFile(null); setApiRemit(r); }} />
       {reading && <p className="text-sm text-muted-foreground">Reading the remittance…</p>}
       {error && <p className="text-sm text-red-700">{error}</p>}
     </Card>
@@ -125,7 +131,7 @@ export function PaymentsTab({ clients, cycles }: { clients: BillingClient[]; cyc
         {!totals.balanced && <div role="alert" className="mt-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>The paid lines total {money(totals.linesPaid)} and the payment is {money(remit.paymentAmount)}
-            {totals.totalPaid !== null && totals.totalPaid !== remit.paymentAmount ? `, with ${money(totals.totalPaid)} printed as the total paid` : ''}.
+            {totals.totalPaid !== null && totals.totalPaid !== remit.paymentAmount ? `, with ${money(totals.totalPaid)} as the total paid` : ''}.
             Resolve the difference before confirming lines.</span>
         </div>}
         {remit.problems.map((p) => <p key={p} className="mt-2 text-sm text-red-700">{p}</p>)}

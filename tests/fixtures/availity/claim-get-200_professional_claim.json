@@ -1,0 +1,15 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claims?identifier=X&type=PC&payerIdentifier=AVPAYER",
+  "scenario": "200_professional_claim",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "identifier": "X",
+  "createdDate": "2026-07-10T14:32:17.000+0000",
+  "transactionStatus": "AVAILITY_RECEIVED",
+  "statusMessage": "We are processing your request."
+ }
+}

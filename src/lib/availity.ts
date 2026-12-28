@@ -43,6 +43,10 @@ export interface AvailityProviderSettings {
   payersEligibility: Record<string, string>;
   /** MCO on the client record → the exact Payer entry on the claims page. */
   payersClaims: Record<string, string>;
+  /** Availity's customer ID for the agency, sent with every claim. */
+  customerIdentifier: string;
+  /** MCO on the client record → the payer ID Availity's API uses (from the Payer List). */
+  payerIdsApi: Record<string, string>;
 }
 
 export const EMPTY_SETTINGS: AvailityProviderSettings = {
@@ -61,6 +65,8 @@ export const EMPTY_SETTINGS: AvailityProviderSettings = {
   defaultModifier: '',
   payersEligibility: {},
   payersClaims: {},
+  customerIdentifier: '',
+  payerIdsApi: {},
 };
 
 /** Which of the provider fields have to be filled in before a claim is usable. */

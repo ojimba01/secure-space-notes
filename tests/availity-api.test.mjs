@@ -1,0 +1,217 @@
+// Requests the app sends to Availity's API, and how it reads the answers.
+// The answers are Availity's own demo responses (tests/fixtures/availity),
+// recorded from its mock server; all names in them are Availity's test data.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { build } from 'esbuild';
+
+const bundle = await build({
+  stdin: {
+    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match';`,
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+  bundle: true, write: false, platform: 'node', format: 'esm',
+  alias: { '@': `${process.cwd()}/src` },
+  plugins: [{
+    name: 'no-supabase',
+    setup(b) {
+      b.onResolve({ filter: /integrations\/supabase\/client$/ }, () => ({ path: 'supabase', namespace: 'stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const supabase = {};', loader: 'js' }));
+    },
+  }],
+});
+const m = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const fx = (name) => JSON.parse(readFileSync(`tests/fixtures/availity/${name}.json`, 'utf8'));
+
+// A made-up agency and client.
+const settings = {
+  organization: 'Example Housing Services', providerName: 'Example Housing Services', contactName: 'Billing Office',
+  specialtyCode: '251E00000X', providerNpi: '1234567893', providerEin: '12-3456789',
+  addressLine1: '1 Main Street', city: 'Trenton', state: 'NJ', zip: '08608', phone: '(609) 555-0100', fax: '',
+  defaultModifier: 'U5', payersEligibility: {}, payersClaims: {},
+  customerIdentifier: '99999', payerIdsApi: { Aetna: 'TESTAETNA' },
+};
+const client = {
+  first_name: 'Pat', last_name: 'Sample', member_id: '000111222333', date_of_birth: '1980-02-03',
+  address: null, insurance: 'Aetna', level_of_need: 'Low Level',
+};
+const selected = {
+  cycle: {
+    id: 'c1', client_id: 'x', cycle_number: 2, phase: 'active', cycle_start: '2026-09-01', cycle_end: '2026-09-30',
+    billed_amount: 320, paid_amount: 0, billing_status: 'Not Billed', payment_status: 'Unpaid',
+    claim_number: null, submitted_date: null, paid_date: null, is_auto_generated: true, notes: null,
+  },
+  deadline: '2027-03-30', daysLeft: 92, billable: true, priorAuthNumber: '#UM85730060', modifier: null,
+};
+
+test('the eligibility request uses the payer ID, Case Management and the relationship code', () => {
+  const { body, missing } = m.coverageRequest({ client, settings, gender: 'Female', relationship: 'Self', asOfDate: '2026-12-28' });
+  assert.deepEqual(missing, []);
+  assert.equal(body.payerIdentifier, 'TESTAETNA');
+  assert.equal(body.providerNpi, '1234567893');
+  assert.equal(body.providerTaxIdentifier, '123456789');
+  assert.deepEqual(body.serviceTypes, ['CQ']);
+  assert.equal(body.subscriberRelationshipCode, '18');
+  assert.equal(body.patientGender, 'Female');
+  assert.equal(body.asOfDate, '2026-12-28');
+});
+
+test('the eligibility request names what is missing instead of guessing', () => {
+  const { body, missing } = m.coverageRequest({
+    client: { ...client, insurance: 'Horizon', member_id: '' }, settings: { ...settings, providerNpi: '123' },
+    gender: '', relationship: 'Self',
+  });
+  assert.equal(body, null);
+  assert.deepEqual(missing, ['Availity payer ID for Horizon', 'Agency NPI (10 digits)', 'Member ID']);
+});
+
+test('a professional claim carries H0044, place of service 12, Medicaid and the authorization', () => {
+  const { body, missing } = m.claimRequest({ client, settings, gender: 'Female', relationship: 'Self', selected, diagnosisCode: 'Z5900' });
+  assert.deepEqual(missing, []);
+  assert.equal(body.type, 'PC');
+  assert.equal(body.customerIdentifier, '99999');
+  assert.equal(body.payerIdentifier, 'TESTAETNA');
+  const c = body.claim;
+  assert.equal(c.patient.genderCode, 'F');
+  assert.equal(c.payer.claimFilingIndicatorCode, 'MC');
+  assert.equal(c.claimInformation.controlNumber, 'PS000111222333');
+  assert.equal(c.claimInformation.placeOfServiceCode, '12');
+  assert.equal(c.claimInformation.priorAuthorizationNumber, 'UM85730060');
+  assert.deepEqual(c.claimInformation.diagnoses, [{ code: 'Z59.00' }]);
+  const line = c.claimInformation.serviceLines[0];
+  assert.equal(line.procedureCode, 'H0044');
+  assert.equal(line.modifierCode1, 'U5');
+  assert.equal(line.amount, '320.00');
+  assert.equal(line.fromDate, '2026-09-01');
+  assert.equal(line.toDate, '2026-09-30');
+  assert.equal(line.diagnosisCodePointer1, 'Z59.00');
+  assert.equal(c.billingProvider.taxIdentifier.ein, '123456789');
+  assert.equal(c.billingProvider.contactInformation.methods.phone, '6095550100');
+});
+
+test('a claim is not built without gender, a billable code or the customer ID', () => {
+  const { body, missing } = m.claimRequest({
+    client, settings: { ...settings, customerIdentifier: '' }, gender: '', relationship: 'Self', selected, diagnosisCode: 'Z590',
+  });
+  assert.equal(body, null);
+  assert.ok(missing.includes('Availity customer ID'));
+  assert.ok(missing.includes('Gender'));
+  assert.ok(missing.includes('Z590 is a category, not a billable diagnosis code'));
+});
+
+test('a claim past the six-month window is not built', () => {
+  const { missing } = m.claimRequest({ client, settings, gender: 'Male', relationship: 'Self', selected: { ...selected, billable: false }, diagnosisCode: 'Z5900' });
+  assert.ok(missing.includes('Billing period is past the six-month window'));
+});
+
+test('coverage answers: active, inactive, waiting and refused', () => {
+  const ok = fx('coverage-post-200_success');
+  assert.equal(m.summarizeCoverage(ok.status, ok.response, 'MBR000000001').state, 'active');
+  const off = fx('coverage-post-200_inactive');
+  assert.equal(m.summarizeCoverage(off.status, off.response).state, 'inactive');
+  const wait = fx('coverage-post-202_accepted');
+  assert.equal(m.summarizeCoverage(wait.status, wait.response).state, 'pending');
+  const npi = fx('coverage-post-400_invalid_npi');
+  const s = m.summarizeCoverage(npi.status, npi.response);
+  assert.equal(s.state, 'error');
+  assert.ok(s.messages.length > 0);
+});
+
+test('coverage flags a member ID the payer answers differently', () => {
+  const ok = fx('coverage-post-200_success');
+  assert.equal(m.summarizeCoverage(ok.status, ok.response, 'OTHER1').memberIdChanged, 'MBR000000001');
+});
+
+test('claim submission answers: received, rejected, duplicate, unavailable', () => {
+  const ok = fx('claim-post-200_professional_claim');
+  const r = m.summarizeSubmission(ok.status, ok.response);
+  assert.equal(r.state, 'received');
+  assert.equal(r.transactionId, '550e8400-e29b-41d4-a716-446655440001');
+  const bad = fx('claim-post-400_bad_request');
+  const b = m.summarizeSubmission(bad.status, bad.response);
+  assert.equal(b.state, 'rejected');
+  assert.deepEqual(b.messages, ['claim.patient.lastName is required.', 'claim.billingProvider.npi is required.']);
+  const dup = fx('claim-get-400_duplicate_claim');
+  assert.equal(m.summarizeSubmission(dup.status, dup.response).state, 'duplicate');
+  const down = fx('claim-post-503_service_unavailable');
+  assert.equal(m.summarizeSubmission(down.status, down.response).state, 'unavailable');
+});
+
+test('claim status: waiting, finalized with amounts, none found, expired', () => {
+  const wait = fx('status-summary-post-202');
+  const w = m.summarizeStatus(wait.status, wait.response);
+  assert.equal(w.pending, true);
+  assert.equal(w.identifier, '550e8400-e29b-41d4-a716-446655440001');
+  const ok = fx('status-summary-get-200_success');
+  const s = m.summarizeStatus(ok.status, ok.response);
+  assert.equal(s.items.length, 2);
+  assert.equal(s.items[0].status, 'Finalized · Accepted for processing');
+  assert.equal(s.items[0].billed, 500);
+  assert.equal(s.items[0].paid, 420);
+  assert.equal(m.statusForPeriod(s.items, '2026-01-01', '2026-01-30').length, 2);
+  assert.equal(m.statusForPeriod(s.items, '2026-02-01', '2026-02-28').length, 0);
+  const none = fx('status-summary-get-200_no_claims_found');
+  assert.equal(m.summarizeStatus(none.status, none.response).items.length, 0);
+  const gone = fx('status-summary-get-410_request_expired');
+  assert.equal(m.summarizeStatus(gone.status, gone.response).expired, true);
+});
+
+test('claim detail status reads the single claim', () => {
+  const d = fx('status-detail-get-200_success');
+  const s = m.summarizeStatus(d.status, d.response);
+  assert.equal(s.items.length, 1);
+  assert.equal(s.items[0].paid, 69.99);
+});
+
+test('the check search refuses more than two years and lists each payment once', () => {
+  assert.ok(m.checkSearchRequest({ settings, from: '2024-01-01', to: '2026-06-01' }).missing.includes('Check dates span more than two years'));
+  assert.deepEqual(m.checkSearchRequest({ settings, from: '2026-01-01', to: '2026-12-28' }).missing, []);
+  const ok = fx('remit-checks-search-200_success');
+  const s = m.summarizeCheckSearch(ok.status, ok.response);
+  assert.equal(s.checks.length, 1);
+  assert.equal(s.checks[0].checkNumber, 'EFT3256976450');
+  assert.equal(s.checks[0].amount, 1500);
+  const none = fx('remit-checks-search-200_empty');
+  assert.equal(m.summarizeCheckSearch(none.status, none.response).checks.length, 0);
+  const denied = fx('remit-checks-search-401_tax_id_not_associated');
+  assert.ok(m.summarizeCheckSearch(denied.status, denied.response).messages.length > 0);
+});
+
+test('an 835 from Availity becomes the same review queue as a remittance PDF', () => {
+  const d = fx('remit-check-details-200_success');
+  const r = m.remittanceFromCheck(d.response);
+  assert.equal(r.paymentNumber, 'EFT3256976450');
+  assert.equal(r.paymentAmount, 150000);
+  assert.equal(r.claims.length, 1);
+  const c = r.claims[0];
+  assert.equal(c.memberId, 'MBR000000001');
+  assert.equal(c.claimNumber, 'ACC-2024-78901');
+  const l = c.lines[0];
+  assert.equal(l.serviceStart, '2024-01-01');
+  assert.equal(l.charged, 15000);
+  assert.equal(l.paid, 10000);
+  assert.equal(l.claimAdjustment, 10000);
+  assert.deepEqual(l.reasonCodes, ['CO45']);
+  assert.equal(l.procedure, 'HC:99213:MOD1:MOD2');
+  // One claim of the 54 on the payment is in the demo answer, so it cannot balance.
+  assert.equal(m.reconcile(r).balanced, false);
+});
+
+test('Availity payment lines match on member ID and service start, never on name', () => {
+  const d = fx('remit-check-details-200_success');
+  const r = m.remittanceFromCheck(d.response);
+  const clients = [{ id: 'k1', first_name: 'Someone', last_name: 'Else', member_id: 'MBR000000001' }];
+  const cycles = [{ id: 'p1', client_id: 'k1', cycle_number: 1, cycle_start: '2024-01-01', cycle_end: '2024-01-30', claim_number: 'ACC-2024-78901', payment_status: 'Unpaid', paid_amount: 0 }];
+  const match = m.matchRemittance(r, clients, cycles).get(r.claims[0].lines[0].id);
+  assert.equal(match.state, 'matched');
+  assert.equal(match.cycle.id, 'p1');
+  assert.ok(!match.flags.includes('The claim number differs from the one on the billing period.'));
+  assert.equal(m.suggestOutcome(r.claims[0].lines[0], match), 'partial');
+});
+
+test('error bodies become plain sentences', () => {
+  assert.deepEqual(m.errorMessages({ userMessage: 'Required field is missing', developerMessage: 'x' }), ['Required field is missing']);
+  assert.deepEqual(m.errorMessages(null), []);
+});

@@ -1,0 +1,142 @@
+{
+ "request": {
+  "method": "POST",
+  "path": "/api/v1/remittance/checks/details",
+  "scenario": "200_success",
+  "body": {
+   "checkNumber": "EFT3256976450",
+   "checkDateFrom": "2024-01-01",
+   "checkDateTo": "2024-01-31",
+   "organizationIdentifier": "345678966",
+   "taxIdentifier": "345678966",
+   "npi": "2154879631",
+   "payerIdentifier": "AVPAYER",
+   "checkValue": 1500
+  }
+ },
+ "status": 200,
+ "response": {
+  "transactionHandlingCode": "I",
+  "transactionType": "835",
+  "checkValue": 1500.0,
+  "paymentMethodCode": "CHK",
+  "paymentFormatCode": "CCP",
+  "checkDate": "2026-01-15T00:00:00",
+  "checkNumber": "EFT3256976450",
+  "productionDate": "2024-01-14T00:00:00",
+  "payerName": "Availity Test Payer",
+  "payerAddressLine1": "789 Payer Blvd",
+  "payerCity": "Anytown",
+  "payerState": "FL",
+  "payerZipCode": "00000",
+  "payeeName": "Demo Health Services",
+  "payeeIdentifier": "2154879631",
+  "payeeAddressLine1": "456 Provider Ave",
+  "payeeCity": "Anytown",
+  "payeeState": "FL",
+  "payeeZipCode": "00000",
+  "totalClaimCount": 54,
+  "payeeNpi": "2154879631",
+  "payeePapi": "PAPI-001",
+  "payeeTaxIdentifier": "345678966",
+  "providerAdjustments": [],
+  "claimPaymentDetails": [
+   {
+    "totalClaimCount": 54,
+    "patientAccountNumber": "ACC-2024-78901",
+    "status": "1",
+    "totalClaimChargeValue": 500.0,
+    "claimPaymentValue": 350.0,
+    "patientResponsibilityValue": 75.0,
+    "claimFilingIndicatorCode": "12",
+    "claimControlNumber": "CLMCTRL001",
+    "billTypeCode": "131",
+    "patientFullName": "Miller, JOHN P",
+    "patientLastName": "Miller",
+    "patientFirstName": "John",
+    "patientIdentifier": "MBR000000001",
+    "patientMiddleName": "P",
+    "serviceProviderLastName": "Doe",
+    "serviceProviderFirstName": "John",
+    "serviceProviderMiddleName": "Sample Name",
+    "serviceProviderIdentifier": "2154879631",
+    "renderingProviderReferenceIdentifierQualifier": "HPI",
+    "renderingProviderIdentifier": "2154879631",
+    "totalChargeValue": 150.0,
+    "amountQualifierCode": "B6",
+    "claimSupplementalInformationValue": 79.98,
+    "claimStartDate": "2024-01-01T00:00:00",
+    "claimEndDate": "2026-01-15T00:00:00",
+    "claimDate": "12/03/2025",
+    "claimPaymentAdjustments": [],
+    "serviceLines": [
+     {
+      "serviceLineSequence": 1,
+      "compositeMedicalProcedureIdentifiers": [
+       {
+        "productServiceIdentifierQualifier": "HC",
+        "productServiceIdentifier": "99213",
+        "procedureModifiers": [
+         "MOD1",
+         "MOD2"
+        ]
+       }
+      ],
+      "lineItemChargeValue": 150.0,
+      "lineItemProviderPaymentValue": 100.0,
+      "unitsOfServicePaidCount": "1",
+      "serviceDateFrom": "2024-01-01T00:00:00",
+      "serviceDateTo": "2024-01-01T00:00:00",
+      "serviceIdentification": [],
+      "lineItemControlNumber": "LI-001",
+      "renderingProviderInformation": [],
+      "healthCarePolicyInformation": [],
+      "serviceSupplementalValues": [
+       {
+        "code": "N130",
+        "amountQualifierCode": "B6",
+        "amount": 1500.0,
+        "monetaryValue": 100.0,
+        "description": "Consult plan benefit documents",
+        "codeAndDescription": "B6 - Allowed - Actual",
+        "amountQualifierDescription": "Allowed - Actual"
+       }
+      ],
+      "serviceSupplementalQuantities": [],
+      "serviceLineAdjustments": [
+       {
+        "groupCode": "CO",
+        "groupDescription": "Contractual Obligations",
+        "adjustments": [
+         {
+          "monetaryValue": 100.0,
+          "groupCode": "CO",
+          "reasonCode": "45"
+         }
+        ],
+        "proprietaryCodes": []
+       }
+      ],
+      "healthCareRemarksCodes": [],
+      "submittedCompositeProcedureIdentifiers": "SAMPLE-001",
+      "coverageValue": 100.0,
+      "discountValue": 10.0,
+      "patientPaidValue": 25.0,
+      "tax": 0.0,
+      "totalClaimBeforeTaxes": 0.0,
+      "allowedActual": 125.0,
+      "deductionValue": 50.0,
+      "serviceDates": "01/01/2024 - 01/01/2024"
+     }
+    ],
+    "checkDate": "2026-01-15T00:00:00",
+    "claimSupplementalCoverageValue": 0.0,
+    "checkNumber": "EFT3256976450",
+    "claimStatusCodeDescription": "Processed as Secondary",
+    "payerCityStateZip": "Anytown",
+    "payerLongName": "ARKANSAS BLUE CROSS AND BLUE SHIELD",
+    "hasExternalEob": false
+   }
+  ]
+ }
+}

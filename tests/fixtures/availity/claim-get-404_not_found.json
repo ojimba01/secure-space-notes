@@ -1,0 +1,22 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/api/v1/claims?identifier=X&type=PC&payerIdentifier=AVPAYER",
+  "scenario": "404_not_found",
+  "body": null
+ },
+ "status": 404,
+ "response": {
+  "userMessage": "The requested claim could not be found.",
+  "developerMessage": "No claim session exists for the provided identifier, or the session has expired.",
+  "reasonCode": 4001,
+  "statusCode": 404,
+  "errors": [
+   {
+    "field": "identifier",
+    "code": "REQUIRED_FIELD_MISSING",
+    "errorMessage": "The requested claim could not be found."
+   }
+  ]
+ }
+}
