@@ -20,3 +20,9 @@ verify_jwt = false
 # so reaching it can move the queue along and tells nobody anything.
 [functions.document-reader]
 verify_jwt = false
+
+# Availity's sandbox scenario run. Takes no input, sends only Availity's own
+# test members, and refuses unless AVAILITY_MODE is sandbox. Delete the
+# function before Availity goes live.
+[functions.availity-sandbox-check]
+verify_jwt = false
