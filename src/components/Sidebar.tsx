@@ -280,6 +280,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
                 />
               )}
               <NavItem icon={Users} label="Clients" active={onView('clients')} onClick={() => handleViewChange('clients')} tutorial="clients-nav" />
+              <NavItem icon={PhoneIncoming} label="Referrals" active={onView('referrals')} onClick={() => handleViewChange('referrals')} tutorial="referrals-nav" />
               <NavItem
                 icon={Inbox}
                 label={<>Inbox {inboxRibbon && <NewRibbon inline />}</>}
@@ -291,7 +292,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
                   </span>
                 ) : undefined}
               />
-              <NavItem icon={PhoneIncoming} label="Referrals" active={onView('referrals')} onClick={() => handleViewChange('referrals')} tutorial="referrals-nav" />
               <NavItem icon={FileText} label="Blank forms" active={onView('forms')} onClick={() => handleViewChange('forms')} tutorial="forms-nav" />
               <NavItem icon={NotebookPen} label="Generate Notes" active={onPath('/clinical-notes')} onClick={() => handleNavigate('/clinical-notes')} />
               {isAdmin && (

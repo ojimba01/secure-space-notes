@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { FormsToReview } from '@/components/admin/FormsToReview';
 import { IntakeCallsPage } from '@/components/intakeCalls/IntakeCallsPage';
+import { ReferralTracker } from '@/components/admin/ReferralTracker';
 import { useSuperadminCompliance } from '@/hooks/useSuperadminCompliance';
 import { todayAgency } from '@/lib/compliance';
 import {
@@ -203,6 +204,8 @@ export const ShadeDashboard: React.FC<Props> = ({ onOpenClient, onOpenClaim }) =
           )}
         </div>
       )}
+
+      <ReferralTracker onOpenReferrals={() => navigate('/?view=referrals')} />
 
       {/* Intake calls across the top: from referral to reviewed package. */}
       <div data-dashboard="intake">

@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
-import { Archive, BellRing, Check, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
+import { Archive, BellRing, Check, Pencil, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -167,6 +167,12 @@ export const IntakeCallsPage: React.FC<{
   const [opening, setOpening] = useState<PackageForm | null>(null);
   /** A Client Intake started from a row: the client it is for. */
   const [intakeFor, setIntakeFor] = useState<IntakeListRow | null>(null);
+  /**
+   * Referrals: the intake form was opened for this person. When it closes the
+   * case manager says whether the member answered, before anything moves.
+   */
+  const [answerCheck, setAnswerCheck] = useState<IntakeListRow | null>(null);
+  const [askAnswered, setAskAnswered] = useState<IntakeListRow | null>(null);
   /** A staff member picked in a row's dropdown, not sent yet. */
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [signerName, setSignerName] = useState('');
@@ -258,11 +264,34 @@ export const IntakeCallsPage: React.FC<{
   const start = async (r: IntakeListRow) => {
     if (!profileId) return;
     try {
-      await markIntakeCallReached(r.clientId, profileId);
-      if (referrals) toast({ title: `${r.name} moved to Clients` });
+      // A referral stays a referral until the case manager says the member
+      // answered, which is asked when the intake form closes. The same on the
+      // Referrals page and in the Admin Dashboard's list.
+      setAnswerCheck(r);
       openIntake(r);
     } catch (e) {
       toast({ title: 'Could not start the intake', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    }
+  };
+
+  /** The intake form closed: ask about a referral, otherwise just refresh. */
+  const intakeClosed = () => {
+    if (answerCheck) {
+      setAskAnswered(answerCheck);
+      setAnswerCheck(null);
+    }
+    load();
+  };
+
+  const answered = async (r: IntakeListRow) => {
+    if (!profileId) return;
+    try {
+      await markIntakeCallReached(r.clientId, profileId);
+      toast({ title: `${r.name} moved to Clients` });
+      setAskAnswered(null);
+      load();
+    } catch (e) {
+      toast({ title: 'Could not move the referral', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
     }
   };
 
@@ -603,6 +632,31 @@ export const IntakeCallsPage: React.FC<{
       </div>
 
       <ReportCallDialog target={reportFor} onClose={() => setReportFor(null)} onSaved={load} />
+      <Dialog open={!!askAnswered} onOpenChange={(o) => !o && setAskAnswered(null)}>
+        <DialogContent className="max-w-xl" data-answer-check>
+          <DialogHeader>
+            <DialogTitle>Did {askAnswered?.name} answer?</DialogTitle>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button
+              variant="outline"
+              className="group"
+              onClick={() => {
+                const r = askAnswered;
+                setAskAnswered(null);
+                if (r) setReportFor({ kind: 'existing', clientId: r.clientId, clientName: r.name });
+              }}
+            >
+              <PhoneMissed className="ring-on-hover mr-1.5 h-4 w-4 text-attention" />
+              No answer, keep in Referrals
+            </Button>
+            <Button onClick={() => askAnswered && void answered(askAnswered)}>
+              <Check className="mr-1.5 h-4 w-4" />
+              Answered, move to Clients
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <CallHistoryDialog row={history} staffName={staffName} onClose={() => setHistory(null)} />
       <CloseCaseDialog
         open={!!closing}
@@ -632,7 +686,7 @@ export const IntakeCallsPage: React.FC<{
           lockedClientName={intakeFor.name}
           onClose={() => {
             setIntakeFor(null);
-            load();
+            intakeClosed();
           }}
           onSubmitted={load}
         />
@@ -644,7 +698,7 @@ export const IntakeCallsPage: React.FC<{
           signerName={signerName || 'Admin'}
           onClose={() => {
             setOpening(null);
-            load();
+            intakeClosed();
           }}
           onSubmitted={() => {
             // An admin who saves a form after reading it through has reviewed it.
@@ -683,6 +737,8 @@ const AddClientDialog: React.FC<{
   const { toast } = useToast();
   const profileId = useEffectiveProfileId();
   const [tab, setTab] = useState<'new' | 'existing'>('new');
+  /** A referral starts with a choice: upload the referral, or type the details. */
+  const [step, setStep] = useState<'choose' | 'details'>(isReferral ? 'choose' : 'details');
   const [values, setValues] = useState(BLANK);
   const [referral, setReferral] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
@@ -718,6 +774,7 @@ const AddClientDialog: React.FC<{
       toast({ title: 'Could not read the referral', variant: 'destructive' });
     } finally {
       setReading(false);
+      setStep('details');
     }
   };
 
@@ -767,9 +824,50 @@ const AddClientDialog: React.FC<{
     </div>
   );
 
+  if (step === 'choose') {
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="max-w-lg" data-referral-step="choose">
+          <DialogHeader>
+            <DialogTitle>Add referral</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label
+              className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-sm font-medium hover:bg-muted/50 ${reading ? 'pointer-events-none opacity-70' : ''}`}
+            >
+              <FileUp className="h-6 w-6 text-primary" />
+              {reading ? 'Reading the referral…' : 'Upload referral'}
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,application/pdf"
+                className="sr-only"
+                disabled={reading}
+                onChange={(e) => void upload(e.target.files?.[0])}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={reading}
+              onClick={() => setStep('details')}
+              className="flex flex-col items-center justify-center gap-2 rounded-lg border p-6 text-sm font-medium hover:bg-muted/50"
+            >
+              <Pencil className="h-6 w-6 text-primary" />
+              Enter details manually
+            </button>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto" data-referral-step={isReferral ? 'details' : undefined}>
         <DialogHeader>
           <DialogTitle>{isReferral ? 'Add referral' : 'Add client to intake calls'}</DialogTitle>
         </DialogHeader>
@@ -795,6 +893,8 @@ const AddClientDialog: React.FC<{
 
         {tab === 'new' ? (
           <div className="space-y-3">
+            {/* A referral typed in by hand has no document to show. */}
+            {(!isReferral || referral) && (
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed p-3 text-sm hover:bg-muted/50">
               <FileUp className="h-4 w-4" />
               {reading ? 'Reading the referral…' : referral ? referral.name : 'Upload referral'}
@@ -805,6 +905,7 @@ const AddClientDialog: React.FC<{
                 onChange={(e) => void upload(e.target.files?.[0])}
               />
             </label>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               {field('first_name', 'First name')}
               {field('last_name', 'Last name')}
@@ -901,9 +1002,15 @@ const AddClientDialog: React.FC<{
           />
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          {isReferral ? (
+            <Button variant="outline" onClick={() => setStep('choose')} disabled={saving}>
+              Back
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+          )}
           <Button
             onClick={() => void save()}
             disabled={!ready || saving || reading}
