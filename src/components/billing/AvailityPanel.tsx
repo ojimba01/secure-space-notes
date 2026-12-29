@@ -501,7 +501,7 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
       return (
         <Input
           defaultValue={extras.address ?? ''}
-          placeholder="Street address"
+          placeholder="12 Main St, Newark, NJ 07102"
           onBlur={(e) => {
             const v = e.target.value.trim();
             if (v && v !== (extras.address ?? '')) patchClient({ address: v }, 'address');
@@ -692,7 +692,7 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
             </DialogTitle>
             {!sheet && (
               <p className="text-sm text-muted-foreground">
-                Send to Availity below, or put this beside the Availity page and copy each box across.
+                Use the steps below, or put this beside the Availity page and copy each box across.
               </p>
             )}
           </DialogHeader>

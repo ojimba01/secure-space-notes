@@ -1,27 +1,33 @@
-// Billing → client → Availity: send the eligibility check and the claim
-// straight to Availity's API, and read the claim's status back.
+// Billing → client → Availity, step by step for the client's MCO
+// (src/lib/mcoRoutes.ts):
 //
-// The request is built from the same boxes the copy panel shows
-// (src/lib/availityApi.ts). Only a claim Availity received while the function
-// is live marks the billing period as billed; test data and the sandbox never
-// change a billing period.
+// 1. Eligibility, optional and never a block on the claim: Horizon and
+//    Wellpoint are checked here through Availity's API; Aetna on the Availity
+//    portal and UnitedHealthcare on its own portal, then marked as checked.
+// 2. Claim: no MCO takes claims through the API, so the website makes the
+//    837P file (src/lib/claimFile837.ts) for upload to Availity's batch
+//    mailbox. Marking it uploaded sets the billing period to Submitted.
+// 3. Claim status: Horizon, Wellpoint and Aetna here; UnitedHealthcare on its
+//    own portal.
 import { useEffect, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { supabase } from '@/integrations/supabase/client';
 import { todayAgency, type BillingCycle } from '@/lib/billing';
 import {
   patientControlNumber, usDate,
   type AvailityClient, type AvailityGender, type AvailityProviderSettings, type BillableCycle, type Relationship,
 } from '@/lib/availity';
 import {
-  COVERAGE_LABEL, MODE_LABEL, SUBMISSION_LABEL, claimRequest, coverageRequest, statusForPeriod, statusSearchRequest,
-  summarizeCoverage, summarizeStatus, summarizeSubmission,
-  type AvailityMode, type ClaimStatusItem, type CoverageSummary, type SubmissionSummary,
+  COVERAGE_LABEL, MODE_LABEL, claimRequest, coverageRequest, statusForPeriod, statusSearchRequest,
+  summarizeCoverage, summarizeStatus,
+  type AvailityMode, type ClaimStatusItem, type CoverageSummary,
 } from '@/lib/availityApi';
+import { claimFile837, parseAddress } from '@/lib/claimFile837';
+import { PORTAL, routeFor } from '@/lib/mcoRoutes';
 import { TEST_SCENARIOS, availityMode, callAvaility, untilReady, type AvailityAction } from '@/lib/availityClient';
 
 interface Props {
@@ -68,15 +74,18 @@ export function AvailitySend(props: Props) {
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState<string[]>([]);
   const [coverage, setCoverage] = useState<CoverageSummary | null>(null);
-  const [submission, setSubmission] = useState<SubmissionSummary | null>(null);
+  const [fileMade, setFileMade] = useState<{ fileName: string; control: string } | null>(null);
+  const [checkedOutside, setCheckedOutside] = useState<string | null>(null);
   const [status, setStatus] = useState<{ items: ClaimStatusItem[]; messages: string[]; pending: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [scenario, setScenario] = useState<Record<string, string>>({
-    coverageSubmit: '200_success', claimSubmit: '200_professional_claim', statusResult: '200_success',
+    coverageSubmit: '200_success', statusResult: '200_success',
   });
 
   useEffect(() => { availityMode().then(setMode); }, []);
-  useEffect(() => { setCoverage(null); setSubmission(null); setStatus(null); setMissing([]); }, [client.member_id, selected?.cycle.id, page]);
+  useEffect(() => { setCoverage(null); setFileMade(null); setStatus(null); setMissing([]); setCheckedOutside(null); }, [client.member_id, selected?.cycle.id, page]);
+
+  const route = routeFor(client.insurance);
 
   const test = mode === 'demo';
   const pick = (a: string) => (test ? scenario[a] : undefined);
@@ -100,31 +109,41 @@ export function AvailitySend(props: Props) {
   };
 
   const built = selected ? claimRequest({ client, settings, gender, relationship, selected, diagnosisCode }) : null;
+  const address = parseAddress(client.address);
 
-  const sendClaim = async () => {
+  /** Everything the claim file still needs, on top of the claim request's own list. */
+  const fileMissing = (): string[] => {
+    const out = [...(built?.missing ?? [])];
+    if (!route) out.push(client.insurance ? `Claim route for ${client.insurance}` : 'MCO on the client record');
+    if (!address) out.push('Client address as street, city, state and ZIP');
+    if (relationship !== 'Self') out.push('A client who is not the subscriber needs a paper or portal claim');
+    return out;
+  };
+
+  const makeFile = () => {
+    if (!selected) return;
+    const need = fileMissing();
+    setMissing(need);
+    if (need.length || !built?.body || !route || !address) return;
+    const file = claimFile837({ claim: built.body, payerName: route.payerName, subscriberAddress: address });
+    const url = URL.createObjectURL(new Blob([file.text], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = file.fileName; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFileMade({ fileName: file.fileName, control: built.body.claim.claimInformation.controlNumber });
+  };
+
+  const markUploaded = async () => {
     setConfirming(false);
-    if (!selected || !built?.body) return;
-    setBusy(true); setSubmission(null);
+    if (!selected || !fileMade) return;
+    setBusy(true);
     try {
-      const reply = await callAvaility('claimSubmit', { body: built.body, scenario: pick('claimSubmit') });
-      const result = summarizeSubmission(reply.status, reply.body);
-      setSubmission(result);
-      if (result.state !== 'received') return;
-      if (reply.mode !== 'standard') {
-        toast.message(`${MODE_LABEL[reply.mode]}: the billing period was not changed.`);
-        return;
-      }
       await props.updateCycle(selected.cycle.id, {
         billing_status: 'Submitted',
         submitted_date: todayAgency(),
-        claim_number: selected.cycle.claim_number || patientControlNumber(client) || null,
+        claim_number: selected.cycle.claim_number || fileMade.control || patientControlNumber(client) || null,
       });
-      // Kept once the availity_transaction_id column exists (supabase/migrations/20261228200707_availity.sql).
-      if (result.transactionId) {
-        await supabase.from('billing_cycles').update({ availity_transaction_id: result.transactionId } as never).eq('id', selected.cycle.id)
-          .then(() => undefined, () => undefined);
-      }
-      toast.success('Claim sent to Availity');
+      toast.success('Billing period marked as submitted');
       props.onBilled?.();
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
@@ -149,35 +168,65 @@ export function AvailitySend(props: Props) {
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
 
+  const portal = (r: 'availity' | 'uhc') => (
+    <Button asChild variant="outline">
+      <a href={PORTAL[r].url} target="_blank" rel="noreferrer"><ExternalLink className="mr-1.5 h-4 w-4" aria-hidden="true" />{PORTAL[r].label}</a>
+    </Button>
+  );
+  const submitted = selected?.cycle.billing_status === 'Submitted';
+
   return (
     <Card className="space-y-3 border-blue-200 bg-blue-50/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">Send to Availity</h3>
-        {mode && <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">{MODE_LABEL[mode]}</span>}
+        <h3 className="text-base font-semibold">{page === 'eligibility' ? 'Eligibility' : 'Claim'}</h3>
+        {mode && route?.eligibility === 'api' && page === 'eligibility' && (
+          <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">{MODE_LABEL[mode]}</span>
+        )}
       </div>
 
-      {page === 'eligibility' && (
+      {page === 'eligibility' && !route && (
+        <p className="text-sm">{client.insurance ? `No eligibility route for ${client.insurance}.` : 'No MCO on the client record.'}</p>
+      )}
+
+      {page === 'eligibility' && route?.eligibility === 'api' && (
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={checkEligibility} disabled={busy}>{busy ? 'Checking…' : 'Check eligibility'}</Button>
           {test && <TestAnswer action="coverageSubmit" label="Test answer" value={scenario.coverageSubmit} onChange={(v) => setScenario({ ...scenario, coverageSubmit: v })} />}
         </div>
       )}
 
-      {page === 'claim' && selected && (
+      {page === 'eligibility' && route && route.eligibility !== 'api' && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={() => { setMissing(built?.missing ?? []); if (built?.body) setConfirming(true); }}
-            disabled={busy || selected.cycle.billing_status === 'Submitted'}>
-            Send claim
+          {portal(route.eligibility)}
+          <Button variant="secondary" onClick={() => setCheckedOutside(todayAgency())} disabled={!!checkedOutside}>
+            {checkedOutside ? `Checked ${usDate(checkedOutside)}` : 'Mark as checked'}
           </Button>
-          <Button variant="outline" onClick={checkStatus} disabled={busy}>Check claim status</Button>
-          {test && <TestAnswer action="claimSubmit" label="Claim test answer" value={scenario.claimSubmit} onChange={(v) => setScenario({ ...scenario, claimSubmit: v })} />}
-          {test && <TestAnswer action="statusResult" label="Status test answer" value={scenario.statusResult} onChange={(v) => setScenario({ ...scenario, statusResult: v })} />}
+        </div>
+      )}
+
+      {page === 'claim' && selected && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={makeFile} disabled={busy || submitted} title="Upload it in Availity under Send and Receive EDI Files">
+              Download claim file
+            </Button>
+            {fileMade && !submitted && (
+              <Button variant="secondary" onClick={() => setConfirming(true)} disabled={busy}>Mark as uploaded</Button>
+            )}
+            {submitted && <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Submitted</span>}
+          </div>
+          {fileMade && <p className="text-sm">Downloaded {fileMade.fileName}</p>}
+          <div className="flex flex-wrap items-center gap-3 border-t pt-3">
+            {route?.claimStatus === 'api' && <Button variant="outline" onClick={checkStatus} disabled={busy}>Check claim status</Button>}
+            {route && route.claimStatus !== 'api' && portal(route.claimStatus)}
+            {test && route?.claimStatus === 'api' && <TestAnswer action="statusResult" label="Status test answer" value={scenario.statusResult} onChange={(v) => setScenario({ ...scenario, statusResult: v })} />}
+          </div>
         </div>
       )}
 
       {!!missing.length && (
         <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <p className="font-medium">Missing before this can be sent</p>
+          <p className="font-medium">Missing</p>
           <ul className="mt-1 list-disc pl-5">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
         </div>
       )}
@@ -190,14 +239,6 @@ export function AvailitySend(props: Props) {
           ))}
           {coverage.memberIdChanged && <p>The payer lists member ID {coverage.memberIdChanged}.</p>}
           {coverage.messages.map((m) => <p key={m}>{m}</p>)}
-        </div>
-      )}
-
-      {submission && (
-        <div className={`rounded-md border p-3 text-sm ${tone(submission.state)}`}>
-          <p className="font-semibold">{SUBMISSION_LABEL[submission.state]}</p>
-          {submission.transactionId && <p>Transaction ID {submission.transactionId}</p>}
-          {submission.messages.map((m) => <p key={m}>{m}</p>)}
         </div>
       )}
 
@@ -219,20 +260,18 @@ export function AvailitySend(props: Props) {
 
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Send this claim to Availity?</DialogTitle></DialogHeader>
-          {selected && built?.body && (
+          <DialogHeader><DialogTitle>Mark this claim as uploaded?</DialogTitle></DialogHeader>
+          {selected && fileMade && (
             <dl className="grid grid-cols-2 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Client</dt><dd>{client.first_name} {client.last_name}</dd>
-              <dt className="text-muted-foreground">Payer ID</dt><dd>{built.body.payerIdentifier}</dd>
               <dt className="text-muted-foreground">Service dates</dt><dd>{usDate(selected.cycle.cycle_start)} to {usDate(selected.cycle.cycle_end)}</dd>
-              <dt className="text-muted-foreground">Charge</dt><dd>{usd(Number(built.body.claim.claimInformation.serviceLines[0].amount))}</dd>
-              <dt className="text-muted-foreground">Control number</dt><dd>{built.body.claim.claimInformation.controlNumber}</dd>
-              <dt className="text-muted-foreground">Mode</dt><dd>{mode ? MODE_LABEL[mode] : '--'}</dd>
+              <dt className="text-muted-foreground">File</dt><dd className="break-all">{fileMade.fileName}</dd>
+              <dt className="text-muted-foreground">Claim number</dt><dd>{fileMade.control}</dd>
             </dl>
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button onClick={sendClaim}>Send claim</Button>
+            <Button onClick={markUploaded}>Mark as uploaded</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

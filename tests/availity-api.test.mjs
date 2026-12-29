@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 
 const bundle = await build({
   stdin: {
-    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match';`,
+    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match'; export * from './src/lib/claimFile837'; export * from './src/lib/mcoRoutes';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -60,11 +60,11 @@ test('the eligibility request uses the payer ID, Case Management and the relatio
 
 test('the eligibility request names what is missing instead of guessing', () => {
   const { body, missing } = m.coverageRequest({
-    client: { ...client, insurance: 'Horizon', member_id: '' }, settings: { ...settings, providerNpi: '123' },
+    client: { ...client, insurance: 'Fidelis', member_id: '' }, settings: { ...settings, providerNpi: '123' },
     gender: '', relationship: 'Self',
   });
   assert.equal(body, null);
-  assert.deepEqual(missing, ['Availity payer ID for Horizon', 'Agency NPI (10 digits)', 'Member ID']);
+  assert.deepEqual(missing, ['Availity payer ID for Fidelis', 'Agency NPI (10 digits)', 'Member ID']);
 });
 
 test('a professional claim carries H0044, place of service 12, Medicaid and the authorization', () => {
@@ -220,4 +220,53 @@ test('agency state is sent as a two-letter code', () => {
   assert.equal(m.stateCode('New Jersey'), 'NJ');
   assert.equal(m.stateCode('nj'), 'NJ');
   assert.equal(m.stateCode('Jersey'), '');
+});
+
+test('client address splits into street, city, state and ZIP, or is refused', () => {
+  assert.deepEqual(m.parseAddress('12 Elm Street, Trenton, NJ 08608'), { line1: '12 Elm Street', city: 'Trenton', state: 'NJ', zip: '08608' });
+  assert.deepEqual(m.parseAddress('12 Elm Street, Trenton NJ 08608-1234'), { line1: '12 Elm Street', city: 'Trenton', state: 'NJ', zip: '086081234' });
+  assert.equal(m.parseAddress('12 Elm Street Trenton NJ 08608'), null);
+  assert.equal(m.parseAddress('Trenton'), null);
+  assert.equal(m.parseAddress(null), null);
+});
+
+test('routes by MCO: eligibility and claim status, and payer IDs from the live Payer List', () => {
+  assert.equal(m.routeFor('Horizon').eligibility, 'api');
+  assert.equal(m.routeFor('Wellpoint').claimStatus, 'api');
+  assert.equal(m.routeFor('Aetna').eligibility, 'availity');
+  assert.equal(m.routeFor('Aetna').claimStatus, 'api');
+  assert.equal(m.routeFor('UnitedHealthcare').eligibility, 'uhc');
+  assert.equal(m.routeFor('unitedhealthcare').payerId, '86047');
+  assert.equal(m.routeFor('Fidelis'), null);
+  assert.equal(m.payerIdFor({ ...settings, payerIdsApi: {} }, 'Horizon'), '22326');
+});
+
+test('837P claim file: envelope, one claim, counts that match', () => {
+  const { body, missing } = m.claimRequest({ client: { ...client, insurance: 'Horizon' }, settings: { ...settings, payerIdsApi: {} }, gender: 'Female', relationship: 'Self', selected, diagnosisCode: 'Z5900' });
+  assert.deepEqual(missing, []);
+  const file = m.claimFile837({
+    claim: body, payerName: m.routeFor('Horizon').payerName,
+    subscriberAddress: m.parseAddress('12 Elm Street, Trenton, NJ 08608'),
+    now: new Date('2026-12-29T18:00:00Z'),
+  });
+  const segs = file.text.trim().split('~\n').map((x) => x.replace(/~$/, '').split('*'));
+  const isa = file.text.split('~')[0];
+  assert.equal(isa.length, 105, 'ISA is fixed width');
+  assert.equal(segs[0][8].trim(), '030240928');
+  assert.equal(segs[0][6].trim(), '99999');
+  const st = segs.findIndex((x) => x[0] === 'ST');
+  const se = segs.findIndex((x) => x[0] === 'SE');
+  assert.equal(Number(segs[se][1]), se - st + 1, 'SE counts ST through SE');
+  assert.equal(segs.at(-1)[2], segs[0][13], 'IEA matches ISA control number');
+  const get = (id, q) => segs.find((x) => x[0] === id && (q === undefined || x[1] === q));
+  assert.deepEqual(get('NM1', 'PR').slice(-2), ['PI', '22326']);
+  assert.deepEqual(get('NM1', 'IL').slice(3, 5), ['SAMPLE', 'PAT']);
+  assert.equal(get('CLM')[2], '320.00');
+  assert.equal(get('CLM')[5], '12:B:1');
+  assert.equal(get('HI')[1], 'ABK:Z5900');
+  assert.equal(get('SV1')[1], 'HC:H0044:U5');
+  assert.deepEqual(get('DTP', '472'), ['DTP', '472', 'RD8', '20260901-20260930']);
+  assert.deepEqual(get('REF', 'G1'), ['REF', 'G1', 'UM85730060']);
+  assert.equal(get('DMG')[2], '19800203');
+  assert.ok(!/[^\x20-\x7E\n]/.test(file.text), 'plain ASCII only');
 });

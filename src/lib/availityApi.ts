@@ -11,6 +11,7 @@
 // Field names and codes follow Availity's OpenAPI document (v1.0.0), and the
 // tests replay Availity's own demo responses (tests/fixtures/availity).
 
+import { routeFor } from '@/lib/mcoRoutes';
 import { cleanAuthorizationNumber } from '@/lib/authorizations';
 import { rateForLevel, todayAgency } from '@/lib/billing';
 import {
@@ -76,7 +77,8 @@ export function stateCode(s: string | null | undefined): string {
 /** The payer ID Availity's API uses for a client's MCO, from the agency settings. */
 export function payerIdFor(settings: AvailityProviderSettings, mco: string | null | undefined): string {
   const key = clean(mco);
-  return key ? clean(settings.payerIdsApi?.[key]) : '';
+  if (!key) return '';
+  return clean(settings.payerIdsApi?.[key]) || routeFor(key)?.payerId || '';
 }
 
 /** A request the app will not send, and why. */
