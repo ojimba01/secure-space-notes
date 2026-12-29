@@ -30,18 +30,26 @@ const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b, null, 2), { status, headers: { 'Content-Type': 'application/json' } });
 const digits = (s: unknown) => String(s ?? '').replace(/\D/g, '');
 const clean = (s: unknown) => String(s ?? '').trim();
+const STATE_CODE: Record<string, string> = { 'alabama': 'AL', 'alaska': 'AK', 'arizona': 'AZ', 'arkansas': 'AR', 'california': 'CA', 'colorado': 'CO', 'connecticut': 'CT', 'delaware': 'DE', 'district of columbia': 'DC', 'florida': 'FL', 'georgia': 'GA', 'hawaii': 'HI', 'idaho': 'ID', 'illinois': 'IL', 'indiana': 'IN', 'iowa': 'IA', 'kansas': 'KS', 'kentucky': 'KY', 'louisiana': 'LA', 'maine': 'ME', 'maryland': 'MD', 'massachusetts': 'MA', 'michigan': 'MI', 'minnesota': 'MN', 'mississippi': 'MS', 'missouri': 'MO', 'montana': 'MT', 'nebraska': 'NE', 'nevada': 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', 'ohio': 'OH', 'oklahoma': 'OK', 'oregon': 'OR', 'pennsylvania': 'PA', 'puerto rico': 'PR', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', 'tennessee': 'TN', 'texas': 'TX', 'utah': 'UT', 'vermont': 'VT', 'virginia': 'VA', 'washington': 'WA', 'west virginia': 'WV', 'wisconsin': 'WI', 'wyoming': 'WY' };
+/** "New Jersey" or "nj" → "NJ"; anything else that is not two letters → "". */
+function stateCode(s: string | null | undefined): string {
+  const t = (s ?? '').trim();
+  if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+  return STATE_CODE[t.toLowerCase().replace(/\s+/g, ' ')] ?? '';
+}
+
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 
 Deno.serve(async () => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const { count } = await db.from('availity_requests').select('id', { count: 'exact', head: true }).eq('action', 'liveCheck');
+  const { count } = await db.from('availity_requests').select('id', { count: 'exact', head: true }).eq('action', 'liveCheck2');
   if ((count ?? 0) > 0) return json({ error: 'The live check has already run. Nothing was sent.' }, 409);
   if (!Deno.env.get('AVAILITY_LIVE_CLIENT_ID') || !Deno.env.get('AVAILITY_LIVE_CLIENT_SECRET')) {
     return json({ error: 'AVAILITY_LIVE_CLIENT_ID and AVAILITY_LIVE_CLIENT_SECRET are not set. Nothing was sent.' }, 412);
   }
   const audit = (action: string, http_status: number, trace_id: string | null = null) =>
     db.from('availity_requests').insert({ user_id: NOBODY, action, mode: 'standard', http_status, trace_id }).then(() => undefined, () => undefined);
-  await audit('liveCheck', 0);
+  await audit('liveCheck2', 0);
 
   let bearer: string;
   try {
@@ -90,7 +98,7 @@ Deno.serve(async () => {
       };
       if (digits(s.providerEin).length === 9) request.providerTaxIdentifier = digits(s.providerEin);
       if (clean(s.city)) request.providerCity = clean(s.city);
-      if (clean(s.state)) request.providerState = clean(s.state).toUpperCase();
+      if (stateCode(s.state)) request.providerState = stateCode(s.state);
       if (digits(s.zip)) request.providerZipCode = digits(s.zip);
 
       const sent = await call('coverageSubmit', 'POST', '/api/v1/coverages', request);
