@@ -26,8 +26,3 @@ verify_jwt = false
 # function before Availity goes live.
 [functions.availity-sandbox-check]
 verify_jwt = false
-
-# One-time live check of each MCO (supabase/functions/availity-live-check).
-# Delete this entry with the function once the check has run.
-[functions.availity-live-check]
-verify_jwt = false
