@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 
 const bundle = await build({
   stdin: {
-    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match'; export * from './src/lib/claimFile837'; export * from './src/lib/mcoRoutes'; export * from './supabase/functions/_shared/mailbox'; export { replyFileKind, canSend } from './src/lib/availityMailbox';`,
+    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match'; export * from './src/lib/claimFile837'; export * from './src/lib/mcoRoutes'; export * from './supabase/functions/_shared/mailbox'; export * from './src/lib/remittance/x12'; export { replyFileKind, canSend } from './src/lib/availityMailbox';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -298,4 +298,42 @@ test('Availity mailbox: off unless set, read only sends nothing, file flag must 
   assert.equal(m.canSend({ mode: 'live', ready: true, problem: null }), true);
   assert.equal(m.replyFileKind('ABC_20261229.EBT'), 'Batch report');
   assert.equal(m.replyFileKind('x.txt', 'ISA*00*...~ST*835*0001~'), 'Payment (835)');
+});
+
+test('835 payment file: payment, claims and lines read like a remittance', () => {
+  // A made-up payment: one claim paid in full, one denied.
+  const isa = 'ISA*00*          *00*          *ZZ*030240928      *ZZ*99999          *261229*0500*^*00501*000000101*0*P*:~';
+  const text = [isa,
+    'GS*HP*030240928*99999*20261229*0500*101*X*005010X221A1~', 'ST*835*0001~',
+    'BPR*I*412.50*C*ACH*CCP*01*999999999*DA*123456*1234567890**01*999999999*DA*654321*20261228~',
+    'TRN*1*EFT0001234*1234567890~', 'N1*PR*EXAMPLE HEALTH PLAN~', 'N1*PE*EXAMPLE HOUSING SERVICES*XX*1234567893~',
+    'LX*1~', 'CLP*SAMPLEP0101*1*412.50*412.50**MC*PAYER0001~', 'NM1*QC*1*SAMPLE*PAT****MI*000111222333~',
+    'SVC*HC:H0044:U5*412.50*412.50**1~', 'DTM*472*20261101~', 'AMT*B6*412.50~',
+    'CLP*SAMPLEP0102*4*412.50*0**MC*PAYER0002~', 'NM1*QC*1*SAMPLE*PAT****MI*000111222333~',
+    'SVC*HC:H0044:U5*412.50*0**1~', 'DTM*150*20261201~', 'DTM*151*20261230~', 'CAS*CO*29*412.50~', 'LQ*HE*N211~',
+    'SE*20*0001~', 'GE*1*101~', 'IEA*1*000000101~'].join('\n');
+  assert.equal(m.isPaymentFile(text), true);
+  assert.equal(m.isPaymentFile('ISA*00*' + ' '.repeat(120)), false);
+  const [r, ...more] = m.readPaymentFile(text);
+  assert.equal(more.length, 0);
+  assert.equal(r.payer, 'EXAMPLE HEALTH PLAN');
+  assert.equal(r.paymentNumber, 'EFT0001234');
+  assert.equal(r.paymentDate, '2026-12-28');
+  assert.equal(r.paymentAmount, 41250);
+  assert.equal(r.totalPaid, 41250);
+  assert.equal(r.claims.length, 2);
+  const [paid, denied] = r.claims;
+  assert.equal(paid.claimNumber, 'SAMPLEP0101');
+  assert.equal(paid.memberId, '000111222333');
+  assert.equal(paid.lines[0].procedure, 'HC:H0044:U5');
+  assert.equal(paid.lines[0].serviceStart, '2026-11-01');
+  assert.equal(paid.lines[0].serviceEnd, '2026-11-01');
+  assert.equal(paid.lines[0].confidence, 'high');
+  assert.equal(denied.claimType, 'Denied');
+  assert.equal(denied.lines[0].paid, 0);
+  assert.equal(denied.lines[0].claimAdjustment, 41250);
+  assert.deepEqual(denied.lines[0].reasonCodes, ['CO29']);
+  assert.deepEqual(denied.lines[0].remarkCodes, ['N211']);
+  assert.equal(denied.lines[0].serviceEnd, '2026-12-30');
+  assert.equal(denied.lines[0].confidence, 'high');
 });

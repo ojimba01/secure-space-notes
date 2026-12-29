@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FileDropZone } from '@/components/FileDropZone';
 import { AvailityPayments } from '@/components/billing/AvailityPayments';
+import { AvailityMailboxFiles } from '@/components/billing/AvailityMailboxFiles';
 import type { BillingClient } from '@/hooks/useBilling';
 import type { BillingCycle } from '@/lib/billing';
 import { allLines, reconcile, type Cents, type RemitClaim, type RemitLine, type Remittance } from '@/lib/remittance/read';
@@ -114,6 +115,7 @@ export function PaymentsTab({ clients, cycles }: { clients: BillingClient[]; cyc
       </div>
       <FileDropZone id="remittance-file" file={file} onChange={setFile} accept="application/pdf,.pdf" label="Upload remittance PDF" />
       <AvailityPayments onLoad={(r) => { setFile(null); setApiRemit(r); }} />
+      <AvailityMailboxFiles onLoad={(r) => { setFile(null); setApiRemit(r); }} />
       {reading && <p className="text-sm text-muted-foreground">Reading the remittance…</p>}
       {error && <p className="text-sm text-red-700">{error}</p>}
     </Card>

@@ -229,7 +229,9 @@ export const supabase: any = {
   },
   functions: {
     invoke: (name: string, opts?: { body?: any }) =>
-      name === 'availity' ? availityDemo(opts?.body ?? {}) : Promise.resolve({ data: null, error: null }),
+      name === 'availity' ? availityDemo(opts?.body ?? {})
+        : name === 'availity-mailbox' ? mailboxDemo(opts?.body ?? {})
+        : Promise.resolve({ data: null, error: null }),
   },
   channel: () => {
     const ch: any = { on: () => ch, subscribe: () => ch, unsubscribe: () => {} };
@@ -270,4 +272,32 @@ async function availityDemo(input: { action?: string; body?: unknown; params?: R
   let body: unknown = text;
   try { body = JSON.parse(text); } catch { /* keep text */ }
   return { data: { status: res.status, body, mode: 'demo' }, error: null };
+}
+
+// The availity-mailbox edge function over a made-up mailbox. Off unless the
+// page address has ?mailbox=live or ?mailbox=read, so the usual screenshots
+// show the download path.
+const MAILBOX_FILES: Record<string, string> = {
+  'EXAMPLE_20261229050000.EBT': 'AVAILITY ELECTRONIC BATCH REPORT (MADE-UP)\n\nBATCH 000000101   RECEIVED 12/29/2026\nCLAIM SAMPLEP0101   ACCEPTED\n',
+  'EXAMPLE_835_20261228.txt': [
+    'ISA*00*          *00*          *ZZ*030240928      *ZZ*99999          *261229*0500*^*00501*000000101*0*P*:~',
+    'GS*HP*030240928*99999*20261229*0500*101*X*005010X221A1~', 'ST*835*0001~',
+    'BPR*I*412.50*C*ACH*CCP*01*999999999*DA*123456*1234567890**01*999999999*DA*654321*20261228~',
+    'TRN*1*EFT0001234*1234567890~', 'N1*PR*EXAMPLE HEALTH PLAN~', 'LX*1~',
+    'CLP*SAMPLEP0101*1*412.50*412.50**MC*PAYER0001~', 'NM1*QC*1*ORTEGA*LUIS****MI*000111222333~',
+    'SVC*HC:H0044:U5*412.50*412.50**1~', 'DTM*472*20261101~', 'SE*10*0001~', 'GE*1*101~', 'IEA*1*000000101~',
+  ].join('\n'),
+};
+async function mailboxDemo(input: { action?: string; name?: string; fileName?: string }) {
+  const mode = new URLSearchParams(location.search).get('mailbox');
+  if (input.action === 'status') {
+    const m = mode === 'live' || mode === 'read' || mode === 'test' ? mode : 'off';
+    return { data: { mode: m, ready: m !== 'off', problem: m === 'off' ? 'Sending files to Availity is turned off.' : null }, error: null };
+  }
+  if (input.action === 'list') {
+    return { data: { mode, files: Object.entries(MAILBOX_FILES).map(([name, text], i) => ({ name, size: text.length, modified: new Date(Date.UTC(2026, 11, 29 - i, 10)).toISOString() })) }, error: null };
+  }
+  if (input.action === 'get') return { data: { name: input.name, text: MAILBOX_FILES[input.name ?? ''] ?? '' }, error: null };
+  if (input.action === 'send') return { data: { sent: true, fileName: input.fileName, mode }, error: null };
+  return { data: null, error: null };
 }
