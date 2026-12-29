@@ -13,7 +13,8 @@
 //       and nothing can be sent. For the first sign-in check.
 // test  Availity's test mailbox (qa-ftp.availity.com). Claim files must carry
 //       the test flag (ISA15 = T), so no payer pays them.
-// live  Availity's mailbox (ftp.availity.com). Claim files must carry the
+// live  Availity's mailbox (files.availity.com, port 22 since 10/31/2024;
+//       the old ftp.availity.com port 9922 no longer resolves). Claim files must carry the
 //       production flag (ISA15 = P).
 
 export type MailboxMode = 'off' | 'read' | 'test' | 'live';
@@ -30,9 +31,9 @@ export interface MailboxConfig {
 }
 
 const HOSTS: Record<Exclude<MailboxMode, 'off'>, string> = {
-  read: 'ftp.availity.com',
+  read: 'files.availity.com',
   test: 'qa-ftp.availity.com',
-  live: 'ftp.availity.com',
+  live: 'files.availity.com',
 };
 
 export function mailboxConfig(env: (k: string) => string | undefined): MailboxConfig {
@@ -41,7 +42,7 @@ export function mailboxConfig(env: (k: string) => string | undefined): MailboxCo
   return {
     mode,
     host: env('AVAILITY_SFTP_HOST')?.trim() || (mode === 'off' ? '' : HOSTS[mode]),
-    port: Number(env('AVAILITY_SFTP_PORT') || 9922),
+    port: Number(env('AVAILITY_SFTP_PORT') || 22),
     username: env('AVAILITY_SFTP_USER')?.trim() ?? '',
     password: env('AVAILITY_SFTP_PASSWORD') ?? '',
     hostKey: env('AVAILITY_SFTP_HOST_KEY')?.trim() ?? '',

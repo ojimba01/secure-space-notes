@@ -21,7 +21,7 @@ Deno.serve(async () => {
 
   const c = mailboxConfig((k) => Deno.env.get(k));
   // Always the real mailbox, read only, whatever AVAILITY_MAILBOX says.
-  const host = Deno.env.get('AVAILITY_SFTP_HOST')?.trim() || 'ftp.availity.com';
+  const host = Deno.env.get('AVAILITY_SFTP_HOST')?.trim() || 'files.availity.com';
   if (!c.username || !c.password) return Response.json({ error: 'AVAILITY_SFTP_USER or AVAILITY_SFTP_PASSWORD is not set.' }, { status: 409 });
 
   const sftp = new SftpClient();

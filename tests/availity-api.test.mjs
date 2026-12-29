@@ -276,8 +276,8 @@ test('Availity mailbox: off unless set, read only sends nothing, file flag must 
   assert.equal(m.mailboxConfig(env({})).mode, 'off');
   assert.match(m.mailboxProblem(m.mailboxConfig(env({}))), /turned off/);
   const read = m.mailboxConfig(env({ AVAILITY_MAILBOX: 'read', AVAILITY_SFTP_USER: 'u', AVAILITY_SFTP_PASSWORD: 'p' }));
-  assert.equal(read.host, 'ftp.availity.com');
-  assert.equal(read.port, 9922);
+  assert.equal(read.host, 'files.availity.com');
+  assert.equal(read.port, 22);
   assert.equal(m.mailboxProblem(read), null);
   assert.equal(m.mailboxConfig(env({ AVAILITY_MAILBOX: 'test' })).host, 'qa-ftp.availity.com');
   assert.match(m.mailboxProblem(m.mailboxConfig(env({ AVAILITY_MAILBOX: 'live' }))), /login/);
