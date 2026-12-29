@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { visibleProfiles } from '@/lib/testAccounts';
 import { monthKey } from '@/lib/caseLog';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 /** Last day of the month a key names, so a query can bound itself. */
 const monthEndOf = (key: string): string => {
@@ -63,7 +64,8 @@ export function useCaseManagers(month: string = monthKey(new Date())): CaseManag
           .from('clients')
           .select('assigned_employee_id, status')
           .is('deleted_at', null)
-          .eq('status', 'active'),
+          .eq('status', 'active')
+          .or(NOT_REFERRAL_FILTER),
         // Roles decide who is a case manager, alongside the caseload below.
         supabase.from('user_roles').select('user_id, role').in('role', ['superadmin', 'admin']),
       ]);

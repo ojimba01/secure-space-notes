@@ -21,6 +21,7 @@ import {
   currentBillingWindow, contactsInWindow, windowProgress, overdueReasons,
   cycleStatus, isPreGoLiveCycle, CycleStatus,
 } from '@/lib/compliance';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export type TpStatus = 'scheduled' | 'completed' | 'missed' | 'moved' | 'overdue';
 
@@ -156,7 +157,8 @@ export function useMyCompliance(overrideProfileId?: string | null): MyCompliance
       .from('clients')
       .select('id, first_name, last_name, level_of_need, hsp_submitted, auth_150_number, auth_180_number, auth_30_start, auth_150_start, auth_180_start, hsp_150_date, status, workflow_stage')
       .eq('assigned_employee_id', profileId)
-      .eq('status', 'active');
+      .eq('status', 'active')
+      .or(NOT_REFERRAL_FILTER);
 
     // The plan deadline is worked out before the setup-complete filter, and on
     // purpose: a client whose plan has not gone in is exactly the one this

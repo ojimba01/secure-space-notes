@@ -19,6 +19,7 @@ import {
   LifeBuoy,
   Inbox,
   GraduationCap,
+  PhoneIncoming,
 } from "lucide-react";
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/integrations/supabase/client';
@@ -39,8 +40,8 @@ import { useFormsToReviewCount } from '@/lib/formsToReview';
 
 interface SidebarProps {
   /** Which in-page view is showing. Only meaningful on "/". */
-  activeView?: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox';
-  onViewChange: (view: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox') => void;
+  activeView?: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox' | 'referrals';
+  onViewChange: (view: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox' | 'referrals') => void;
 }
 
 /** Where the highlight last sat, kept across pages. */
@@ -140,7 +141,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
   const { isViewingAs } = useViewAs();
 
   // Close sidebar when view changes on mobile
-  const handleViewChange = (view: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox') => {
+  const handleViewChange = (view: 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox' | 'referrals') => {
     onViewChange(view);
     if (isMobile) setIsOpen(false);
   };
@@ -290,6 +291,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
                   </span>
                 ) : undefined}
               />
+              <NavItem icon={PhoneIncoming} label="Referrals" active={onView('referrals')} onClick={() => handleViewChange('referrals')} tutorial="referrals-nav" />
               <NavItem icon={FileText} label="Blank forms" active={onView('forms')} onClick={() => handleViewChange('forms')} tutorial="forms-nav" />
               <NavItem icon={NotebookPen} label="Generate Notes" active={onPath('/clinical-notes')} onClick={() => handleNavigate('/clinical-notes')} />
               {isAdmin && (

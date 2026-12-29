@@ -21,6 +21,7 @@ export class BillingNotRebuiltError extends Error {
   }
 }
 import { fetchAll } from '@/lib/fetchAll';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export interface BillingClient {
   id: string; first_name: string; last_name: string; insurance: string | null;
@@ -52,7 +53,7 @@ export function useBilling() {
     if (!quiet) setLoading(true);
     // Read a page at a time: one request stops at 1,000 rows without saying so.
     const [cls, cyc, { data: profs }] = await Promise.all([
-      fetchAll((from, to) => supabase.from('clients').select(CLIENT_COLUMNS).order('last_name').order('id').range(from, to)),
+      fetchAll((from, to) => supabase.from('clients').select(CLIENT_COLUMNS).or(NOT_REFERRAL_FILTER).order('last_name').order('id').range(from, to)),
       fetchAll((from, to) => supabase.from('billing_cycles').select('*').eq('is_active', true).order('cycle_number').order('id').range(from, to)),
       supabase.from('profiles').select('id,first_name,last_name,email'),
     ]);

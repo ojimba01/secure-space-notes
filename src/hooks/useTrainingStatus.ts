@@ -14,6 +14,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/integrations/supabase/client';
 import { loadCleared, TrainingNotInstalled, type Person } from '@/lib/training/progress';
 import type { Trainee } from '@/lib/practice/sandbox';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export function useMyTrainee(): { trainee: Trainee; person: Person } | null {
   const { user } = useAuth();
@@ -35,7 +36,8 @@ export function useMyTrainee(): { trainee: Trainee; person: Person } | null {
           .select('id', { count: 'exact', head: true })
           .eq('assigned_employee_id', p.id)
           .eq('status', 'active')
-          .is('deleted_at', null),
+          .is('deleted_at', null)
+          .or(NOT_REFERRAL_FILTER),
       ]);
       if (!live) return;
       const trainee: Trainee = {

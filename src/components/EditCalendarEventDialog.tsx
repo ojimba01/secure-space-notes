@@ -24,6 +24,7 @@ import { CalendarIcon, Trash2, UserRound } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 interface CalendarEvent {
   id: string;
@@ -114,6 +115,7 @@ export const EditCalendarEventDialog: React.FC<EditCalendarEventDialogProps> = (
         .from('clients')
         .select('id, first_name, last_name')
         .eq('status', 'active')
+        .or(NOT_REFERRAL_FILTER)
         .order('first_name', { ascending: true });
       setClients(data || []);
     } catch (error) {

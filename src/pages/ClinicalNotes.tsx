@@ -41,6 +41,7 @@ import { CONTACT_METHOD_OPTIONS } from '@/lib/compliance';
 import { isCaseClosed, isSetupComplete } from '@/lib/workflow';
 import { deleteDraft, loadBacklogNotes, loadMyDrafts, saveDraft, type DraftNote } from '@/lib/clinicalNotes/save';
 import { backlogCycles, cycleDates, day, type BacklogCycle } from '@/lib/clinicalNotes/backlog';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 interface Pickable {
   id: string;
@@ -62,6 +63,7 @@ function useCaseload() {
       .select('id, first_name, last_name, member_id, level_of_need, hsp_submitted, auth_150_number, auth_180_number, auth_30_start, auth_150_start, auth_180_start, hsp_150_date, assigned_employee_id, status, workflow_stage')
       .eq('status', 'active')
       .is('deleted_at', null)
+      .or(NOT_REFERRAL_FILTER)
       .order('first_name');
     if (!isAdmin) q = q.eq('assigned_employee_id', profileId);
     void q.then(({ data }) =>

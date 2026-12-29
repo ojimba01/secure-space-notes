@@ -37,6 +37,7 @@ import {
 } from '@/lib/compliance';
 import { serviceStartDate } from '@/lib/workflow';
 import { goLiveDate } from '@/lib/touchpointSettings';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export interface TouchpointDate {
   date: string; // YYYY-MM-DD
@@ -351,6 +352,8 @@ export async function regenerateTouchpointsForClient(clientId: string): Promise<
     .from('clients')
     .select(CLIENT_COLUMNS)
     .eq('id', clientId)
+    // A referral is not a client yet: no touchpoints until the intake starts.
+    .or(NOT_REFERRAL_FILTER)
     .maybeSingle();
   if (!client) return;
   const goLive = await goLiveDate();
@@ -366,6 +369,7 @@ export async function regenerateTouchpointsForStaff(employeeId: string | null | 
     .select(CLIENT_COLUMNS)
     .eq('assigned_employee_id', employeeId)
     .eq('status', 'active')
+    .or(NOT_REFERRAL_FILTER)
     // Stable order so the per-client seed — and therefore the dates picked —
     // does not shuffle between page loads.
     .order('id');

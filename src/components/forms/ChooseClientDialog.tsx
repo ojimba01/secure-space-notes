@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { ClientPicker, type PickableClient } from '@/components/ClientPicker';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useViewAs } from '@/components/ViewAsProvider';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 interface Props {
   formName: string;
@@ -28,6 +29,7 @@ export const ChooseClientDialog: React.FC<Props> = ({ formName, profileId, onCan
         .select('id, first_name, last_name, member_id')
         .is('deleted_at', null)
         .neq('status', 'closed')
+        .or(NOT_REFERRAL_FILTER)
         .order('first_name');
       // Staff file forms for their own clients only, as in the form itself.
       if (!isAdmin || isViewingAs) query = query.eq('assigned_employee_id', profileId);

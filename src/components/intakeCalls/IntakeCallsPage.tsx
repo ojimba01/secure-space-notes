@@ -90,6 +90,17 @@ const ADMIN_FILTERS: { id: Filter; label: string }[] = [
   { id: 'no_answer', label: 'No answer' },
   { id: 'started', label: 'Intake in progress' },
 ];
+/**
+ * The Referrals page: people waiting for their first answered call. Starting
+ * the intake moves them to Clients, so the intake and review stages are not
+ * here.
+ */
+const REFERRAL_FILTERS: { id: Filter; label: string }[] = [
+  { id: 'not_called', label: 'Needs first call' },
+  { id: 'no_answer', label: 'No answer' },
+];
+/** Still a referral: not reached yet, so no intake started or done. */
+const isReferralRow = (r: IntakeListRow) => !r.intakeStarted && (r.status === 'not_called' || r.status === 'waiting');
 /** Rows a page inside the admin dashboard. */
 const EMBEDDED_PAGE = 5;
 const inFilter = (r: IntakeListRow, f: Filter) =>
@@ -139,7 +150,10 @@ export const IntakeCallsPage: React.FC<{
   embedded?: boolean;
   /** Reports the follow-up counts for the overview's tile whenever the list changes. */
   onFollowUpSummary?: (summary: FollowUpSummary) => void;
-}> = ({ onOpenClient, embedded = false, onFollowUpSummary }) => {
+  /** 'referrals': the Referrals page (src/lib/referrals.ts). */
+  mode?: 'intakes' | 'referrals';
+}> = ({ onOpenClient, embedded = false, onFollowUpSummary, mode = 'intakes' }) => {
+  const referrals = mode === 'referrals';
   const { toast } = useToast();
   const { isAdmin, loading: adminLoading } = useIsAdmin();
   const profileId = useEffectiveProfileId();
@@ -165,16 +179,18 @@ export const IntakeCallsPage: React.FC<{
   const today = todayAgency();
 
   // Admins land on the packages to review, staff on their calls to make.
-  const active: Filter = filter ?? (isAdmin ? 'not_called' : 'calls');
+  const active: Filter = filter ?? (isAdmin || referrals ? 'not_called' : 'calls');
 
   const load = useCallback(() => {
+    if (referrals && adminLoading) return;
     void loadIntakeList()
-      .then(setRows)
+      // Referrals: case managers see only the referrals assigned to them.
+      .then((list) => setRows(referrals ? list.filter((r) => isReferralRow(r) && (isAdmin || r.managerId === profileId)) : list))
       .catch((e) => {
         setRows([]);
-        toast({ title: 'Could not load intake calls', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+        toast({ title: referrals ? 'Could not load referrals' : 'Could not load intake calls', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
       });
-  }, [toast]);
+  }, [toast, referrals, adminLoading, isAdmin, profileId]);
   useEffect(load, [load]);
   useEffect(() => {
     if (!isAdmin || !rows) return;
@@ -216,7 +232,7 @@ export const IntakeCallsPage: React.FC<{
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   const pageNow = Math.min(page, pages - 1);
   const shown = matching.slice(pageNow * pageSize, (pageNow + 1) * pageSize);
-  const filters = isAdmin ? ADMIN_FILTERS : FILTERS;
+  const filters = referrals ? REFERRAL_FILTERS : isAdmin ? ADMIN_FILTERS : FILTERS;
   const noAnswerByStaff = useMemo(() => {
     const by = new Map<string, { id: string; name: string; clients: number; calls: number }>();
     for (const r of rows ?? []) {
@@ -243,6 +259,7 @@ export const IntakeCallsPage: React.FC<{
     if (!profileId) return;
     try {
       await markIntakeCallReached(r.clientId, profileId);
+      if (referrals) toast({ title: `${r.name} moved to Clients` });
       openIntake(r);
     } catch (e) {
       toast({ title: 'Could not start the intake', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
@@ -301,12 +318,12 @@ export const IntakeCallsPage: React.FC<{
         {embedded ? (
           <h2 className="text-[17px] font-semibold text-foreground">{isAdmin ? 'New referrals' : 'Intake calls'}</h2>
         ) : (
-          <h1 className="animate-rise text-2xl md:text-[32px] font-semibold tracking-tight text-foreground">Intake calls</h1>
+          <h1 className="animate-rise text-2xl md:text-[32px] font-semibold tracking-tight text-foreground">{referrals ? 'Referrals' : 'Intake calls'}</h1>
         )}
         {isAdmin && (
-          <Button onClick={() => setAdding(true)}>
+          <Button onClick={() => setAdding(true)} data-add-referral={referrals || undefined}>
             <Plus className="mr-2 h-4 w-4" />
-            Add client
+            {referrals ? 'Add referral' : 'Add client'}
           </Button>
         )}
       </div>
@@ -346,10 +363,14 @@ export const IntakeCallsPage: React.FC<{
             : active === 'reviewed'
               ? 'No packages reviewed in the last two weeks.'
               : active === 'no_answer'
-                ? 'No staff member has reported an unanswered call.'
+                ? referrals
+                  ? 'No referrals with an unanswered call.'
+                  : 'No staff member has reported an unanswered call.'
                 : active === 'started'
                   ? 'No intakes in progress.'
-                  : 'No intake calls to make.'}
+                  : referrals
+                    ? 'No referrals waiting for a first call.'
+                    : 'No intake calls to make.'}
         </p>
       ) : (
         <div data-intake-list={active}>
@@ -367,7 +388,7 @@ export const IntakeCallsPage: React.FC<{
           {/* Every row shares these four columns, so status, case manager and
               buttons line up whatever the name or the buttons are. */}
           <div className={`hidden border-b border-border bg-muted/50 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:gap-4 ${isAdmin ? ADMIN_ROW_COLUMNS : ROW_COLUMNS}`}>
-            <span>Client</span>
+            <span>{referrals ? 'Referral' : 'Client'}</span>
             <span>{active === 'review' || active === 'reviewed' ? 'Forms' : active === 'no_answer' ? 'Calls' : 'Status'}</span>
             <span>Case manager</span>
             <span className="text-right">Actions</span>
@@ -525,7 +546,7 @@ export const IntakeCallsPage: React.FC<{
                         </Button>
                       </>
                     ))}
-                    {!inReview && (
+                    {!inReview && (!referrals || isAdmin) && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button size="sm" variant="ghost" className="h-9 w-9 p-0 text-muted-foreground" aria-label={`More for ${r.name}`}>
@@ -538,7 +559,7 @@ export const IntakeCallsPage: React.FC<{
                             onSelect={() => setClosing({ clientId: r.clientId, name: r.name })}
                           >
                             <Archive className="mr-2 h-4 w-4" />
-                            Close case
+                            {referrals ? 'Close referral' : 'Close case'}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -595,6 +616,7 @@ export const IntakeCallsPage: React.FC<{
       />
       {adding && (
         <AddClientDialog
+          referral={referrals}
           staff={staff}
           signerName={signerName}
           onClose={() => setAdding(false)}
@@ -651,11 +673,13 @@ const BLANK = {
  * can be uploaded and read), or an existing client who has no intake.
  */
 const AddClientDialog: React.FC<{
+  /** From the Referrals page: a new referral only. */
+  referral?: boolean;
   staff: { id: string; name: string }[];
   signerName: string;
   onClose: () => void;
   onAdded: () => void;
-}> = ({ staff, signerName, onClose, onAdded }) => {
+}> = ({ referral: isReferral = false, staff, signerName, onClose, onAdded }) => {
   const { toast } = useToast();
   const profileId = useEffectiveProfileId();
   const [tab, setTab] = useState<'new' | 'existing'>('new');
@@ -716,7 +740,13 @@ const AddClientDialog: React.FC<{
         const c = (clients ?? []).find((x) => x.id === clientId);
         if (c) await sendIntakeToStaff({ id: c.id, name: c.name }, managerId, profileId, signerName);
       }
-      toast({ title: managerId ? `Added and sent to ${staff.find((s) => s.id === managerId)?.name ?? 'staff'}` : 'Added to intake calls' });
+      toast({
+        title: managerId
+          ? `Added and sent to ${staff.find((s) => s.id === managerId)?.name ?? 'staff'}`
+          : isReferral
+            ? 'Added to Referrals'
+            : 'Added to intake calls',
+      });
       onAdded();
       onClose();
     } catch (e) {
@@ -741,8 +771,9 @@ const AddClientDialog: React.FC<{
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add client to intake calls</DialogTitle>
+          <DialogTitle>{isReferral ? 'Add referral' : 'Add client to intake calls'}</DialogTitle>
         </DialogHeader>
+        {!isReferral && (
         <div className="flex w-fit rounded-lg border bg-muted/40 p-0.5 text-sm">
           {(
             [
@@ -760,6 +791,7 @@ const AddClientDialog: React.FC<{
             </button>
           ))}
         </div>
+        )}
 
         {tab === 'new' ? (
           <div className="space-y-3">

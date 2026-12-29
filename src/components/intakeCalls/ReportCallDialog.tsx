@@ -63,7 +63,7 @@ export const ReportCallDialog: React.FC<Props> = ({ target, onClose, onSaved }) 
         target.kind === 'new'
           ? await addUnreachedClient({ ...values, assigned_employee_id: profileId }, profileId, outcome, details)
           : (await logIntakeCall(target.clientId, profileId, outcome, details), { id: target.clientId, name: target.clientName });
-      toast({ title: 'Call reported', description: `${client.name} is waiting for their intake call.` });
+      toast({ title: 'Call reported', description: isNew ? `${client.name} was added to Referrals.` : undefined });
       onSaved(client);
       onClose();
     } catch (e) {

@@ -5,6 +5,7 @@ import { OPEN_CASE_STAGE_FILTER } from '@/lib/workflow';
 import { daysToFinalDeadline, finalDeadlineFor, type BillingCycle } from '@/lib/billing';
 import { claimQueue } from '@/lib/claims';
 import { fetchAll } from '@/lib/fetchAll';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 /**
  * The three questions Shade opens this page to answer.
@@ -138,6 +139,7 @@ export async function loadHspPicture(): Promise<HspPicture> {
       'id, first_name, last_name, assigned_employee_id, hsp_due_date, hsp_submitted, hsp_submitted_at, auth_150_number, auth_180_number',
     )
     .is('deleted_at', null)
+    .or(NOT_REFERRAL_FILTER)
     .eq('status', 'active')
     .or(OPEN_CASE_STAGE_FILTER)
     .not('hsp_due_date', 'is', null)
@@ -215,6 +217,7 @@ export async function loadStaffTouchpointRows(
     .select('assigned_employee_id')
     .is('deleted_at', null)
     .eq('status', 'active')
+    .or(NOT_REFERRAL_FILTER)
     .or(OPEN_CASE_STAGE_FILTER)
     .not('assigned_employee_id', 'is', null);
 

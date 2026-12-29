@@ -15,9 +15,9 @@ import { SuperadminTouchpoints } from '@/components/SuperadminTouchpoints';
 import { useViewAs } from '@/components/ViewAsProvider';
 import { setFocusCycle } from '@/lib/focusCycle';
 
-type View = 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox';
+type View = 'compliance' | 'clients' | 'calendar' | 'forms' | 'intakes' | 'inbox' | 'referrals';
 
-const VIEWS: View[] = ['compliance', 'clients', 'calendar', 'forms', 'intakes', 'inbox'];
+const VIEWS: View[] = ['compliance', 'clients', 'calendar', 'forms', 'intakes', 'inbox', 'referrals'];
 const isView = (v: string | null): v is View => !!v && (VIEWS as string[]).includes(v);
 
 /**
@@ -220,6 +220,8 @@ const Index = () => {
             <FormsHub />
           ) : activeView === 'intakes' ? (
             <IntakeCallsPage onOpenClient={handleOpenClient} />
+          ) : activeView === 'referrals' ? (
+            <IntakeCallsPage key="referrals" mode="referrals" onOpenClient={handleOpenClient} />
           ) : activeView === 'inbox' ? (
             <InboxPage onOpenClient={handleOpenClient} />
           ) : (

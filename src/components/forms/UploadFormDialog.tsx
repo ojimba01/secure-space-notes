@@ -35,6 +35,7 @@ import { identityFromFields, recognizeDocument } from '@/lib/documentRecognition
 import { Upload } from 'lucide-react';
 import { readUhcWorkbook } from '@/lib/uhcMoveIn/fill';
 import { UHC_FORM_TYPE, type UhcAnswers } from '@/lib/uhcMoveIn/model';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -112,6 +113,7 @@ export const UploadFormDialog: React.FC<UploadFormDialogProps> = ({
         .select('id, first_name, last_name')
         .is('deleted_at', null)
         .neq('status', 'closed')
+        .or(NOT_REFERRAL_FILTER)
         .order('first_name');
 
       // Employees can only file forms for clients assigned to them, so keep the

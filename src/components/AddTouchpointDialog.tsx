@@ -39,6 +39,7 @@ import {
 import { Check, ClipboardCopy, Sparkles } from 'lucide-react';
 import { NoteComposer, type ComposedNote } from '@/components/clinicalNotes/NoteComposer';
 import { saveWithTouchpoint } from '@/lib/clinicalNotes/save';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export interface TouchpointContext {
   clientId: string;
@@ -241,6 +242,7 @@ export const AddTouchpointDialog: React.FC<Props> = ({ open, onOpenChange, conte
       .from('clients')
       .select('id, first_name, last_name, level_of_need, hsp_submitted, auth_150_number, auth_180_number, auth_30_start, auth_150_start, auth_180_start, hsp_150_date, assigned_employee_id, status, workflow_stage')
       .eq('status', 'active')
+      .or(NOT_REFERRAL_FILTER)
       // Deliberately no .eq('hsp_submitted', true). A 150-day or 180-day
       // authorization number proves the plan was submitted even when the flag
       // was never ticked, and a database filter cannot see that. isSetupComplete

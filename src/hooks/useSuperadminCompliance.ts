@@ -9,6 +9,7 @@ import {
   currentBillingWindow, contactsInWindow, windowProgress, overdueReasons,
   isPreGoLiveCycle,
 } from '@/lib/compliance';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export interface StaffOverdueRow {
   id: string;
@@ -84,6 +85,7 @@ export function useSuperadminCompliance(): SuperadminComplianceData {
       .select('id, first_name, last_name, level_of_need, hsp_submitted, auth_150_number, auth_180_number, auth_30_start, auth_150_start, auth_180_start, hsp_150_date, status, assigned_employee_id')
       .eq('status', 'active')
       .or(OPEN_CASE_STAGE_FILTER)
+      .or(NOT_REFERRAL_FILTER)
       .not('assigned_employee_id', 'is', null);
     // Clients held by the test account are not anybody's overdue work.
     const hidden = hiddenProfileIds(profiles as { id: string }[] | null);

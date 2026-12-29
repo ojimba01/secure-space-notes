@@ -12,9 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Plus, Search, CheckSquare, X, UserCog, Filter, ChevronDown, Flag, Users, PhoneMissed } from 'lucide-react';
-import { AwaitingIntakeCalls } from '@/components/intakeCalls/AwaitingIntakeCalls';
 import { ReportCallDialog, type ReportCallFor } from '@/components/intakeCalls/ReportCallDialog';
-import { markIntakeCallReached } from '@/lib/intakeCalls';
 import { NewRibbon, useNewRibbon } from '@/components/WhatsNew';
 import { useToast } from '@/hooks/use-toast';
 import { AddClientDialog } from '@/components/AddClientDialog';
@@ -154,7 +152,6 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
   }, [myProfileId]);
   /** An unanswered intake call being reported: for a new client, or one already waiting. */
   const [reportFor, setReportFor] = useState<ReportCallFor | null>(null);
-  const [callsKey, setCallsKey] = useState(0);
   const callsRibbon = useNewRibbon('intake-calls');
   /** Bumped after a reminder's touchpoint is handled, so the rest show again. */
   const [reminderRound, setReminderRound] = useState(0);
@@ -355,17 +352,7 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
     [managerOptions],
   );
 
-  /**
-   * Waiting for their intake call: shown together at the top, whatever the
-   * filters say, so none of them is missed.
-   */
-  const awaitingClients = clients.filter(
-    (c) =>
-      c.intake_call_status === 'awaiting' &&
-      !isCaseClosed(c) &&
-      `${c.first_name} ${c.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
-
+  // Referrals (waiting for their intake call) are on the Referrals page, not here.
   const filteredClients = clients.filter((client) => client.intake_call_status !== 'awaiting').filter((client) => {
     const matchesSearch =
       `${client.first_name} ${client.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -715,31 +702,6 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
       </div>
 
 
-      {!loading && (
-        <AwaitingIntakeCalls
-          clients={awaitingClients}
-          refreshKey={callsKey}
-          managerName={isAdmin ? (id) => (id ? managerMap.get(id) ?? null : null) : undefined}
-          onClosedOut={() => void fetchClients()}
-          onOpen={(c) => {
-            setSelectedClient(clients.find((x) => x.id === c.id) ?? null);
-            onOpenClientChange?.(c.id);
-          }}
-          onReportCall={(c) => setReportFor({ kind: 'existing', clientId: c.id, clientName: `${c.first_name} ${c.last_name}` })}
-          onStartIntake={async (c) => {
-            if (!myProfileId) return;
-            try {
-              await markIntakeCallReached(c.id, myProfileId);
-            } catch (e) {
-              toast({ title: 'Could not start the intake', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
-              return;
-            }
-            // Straight into the Client Intake for this person.
-            setIntakeFor({ id: c.id, name: `${c.first_name} ${c.last_name}` });
-          }}
-        />
-      )}
-
       {intakeFor && myProfileId && (
         <TemplateFillDialog
           template={PDF_TEMPLATES.find((t) => t.formType === 'Client Intake' && !t.mco) ?? null}
@@ -763,10 +725,7 @@ export const ClientManagement: React.FC<ClientManagementProps> = ({ initialClien
       <ReportCallDialog
         target={reportFor}
         onClose={() => setReportFor(null)}
-        onSaved={async () => {
-          await fetchClients();
-          setCallsKey((k) => k + 1);
-        }}
+        onSaved={() => void fetchClients()}
       />
 
       {loading ? (

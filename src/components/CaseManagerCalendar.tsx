@@ -49,6 +49,7 @@ import {
 import { VisitButton } from '@/components/visits/VisitControls';
 import { isPracticing } from '@/lib/practiceMode';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, isToday, startOfWeek, endOfWeek } from 'date-fns';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 interface CalendarEvent {
   id: string;
@@ -133,7 +134,8 @@ export const CaseManagerCalendar: React.FC<CaseManagerCalendarProps> = ({ onOpen
         .from('clients')
         .select('id', { count: 'exact', head: true })
         .eq('assigned_employee_id', profileId)
-        .eq('status', 'active');
+        .eq('status', 'active')
+        .or(NOT_REFERRAL_FILTER);
       if (!cancelled && (count ?? 0) > 0) setScope('mine');
     })();
     return () => {
@@ -154,7 +156,7 @@ export const CaseManagerCalendar: React.FC<CaseManagerCalendarProps> = ({ onOpen
       return;
     }
     (async () => {
-      const { data } = await supabase.from('clients').select('assigned_employee_id').eq('status', 'active');
+      const { data } = await supabase.from('clients').select('assigned_employee_id').eq('status', 'active').or(NOT_REFERRAL_FILTER);
       const staff = [...new Set((data ?? []).map((r) => r.assigned_employee_id).filter((id): id is string => !!id))];
       for (const id of staff) await regenerateTouchpointsForStaff(id).catch(() => {});
       fetchEvents();

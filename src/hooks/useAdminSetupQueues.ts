@@ -17,6 +17,7 @@ import {
   todayAgency,
   type BillingCycle,
 } from '@/lib/billing';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export type QueueKey =
   | 'unassigned'
@@ -97,6 +98,7 @@ export function useAdminSetupQueues(): AdminSetupQueues {
               'id, first_name, last_name, assigned_employee_id, level_of_need, hsp_submitted, auth_150_number, auth_180_number, auth_30_start, auth_150_start, auth_180_start, hsp_150_date, insurance, restart_pending_at, intake_call_status',
             )
             .eq('status', 'active')
+            .or(NOT_REFERRAL_FILTER)
             .or(OPEN_CASE_STAGE_FILTER)
             .order('last_name'),
           supabase.from('profiles').select('id, first_name, last_name'),

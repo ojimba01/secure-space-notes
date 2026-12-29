@@ -93,6 +93,7 @@ import { fillFromLon } from '@/lib/lonToRecord';
 import { loadBlankTemplate } from '@/lib/formTemplates';
 import { explainError, NothingSavedError, UserFacingError, withReference } from '@/lib/errorMessages';
 import { ToastAction } from '@/components/ui/toast';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 export interface PdfTemplate {
   formType: FormType;
@@ -325,6 +326,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
         .select('id, first_name, last_name')
         .is('deleted_at', null)
         .neq('status', 'closed')
+        .or(NOT_REFERRAL_FILTER)
         .order('first_name');
 
       // Employees can only file forms for clients assigned to them, so keep the

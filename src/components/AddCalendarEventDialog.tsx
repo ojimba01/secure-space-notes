@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { CalendarIcon } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { NOT_REFERRAL_FILTER } from '@/lib/referrals';
 
 interface AddCalendarEventDialogProps {
   open: boolean;
@@ -66,6 +67,7 @@ export const AddCalendarEventDialog: React.FC<AddCalendarEventDialogProps> = ({
         .from('clients')
         .select('id, first_name, last_name')
         .eq('status', 'active')
+        .or(NOT_REFERRAL_FILTER)
         .order('first_name', { ascending: true });
 
       setClients(data || []);
