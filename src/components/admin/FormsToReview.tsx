@@ -2,8 +2,9 @@
 // on the Admin dashboard. Open takes the admin straight into the form to read
 // and correct it; saving it there, or selecting Reviewed, takes it off the
 // list. A form completed again after its review comes back.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
+import { useLocation } from 'react-router-dom';
 import { Check, FileText } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -13,10 +14,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TemplateFillDialog } from '@/components/forms/TemplateFillDialog';
 import { UhcMoveInDialog, type UhcExistingForm } from '@/components/forms/UhcMoveInDialog';
 import type { FormRow } from '@/components/forms/FormsHub';
+import {
+  FORMS_REVIEW_CHANGED,
+  HSP,
+  INTAKE,
+  REVIEW_SOURCES,
+  REVIEWED_TYPES,
+  formReviews,
+  reviewSince,
+  withoutReviewed,
+} from '@/lib/formsToReview';
 
-const INTAKE = 'Client Intake';
-const HSP = 'Housing Stabilization Plan (HSP)';
-const DAYS = 30;
 const PAGE = 5;
 
 /** Admins review the Client Intake and the HSP only, in one list. */
@@ -40,9 +48,6 @@ interface Submitted {
   clients: { first_name: string; last_name: string } | null;
 }
 
-// Newer than the generated types.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const reviews = () => (supabase.from as any)('form_reviews');
 
 export const FormsToReview: React.FC<{
   onOpenClient: (clientId: string) => void;
@@ -56,18 +61,19 @@ export const FormsToReview: React.FC<{
   const [page, setPage] = useState(0);
   const [opening, setOpening] = useState<Submitted | null>(null);
   const [signerName, setSignerName] = useState('Admin');
+  const location = useLocation();
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    const since = new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000).toISOString();
     const { data, error } = await supabase
       .from('client_forms')
       .select(
         'id, client_id, employee_id, form_type, title, file_path, original_file_path, status, signature_name, signed_at, approved_at, review_note, created_at, form_data, source, clients(first_name, last_name)',
       )
       .in('status', ['submitted', 'approved'])
-      .in('source', ['created_in_app', 'manual_upload'])
-      .in('form_type', [INTAKE, HSP])
-      .gte('signed_at', since)
+      .in('source', REVIEW_SOURCES)
+      .in('form_type', REVIEWED_TYPES)
+      .gte('signed_at', reviewSince())
       .order('signed_at', { ascending: false });
     if (error) {
       toast({ title: 'Could not load forms to review', description: error.message, variant: 'destructive' });
@@ -75,17 +81,7 @@ export const FormsToReview: React.FC<{
       return;
     }
     const forms = (data ?? []) as unknown as Submitted[];
-    const ids = forms.map((f) => f.id);
-    const reviewed = new Map<string, string>();
-    for (let i = 0; i < ids.length; i += 200) {
-      const { data: r } = await reviews().select('client_form_id, reviewed_at').in('client_form_id', ids.slice(i, i + 200));
-      for (const x of (r ?? []) as { client_form_id: string; reviewed_at: string }[]) reviewed.set(x.client_form_id, x.reviewed_at);
-    }
-    // Reviewed, unless it was completed again since.
-    setRows(forms.filter((f) => {
-      const at = reviewed.get(f.id);
-      return !at || (!!f.signed_at && f.signed_at > at);
-    }));
+    setRows(await withoutReviewed(forms));
 
     const people = [...new Set(forms.map((f) => f.employee_id))];
     if (people.length) {
@@ -125,9 +121,16 @@ export const FormsToReview: React.FC<{
     });
   }, [rows, onCount]);
 
+  // Review now on the sign-in popup lands here: bring the list into view
+  // once it has loaded.
+  const askedForList = (location.state as { section?: string } | null)?.section === 'forms';
+  useEffect(() => {
+    if (askedForList && rows) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [askedForList, rows]);
+
   const markReviewed = async (ids: string[]) => {
     if (!ids.length) return;
-    const { error } = await reviews().upsert(
+    const { error } = await formReviews().upsert(
       ids.map((id) => ({ client_form_id: id, reviewed_by: profileId, reviewed_at: new Date().toISOString() })),
       { onConflict: 'client_form_id' },
     );
@@ -136,12 +139,13 @@ export const FormsToReview: React.FC<{
       return;
     }
     setRows((r) => (r ?? []).filter((f) => !ids.includes(f.id)));
+    window.dispatchEvent(new Event(FORMS_REVIEW_CHANGED));
   };
 
   const pageRows = shown.slice(page * PAGE, page * PAGE + PAGE);
 
   return (
-    <Card className="h-full">
+    <Card ref={cardRef} className="h-full scroll-mt-4">
       <CardHeader className="space-y-3 pb-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-lg">Forms to review{rows && rows.length > 0 ? ` (${rows.length})` : ''}</CardTitle>
