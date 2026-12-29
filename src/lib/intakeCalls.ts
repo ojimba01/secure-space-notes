@@ -206,6 +206,8 @@ export interface IntakeListRow {
   calls: IntakeCall[];
   /** The call was answered and the intake started, not yet completed. */
   intakeStarted: boolean;
+  /** Still a referral (intake_call_status 'awaiting'): not moved to Clients yet. */
+  referral: boolean;
   /** When the Client Intake was completed. */
   doneAt: string | null;
   /** The four package forms, in order. */
@@ -314,6 +316,7 @@ export async function loadIntakeList(): Promise<IntakeListRow[]> {
       status,
       calls: unanswered,
       intakeStarted: !doneAt && c.intake_call_status === 'reached',
+      referral: c.intake_call_status === 'awaiting',
       doneAt,
       forms: packageForms,
     });

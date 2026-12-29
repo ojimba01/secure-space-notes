@@ -71,7 +71,7 @@ test('a referral moves to Clients only once the case manager says the member ans
   const src = readFileSync('src/components/intakeCalls/IntakeCallsPage.tsx', 'utf8');
   // Start intake on a referral does not mark the member reached.
   const start = src.slice(src.indexOf('const start = async'), src.indexOf('const intakeClosed'));
-  assert.match(start, /setAnswerCheck\(r\)/);
+  assert.match(start, /answerCheck\.current = r/);
   assert.doesNotMatch(start, /markIntakeCallReached/);
   assert.match(src, /Answered, move to Clients/);
   assert.match(src, /No answer, keep in Referrals/);
@@ -98,4 +98,18 @@ test('the tracker counts referrals by case manager', () => {
   assert.equal(s.total.referrals, 3);
   assert.equal(s.total.closed, 1);
   assert.equal(s.oldestDays, 9);
+});
+
+test('a completed intake asks to confirm the move, and stays in Referrals on No', () => {
+  const src = readFileSync('src/components/intakeCalls/IntakeCallsPage.tsx', 'utf8');
+  assert.match(src, /saved === 'completed' && answerCheck\.current\) \{\s*\/\/[^\n]*\n\s*setConfirmMove/);
+  assert.match(src, /No, keep in Referrals/);
+  assert.match(src, /Yes, move to Clients/);
+  // Referrals are every awaiting row, completed intakes included.
+  assert.match(src, /const isReferralRow = \(r: IntakeListRow\) => r\.referral;/);
+});
+
+test('admins can reopen a closed referral, and a client can go back to Referrals', () => {
+  assert.match(readFileSync('src/components/intakeCalls/IntakeCallsPage.tsx', 'utf8'), /reopenReferral\(c\.id\)/);
+  assert.match(readFileSync('src/components/ClientDetails.tsx', 'utf8'), /Move to Referrals/);
 });

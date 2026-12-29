@@ -4,7 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft, FileUp, Edit, UserCog, MoreHorizontal, FileText, Archive, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowLeft, FileUp, Edit, UserCog, MoreHorizontal, FileText, Archive, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { StatusPill, statusWord } from '@/components/StatusPill';
 import { formatDay } from '@/lib/dates';
@@ -28,6 +28,8 @@ import { VisitButton } from '@/components/visits/VisitControls';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
 import { ComplianceCard } from '@/components/ComplianceCard';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { useEffectiveProfileId } from '@/hooks/useEffectiveProfileId';
+import { moveBackToReferrals } from '@/lib/referralActions';
 import { ClientBillingTab } from '@/components/billing/ClientBillingTab';
 import { ClientFormsDocuments } from '@/components/forms/ClientFormsDocuments';
 import { DocumentIntakeDialog } from '@/components/DocumentIntakeDialog';
@@ -117,6 +119,28 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const { isAdmin, loading: adminLoading } = useIsAdmin();
+  /** Answered was chosen by mistake: back to Referrals. */
+  const [backToReferrals, setBackToReferrals] = useState(false);
+  const [movingBack, setMovingBack] = useState(false);
+  const myProfileId = useEffectiveProfileId();
+  const canMoveBack =
+    (client as { intake_call_status?: string | null }).intake_call_status === 'reached' &&
+    client.status === 'active' &&
+    (isAdmin || (!!myProfileId && client.assigned_employee_id === myProfileId));
+  const moveBack = async () => {
+    setMovingBack(true);
+    try {
+      await moveBackToReferrals(client.id);
+      toast({ title: `${client.first_name} ${client.last_name} moved to Referrals` });
+      setBackToReferrals(false);
+      await onUpdate();
+      onBack();
+    } catch (e) {
+      toast({ title: 'Could not move the client', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    } finally {
+      setMovingBack(false);
+    }
+  };
   const { isViewingAs } = useViewAs();
   const [caseManagerName, setCaseManagerName] = useState<string | null>(null);
 
@@ -287,6 +311,12 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
                   <FileText className="mr-2 h-4 w-4" />
                   HMIS
                 </DropdownMenuItem>
+                {canMoveBack && (
+                  <DropdownMenuItem onSelect={() => setBackToReferrals(true)}>
+                    <Undo2 className="mr-2 h-4 w-4" />
+                    Move to Referrals
+                  </DropdownMenuItem>
+                )}
                 {client.workflow_stage !== 'closed' && (
                   <DropdownMenuItem onSelect={() => setCloseDialogOpen(true)} className="text-destructive focus:text-destructive">
                     <Archive className="mr-2 h-4 w-4" />
@@ -533,6 +563,20 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, on
         currentEmployeeId={client.assigned_employee_id}
         onReassigned={onUpdate}
       />
+
+      <AlertDialog open={backToReferrals} onOpenChange={setBackToReferrals}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Move {client.first_name} {client.last_name} to Referrals?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void moveBack()} disabled={movingBack}>
+              Move to Referrals
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>

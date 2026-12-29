@@ -212,7 +212,8 @@ interface TemplateFillDialogProps {
   /** The authorization/package this form belongs to, when known. */
   authorizationId?: string | null;
   onClose: () => void;
-  onSubmitted: () => void;
+  /** After a save; says whether the form was completed or kept as a draft. */
+  onSubmitted: (saved?: 'draft' | 'completed') => void;
   /** Open on the Changes view: a supervisor's changes and comments (from the Inbox). */
   initialView?: 'changes';
 }
@@ -878,7 +879,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
       // Only one popup shows at a time: what did not save is shown last.
       afterSave.forEach((report) => report());
       finishTask(asDraft ? 'draft' : 'completed');
-      onSubmitted();
+      onSubmitted(asDraft ? 'draft' : 'completed');
       onClose();
     }
   };
@@ -1277,7 +1278,7 @@ export const TemplateFillDialog: React.FC<TemplateFillDialogProps> = ({
     }
     if (!existing && savedIdRef.current) {
       finishTask('draft');
-      onSubmitted();
+      onSubmitted('draft');
     } else if (existing && autosavedRef.current) {
       onSubmitted();
     }

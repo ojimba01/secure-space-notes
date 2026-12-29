@@ -176,6 +176,8 @@ export function seed(): Tables {
     { client: 'c-rv1', type: 'Client Intake', status: 'submitted', d: -2, by: 'p-staff', src: 'created_in_app' },
     { client: 'c-rv1', type: 'Initial Assessment (IAT)', status: 'submitted', d: -1, by: 'p-staff', src: 'created_in_app' },
     { client: 'c-rv1', type: 'Level of Need (LON)', status: 'draft', d: 0, by: 'p-staff', src: 'created_in_app' },
+    // A referral whose intake was completed but who was kept in Referrals.
+    { client: 'c-aw6', type: 'Client Intake', status: 'submitted', d: -1, by: 'p-staff', src: 'created_in_app' },
   ].map((f, i) => ({
     id: `f-${i}`, client_id: f.client, employee_id: f.by, form_type: f.type, title: f.title ?? f.type, status: f.status,
     file_path: `forms/${f.client}/f-${i}/form.pdf`, original_file_path: null, external_status: f.ext ?? 'not_sent',
@@ -194,12 +196,17 @@ export function seed(): Tables {
     // with a follow-up date next week.
     { id: 'c-aw3', first_name: 'Lena', last_name: 'Ortiz', phone: '(609) 555-0122', created_at: at(-6, 9), assigned_employee_id: null },
     { id: 'c-aw4', first_name: 'Kofi', last_name: 'Mensah', phone: '(609) 555-0175', created_at: at(-5, 9) },
+    // Referrals: one closed without becoming a client, one with a completed
+    // intake kept in Referrals.
+    { id: 'c-aw5', first_name: 'Imani', last_name: 'Cole', phone: '(609) 555-0164', created_at: at(-20, 9), status: 'closed', workflow_stage: 'closed', closed_date: day(-3), reason_closed: 'Could not reach' },
+    { id: 'c-aw6', first_name: 'Rafael', last_name: 'Duarte', phone: '(609) 555-0158', created_at: at(-2, 9) },
   ].map((c) => ({
     assigned_employee_id: 'p-staff',
     ...c, email: null, address: null, member_id: null, medicaid_id: null, insurance: null, county: null,
     status: 'active', workflow_stage: 'referred', approval_status: null,
     level_of_need: null, intake_status: 'not_started', intake_date: null, date_of_birth: null, deleted_at: null,
     updated_at: c.created_at, intake_call_status: 'awaiting',
+    ...c,
   }));
   clients.push(...(awaiting as never[]));
   // Reached, with their intake completed: their package is ready for review.

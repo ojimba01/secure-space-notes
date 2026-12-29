@@ -9,11 +9,11 @@
 // a wrong answer (the staff member is notified), and mark it reviewed.
 // Built on the intake call tracking (src/lib/intakeCalls.ts): the same call
 // log and statuses the Clients page and the client record use.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CloseCaseDialog } from '@/components/CloseCaseDialog';
-import { Archive, BellRing, Check, Pencil, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
+import { Archive, BellRing, Check, Pencil, RotateCcw, ChevronLeft, ChevronRight, FileText, FileUp, History, MoreHorizontal, MessageSquare, PhoneCall, PhoneMissed, Plus, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -59,6 +59,7 @@ import {
 import { ReportCallDialog, type ReportCallFor } from './ReportCallDialog';
 import { loadCallReminders, remindState, sendCallReminder, type CallReminder } from '@/lib/callReminders';
 import { MemberIdTakenNotice } from '@/components/MemberIdTakenNotice';
+import { loadClosedReferrals, reopenReferral, type ClosedReferral } from '@/lib/referralActions';
 
 export const STATUS_CLASS: Record<IntakeStatus, string> = {
   not_called: 'border-transparent bg-danger/10 text-danger hover:bg-danger/10',
@@ -72,7 +73,7 @@ const ROW_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_180px_200px_312px]';
 /** Admins' rows have room for Remind beside No answer and Start intake. */
 const ADMIN_ROW_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_180px_200px_412px]';
 
-type Filter = IntakeStatus | 'calls' | 'no_answer' | 'started';
+type Filter = IntakeStatus | 'calls' | 'no_answer' | 'started' | 'closed';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'calls', label: 'Calls to make' },
   { id: 'not_called', label: INTAKE_STATUS_SHORT.not_called },
@@ -99,8 +100,12 @@ const REFERRAL_FILTERS: { id: Filter; label: string }[] = [
   { id: 'not_called', label: 'Needs first call' },
   { id: 'no_answer', label: 'No answer' },
 ];
-/** Still a referral: not reached yet, so no intake started or done. */
-const isReferralRow = (r: IntakeListRow) => !r.intakeStarted && (r.status === 'not_called' || r.status === 'waiting');
+/** Admins also see the referrals closed without becoming clients, to reopen one. */
+const CLOSED_FILTER: { id: Filter; label: string } = { id: 'closed', label: 'Closed' };
+/** Still a referral: not moved to Clients yet, whatever its forms say. */
+const isReferralRow = (r: IntakeListRow) => r.referral;
+/** A referral whose Client Intake is completed but who was kept in Referrals. */
+const INTAKE_DONE_FILTER: { id: Filter; label: string } = { id: 'review', label: 'Intake completed' };
 /** Rows a page inside the admin dashboard. */
 const EMBEDDED_PAGE = 5;
 const inFilter = (r: IntakeListRow, f: Filter) =>
@@ -171,8 +176,14 @@ export const IntakeCallsPage: React.FC<{
    * Referrals: the intake form was opened for this person. When it closes the
    * case manager says whether the member answered, before anything moves.
    */
-  const [answerCheck, setAnswerCheck] = useState<IntakeListRow | null>(null);
+  // A ref: the form calls onSubmitted and then onClose in the same moment.
+  const answerCheck = useRef<IntakeListRow | null>(null);
   const [askAnswered, setAskAnswered] = useState<IntakeListRow | null>(null);
+  /** The Client Intake was completed: confirm the move to Clients. */
+  const [confirmMove, setConfirmMove] = useState<IntakeListRow | null>(null);
+  /** Referrals closed without becoming clients (admins, Referrals page). */
+  const [closedRows, setClosedRows] = useState<ClosedReferral[] | null>(null);
+  const [reopening, setReopening] = useState<string | null>(null);
   /** A staff member picked in a row's dropdown, not sent yet. */
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [signerName, setSignerName] = useState('');
@@ -191,13 +202,29 @@ export const IntakeCallsPage: React.FC<{
     if (referrals && adminLoading) return;
     void loadIntakeList()
       // Referrals: case managers see only the referrals assigned to them.
-      .then((list) => setRows(referrals ? list.filter((r) => isReferralRow(r) && (isAdmin || r.managerId === profileId)) : list))
+      .then((list) =>
+        setRows(
+          referrals
+            ? list
+                .filter((r) => isReferralRow(r) && (isAdmin || r.managerId === profileId))
+                // One list for completed intakes still in Referrals, reviewed or not.
+                .map((r) => (r.status === 'reviewed' ? { ...r, status: 'review' as const } : r))
+            : list,
+        ),
+      )
       .catch((e) => {
         setRows([]);
         toast({ title: referrals ? 'Could not load referrals' : 'Could not load intake calls', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
       });
   }, [toast, referrals, adminLoading, isAdmin, profileId]);
   useEffect(load, [load]);
+  const loadClosed = useCallback(() => {
+    if (!referrals || !isAdmin) return;
+    void loadClosedReferrals()
+      .then(setClosedRows)
+      .catch(() => setClosedRows([]));
+  }, [referrals, isAdmin]);
+  useEffect(loadClosed, [loadClosed]);
   useEffect(() => {
     if (!isAdmin || !rows) return;
     const ids = rows.filter(awaitingAnother).map((r) => r.clientId);
@@ -218,7 +245,7 @@ export const IntakeCallsPage: React.FC<{
   }, [profileId]);
 
   const staffName = useMemo(() => new Map(staff.map((s) => [s.id, s.name])), [staff]);
-  const count = (f: Filter) => (rows ?? []).filter((r) => inFilter(r, f)).length;
+  const count = (f: Filter) => (f === 'closed' ? closedRows?.length ?? 0 : (rows ?? []).filter((r) => inFilter(r, f)).length);
   // Waiting for another call: overdue first, then due today, not scheduled,
   // and scheduled by date. Other lists keep their order.
   const followUpRank = (r: IntakeListRow) =>
@@ -238,7 +265,16 @@ export const IntakeCallsPage: React.FC<{
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   const pageNow = Math.min(page, pages - 1);
   const shown = matching.slice(pageNow * pageSize, (pageNow + 1) * pageSize);
-  const filters = referrals ? REFERRAL_FILTERS : isAdmin ? ADMIN_FILTERS : FILTERS;
+  const filters = referrals
+    ? [
+        ...REFERRAL_FILTERS,
+        // Shown only while someone is in it.
+        ...((rows ?? []).some((r) => r.status === 'review') ? [INTAKE_DONE_FILTER] : []),
+        ...(isAdmin ? [CLOSED_FILTER] : []),
+      ]
+    : isAdmin
+      ? ADMIN_FILTERS
+      : FILTERS;
   const noAnswerByStaff = useMemo(() => {
     const by = new Map<string, { id: string; name: string; clients: number; calls: number }>();
     for (const r of rows ?? []) {
@@ -267,7 +303,7 @@ export const IntakeCallsPage: React.FC<{
       // A referral stays a referral until the case manager says the member
       // answered, which is asked when the intake form closes. The same on the
       // Referrals page and in the Admin Dashboard's list.
-      setAnswerCheck(r);
+      answerCheck.current = r;
       openIntake(r);
     } catch (e) {
       toast({ title: 'Could not start the intake', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
@@ -276,9 +312,33 @@ export const IntakeCallsPage: React.FC<{
 
   /** The intake form closed: ask about a referral, otherwise just refresh. */
   const intakeClosed = () => {
-    if (answerCheck) {
-      setAskAnswered(answerCheck);
-      setAnswerCheck(null);
+    if (answerCheck.current) {
+      setAskAnswered(answerCheck.current);
+      answerCheck.current = null;
+    }
+    load();
+  };
+
+  const reopen = async (c: ClosedReferral) => {
+    setReopening(c.id);
+    try {
+      await reopenReferral(c.id);
+      toast({ title: `${c.name} reopened` });
+      loadClosed();
+      load();
+    } catch (e) {
+      toast({ title: 'Could not reopen the referral', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    } finally {
+      setReopening(null);
+    }
+  };
+
+  /** The intake form was saved: a completed Client Intake means the member answered. */
+  const intakeSaved = (saved?: 'draft' | 'completed') => {
+    if (saved === 'completed' && answerCheck.current) {
+      // Completed: confirm the move instead of asking whether they answered.
+      setConfirmMove(answerCheck.current);
+      answerCheck.current = null;
     }
     load();
   };
@@ -289,6 +349,9 @@ export const IntakeCallsPage: React.FC<{
       await markIntakeCallReached(r.clientId, profileId);
       toast({ title: `${r.name} moved to Clients` });
       setAskAnswered(null);
+      setConfirmMove(null);
+      // The Intake completed tab goes once it is empty.
+      if (referrals && active === 'review') setFilter(null);
       load();
     } catch (e) {
       toast({ title: 'Could not move the referral', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
@@ -383,7 +446,43 @@ export const IntakeCallsPage: React.FC<{
         ))}
       </div>
 
-      {rows === null ? (
+      {active === 'closed' ? (
+        !closedRows ? (
+          <p className="p-6 text-sm text-muted-foreground">Loading.</p>
+        ) : closedRows.length === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">No closed referrals.</p>
+        ) : (
+          <div data-intake-list="closed">
+            <div className={`hidden border-b border-border bg-muted/50 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:gap-4 ${ADMIN_ROW_COLUMNS}`}>
+              <span>Referral</span>
+              <span>Closed</span>
+              <span>Case manager</span>
+              <span className="text-right">Actions</span>
+            </div>
+            <div className="divide-y divide-border/70">
+              {closedRows.map((c) => (
+                <div key={c.id} className={`grid gap-3 px-5 py-3.5 md:items-center md:gap-4 ${ADMIN_ROW_COLUMNS}`}>
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold text-foreground" title={c.name}>{c.name}</p>
+                    {c.phone && <p className="text-sm text-muted-foreground">{c.phone}</p>}
+                  </div>
+                  <div className="min-w-0 text-sm">
+                    <p>{c.closedDate ? format(new Date(`${c.closedDate.slice(0, 10)}T12:00:00`), 'MM/dd/yyyy') : 'Closed'}</p>
+                    {c.reason && <p className="truncate text-xs text-muted-foreground" title={c.reason}>{c.reason}</p>}
+                  </div>
+                  <span className="text-sm text-muted-foreground">{(c.managerId && staffName.get(c.managerId)) || 'Unassigned'}</span>
+                  <div className="flex md:justify-end">
+                    <Button size="sm" variant="outline" disabled={reopening === c.id} onClick={() => void reopen(c)}>
+                      <RotateCcw className="mr-1.5 h-4 w-4" />
+                      Reopen
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      ) : rows === null ? (
         <p className="text-sm text-muted-foreground">Loading.</p>
       ) : shown.length === 0 ? (
         <p className="p-6 text-center text-sm text-muted-foreground">
@@ -599,6 +698,12 @@ export const IntakeCallsPage: React.FC<{
                         Open intake
                       </Button>
                     )}
+                    {referrals && r.referral && inReview && (
+                      <Button size="sm" onClick={() => setConfirmMove(r)}>
+                        <Check className="mr-1.5 h-4 w-4" />
+                        Move to Clients
+                      </Button>
+                    )}
                     {isAdmin && r.status === 'review' && toReview.length > 0 && (
                       <Button size="sm" onClick={() => void review(toReview)}>
                         <Check className="mr-1.5 h-4 w-4" />
@@ -632,6 +737,22 @@ export const IntakeCallsPage: React.FC<{
       </div>
 
       <ReportCallDialog target={reportFor} onClose={() => setReportFor(null)} onSaved={load} />
+      <Dialog open={!!confirmMove} onOpenChange={(o) => !o && setConfirmMove(null)}>
+        <DialogContent className="max-w-xl" data-confirm-move>
+          <DialogHeader>
+            <DialogTitle>Did {confirmMove?.name} answer?</DialogTitle>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button variant="outline" onClick={() => setConfirmMove(null)}>
+              No, keep in Referrals
+            </Button>
+            <Button onClick={() => confirmMove && void answered(confirmMove)}>
+              <Check className="mr-1.5 h-4 w-4" />
+              Yes, move to Clients
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!askAnswered} onOpenChange={(o) => !o && setAskAnswered(null)}>
         <DialogContent className="max-w-xl" data-answer-check>
           <DialogHeader>
@@ -666,6 +787,7 @@ export const IntakeCallsPage: React.FC<{
         onClosed={() => {
           setClosing(null);
           void load();
+          loadClosed();
         }}
       />
       {adding && (
@@ -688,7 +810,7 @@ export const IntakeCallsPage: React.FC<{
             setIntakeFor(null);
             intakeClosed();
           }}
-          onSubmitted={load}
+          onSubmitted={intakeSaved}
         />
       )}
       {opening?.row && profileId && (
@@ -700,10 +822,10 @@ export const IntakeCallsPage: React.FC<{
             setOpening(null);
             intakeClosed();
           }}
-          onSubmitted={() => {
+          onSubmitted={(saved) => {
             // An admin who saves a form after reading it through has reviewed it.
             if (isAdmin && opening.state === 'completed') void review([opening]);
-            else load();
+            else intakeSaved(saved);
           }}
         />
       )}
