@@ -215,3 +215,9 @@ test('error bodies become plain sentences', () => {
   assert.deepEqual(m.errorMessages({ userMessage: 'Required field is missing', developerMessage: 'x' }), ['Required field is missing']);
   assert.deepEqual(m.errorMessages(null), []);
 });
+
+test('agency state is sent as a two-letter code', () => {
+  assert.equal(m.stateCode('New Jersey'), 'NJ');
+  assert.equal(m.stateCode('nj'), 'NJ');
+  assert.equal(m.stateCode('Jersey'), '');
+});

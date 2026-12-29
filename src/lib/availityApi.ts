@@ -65,6 +65,14 @@ export function dottedDiagnosis(code: string): string {
 const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '');
 const clean = (s: string | null | undefined) => (s ?? '').trim();
 
+const STATE_CODE: Record<string, string> = { 'alabama': 'AL', 'alaska': 'AK', 'arizona': 'AZ', 'arkansas': 'AR', 'california': 'CA', 'colorado': 'CO', 'connecticut': 'CT', 'delaware': 'DE', 'district of columbia': 'DC', 'florida': 'FL', 'georgia': 'GA', 'hawaii': 'HI', 'idaho': 'ID', 'illinois': 'IL', 'indiana': 'IN', 'iowa': 'IA', 'kansas': 'KS', 'kentucky': 'KY', 'louisiana': 'LA', 'maine': 'ME', 'maryland': 'MD', 'massachusetts': 'MA', 'michigan': 'MI', 'minnesota': 'MN', 'mississippi': 'MS', 'missouri': 'MO', 'montana': 'MT', 'nebraska': 'NE', 'nevada': 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', 'ohio': 'OH', 'oklahoma': 'OK', 'oregon': 'OR', 'pennsylvania': 'PA', 'puerto rico': 'PR', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', 'tennessee': 'TN', 'texas': 'TX', 'utah': 'UT', 'vermont': 'VT', 'virginia': 'VA', 'washington': 'WA', 'west virginia': 'WV', 'wisconsin': 'WI', 'wyoming': 'WY' };
+/** "New Jersey" or "nj" → "NJ"; anything else that is not two letters → "". */
+export function stateCode(s: string | null | undefined): string {
+  const t = (s ?? '').trim();
+  if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+  return STATE_CODE[t.toLowerCase().replace(/\s+/g, ' ')] ?? '';
+}
+
 /** The payer ID Availity's API uses for a client's MCO, from the agency settings. */
 export function payerIdFor(settings: AvailityProviderSettings, mco: string | null | undefined): string {
   const key = clean(mco);
@@ -137,7 +145,7 @@ export function coverageRequest(input: {
   };
   if (ein.length === 9) body.providerTaxIdentifier = ein;
   if (clean(settings.city)) body.providerCity = clean(settings.city);
-  if (clean(settings.state)) body.providerState = clean(settings.state).toUpperCase();
+  if (stateCode(settings.state)) body.providerState = stateCode(settings.state);
   if (digits(settings.zip)) body.providerZipCode = digits(settings.zip);
   if (gender) body.patientGender = gender;
   return { body, missing };
@@ -266,6 +274,7 @@ export function claimRequest(input: {
     ['state', 'Agency state'],
   ] as const) if (!clean(settings[k])) missing.push(label);
   if (!digits(settings.zip)) missing.push('Agency ZIP code');
+  if (clean(settings.state) && !stateCode(settings.state)) missing.push('Agency state as a two-letter code');
   if (!clean(client.member_id)) missing.push('Member ID');
   if (!client.date_of_birth) missing.push('Date of birth');
   if (!gender) missing.push('Gender');
@@ -313,7 +322,7 @@ export function claimRequest(input: {
         taxIdentifier: { ein },
         addressLine1: clean(settings.addressLine1),
         city: clean(settings.city),
-        stateCode: clean(settings.state).toUpperCase(),
+        stateCode: stateCode(settings.state),
         zipCode: digits(settings.zip),
         countryCode: 'US',
       },
