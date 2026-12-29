@@ -26,3 +26,9 @@ verify_jwt = false
 # function before Availity goes live.
 [functions.availity-sandbox-check]
 verify_jwt = false
+
+# One-time sign-in check of Availity's file mailbox
+# (supabase/functions/availity-mailbox-check). Delete this entry with the
+# function once the check has run.
+[functions.availity-mailbox-check]
+verify_jwt = false

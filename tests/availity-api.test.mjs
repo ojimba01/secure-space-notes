@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 
 const bundle = await build({
   stdin: {
-    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match'; export * from './src/lib/claimFile837'; export * from './src/lib/mcoRoutes';`,
+    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match'; export * from './src/lib/claimFile837'; export * from './src/lib/mcoRoutes'; export * from './supabase/functions/_shared/mailbox'; export { replyFileKind, canSend } from './src/lib/availityMailbox';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -269,4 +269,33 @@ test('837P claim file: envelope, one claim, counts that match', () => {
   assert.deepEqual(get('REF', 'G1'), ['REF', 'G1', 'UM85730060']);
   assert.equal(get('DMG')[2], '19800203');
   assert.ok(!/[^\x20-\x7E\n]/.test(file.text), 'plain ASCII only');
+});
+
+test('Availity mailbox: off unless set, read only sends nothing, file flag must match the mailbox', () => {
+  const env = (o) => (k) => o[k];
+  assert.equal(m.mailboxConfig(env({})).mode, 'off');
+  assert.match(m.mailboxProblem(m.mailboxConfig(env({}))), /turned off/);
+  const read = m.mailboxConfig(env({ AVAILITY_MAILBOX: 'read', AVAILITY_SFTP_USER: 'u', AVAILITY_SFTP_PASSWORD: 'p' }));
+  assert.equal(read.host, 'ftp.availity.com');
+  assert.equal(read.port, 9922);
+  assert.equal(m.mailboxProblem(read), null);
+  assert.equal(m.mailboxConfig(env({ AVAILITY_MAILBOX: 'test' })).host, 'qa-ftp.availity.com');
+  assert.match(m.mailboxProblem(m.mailboxConfig(env({ AVAILITY_MAILBOX: 'live' }))), /login/);
+
+  const { body } = m.claimRequest({ client: { ...client, insurance: 'Horizon' }, settings: { ...settings, payerIdsApi: {} }, gender: 'Female', relationship: 'Self', selected, diagnosisCode: 'Z5900' });
+  const make = (usage) => m.claimFile837({ claim: body, payerName: 'HORIZON NEW JERSEY HEALTH', subscriberAddress: m.parseAddress('12 Elm Street, Trenton, NJ 08608'), usage });
+  const prod = make('P'), testFile = make('T');
+  assert.equal(m.claimFileProblem(prod.fileName, prod.text, 'live'), null);
+  assert.equal(m.claimFileProblem(testFile.fileName, testFile.text, 'test'), null);
+  assert.match(m.claimFileProblem(testFile.fileName, testFile.text, 'live'), /test file/);
+  assert.match(m.claimFileProblem(prod.fileName, prod.text, 'test'), /test files/);
+  assert.match(m.claimFileProblem(prod.fileName, prod.text, 'read'), /turned off/);
+  assert.match(m.claimFileProblem('../x.txt', prod.text, 'live'), /file name/);
+  assert.match(m.claimFileProblem(prod.fileName, 'hello', 'live'), /Not a claim file/);
+  assert.equal(m.safeFileName('a/b'), null);
+
+  assert.equal(m.canSend({ mode: 'read', ready: true, problem: null }), false);
+  assert.equal(m.canSend({ mode: 'live', ready: true, problem: null }), true);
+  assert.equal(m.replyFileKind('ABC_20261229.EBT'), 'Batch report');
+  assert.equal(m.replyFileKind('x.txt', 'ISA*00*...~ST*835*0001~'), 'Payment (835)');
 });

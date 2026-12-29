@@ -5,8 +5,11 @@
 //    Wellpoint are checked here through Availity's API; Aetna on the Availity
 //    portal and UnitedHealthcare on its own portal, then marked as checked.
 // 2. Claim: no MCO takes claims through the API, so the website makes the
-//    837P file (src/lib/claimFile837.ts) for upload to Availity's batch
-//    mailbox. Marking it uploaded sets the billing period to Submitted.
+//    837P file (src/lib/claimFile837.ts) for Availity's file mailbox. With
+//    the mailbox connected (src/lib/availityMailbox.ts) Send claim puts it
+//    there and sets the billing period to Submitted. Without it, or as a
+//    fallback, the file is downloaded and uploaded in Availity by hand, then
+//    Mark as billed (the panel's) sets the billing period to Submitted.
 // 3. Claim status: Horizon, Wellpoint and Aetna here; UnitedHealthcare on its
 //    own portal.
 import { useEffect, useState } from 'react';
@@ -28,6 +31,7 @@ import {
 } from '@/lib/availityApi';
 import { claimFile837, parseAddress } from '@/lib/claimFile837';
 import { PORTAL, routeFor } from '@/lib/mcoRoutes';
+import { canSend, mailboxStatus, sendClaimFile, type MailboxStatus } from '@/lib/availityMailbox';
 import { TEST_SCENARIOS, availityMode, callAvaility, untilReady, type AvailityAction } from '@/lib/availityClient';
 
 interface Props {
@@ -40,6 +44,9 @@ interface Props {
   diagnosisCode: string;
   updateCycle: (id: string, patch: Partial<BillingCycle>) => Promise<void>;
   onBilled?: () => void;
+  /** The panel's Mark as billed: saves Submitted, today and the claim number. */
+  markBilled?: () => Promise<void> | void;
+  marking?: boolean;
 }
 
 const usd = (n: number | null) => (n === null ? '--' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
@@ -78,11 +85,14 @@ export function AvailitySend(props: Props) {
   const [checkedOutside, setCheckedOutside] = useState<string | null>(null);
   const [status, setStatus] = useState<{ items: ClaimStatusItem[]; messages: string[]; pending: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [mailbox, setMailbox] = useState<MailboxStatus | null>(null);
   const [scenario, setScenario] = useState<Record<string, string>>({
     coverageSubmit: '200_success', statusResult: '200_success',
   });
 
   useEffect(() => { availityMode().then(setMode); }, []);
+  useEffect(() => { if (page === 'claim') mailboxStatus().then(setMailbox); }, [page]);
+  const sendable = canSend(mailbox);
   useEffect(() => { setCoverage(null); setFileMade(null); setStatus(null); setMissing([]); setCheckedOutside(null); }, [client.member_id, selected?.cycle.id, page]);
 
   const route = routeFor(client.insurance);
@@ -120,32 +130,48 @@ export function AvailitySend(props: Props) {
     return out;
   };
 
-  const makeFile = () => {
-    if (!selected) return;
+  /** The claim file, or null with the missing list shown. */
+  const buildFile = () => {
+    if (!selected) return null;
     const need = fileMissing();
     setMissing(need);
-    if (need.length || !built?.body || !route || !address) return;
-    const file = claimFile837({ claim: built.body, payerName: route.payerName, subscriberAddress: address });
+    if (need.length || !built?.body || !route || !address) return null;
+    const file = claimFile837({
+      claim: built.body, payerName: route.payerName, subscriberAddress: address,
+      usage: mailbox?.mode === 'test' ? 'T' : 'P',
+    });
+    return { file, control: built.body.claim.claimInformation.controlNumber };
+  };
+
+  const sendClaim = async () => {
+    setConfirming(false);
+    const made = buildFile();
+    if (!made) return;
+    setBusy(true);
+    try {
+      await sendClaimFile(made.file.fileName, made.file.text);
+      setFileMade({ fileName: made.file.fileName, control: made.control });
+      // In the test mailbox no payer gets the claim, so the period stays as it is.
+      if (mailbox?.mode === 'live') {
+        toast.success('Claim sent to Availity');
+        await props.markBilled?.();
+      } else {
+        toast.success('Test claim sent to the Availity test mailbox');
+      }
+    } catch (err) {
+      toast.error('The claim was not sent', { description: err instanceof Error ? err.message : String(err) });
+    } finally { setBusy(false); }
+  };
+
+  const makeFile = () => {
+    const made = buildFile();
+    if (!made) return;
+    const { file } = made;
     const url = URL.createObjectURL(new Blob([file.text], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url; a.download = file.fileName; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setFileMade({ fileName: file.fileName, control: built.body.claim.claimInformation.controlNumber });
-  };
-
-  const markUploaded = async () => {
-    setConfirming(false);
-    if (!selected || !fileMade) return;
-    setBusy(true);
-    try {
-      await props.updateCycle(selected.cycle.id, {
-        billing_status: 'Submitted',
-        submitted_date: todayAgency(),
-        claim_number: selected.cycle.claim_number || fileMade.control || patientControlNumber(client) || null,
-      });
-      toast.success('Billing period marked as submitted');
-      props.onBilled?.();
-    } catch (err) { fail(err); } finally { setBusy(false); }
+    setFileMade({ fileName: file.fileName, control: made.control });
   };
 
   const checkStatus = async () => {
@@ -207,15 +233,27 @@ export function AvailitySend(props: Props) {
       {page === 'claim' && selected && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={makeFile} disabled={busy || submitted} title="Upload it in Availity under Send and Receive EDI Files">
+            {sendable && (
+              <Button onClick={() => setConfirming(true)} disabled={busy || submitted}>
+                {busy ? 'Sending…' : mailbox?.mode === 'test' ? 'Send test claim' : 'Send claim'}
+              </Button>
+            )}
+            <Button
+              variant={sendable ? 'outline' : 'default'}
+              onClick={makeFile}
+              disabled={busy || submitted}
+              title="Upload it in Availity under Send and Receive EDI Files"
+            >
               Download claim file
             </Button>
-            {fileMade && !submitted && (
-              <Button variant="secondary" onClick={() => setConfirming(true)} disabled={busy}>Mark as uploaded</Button>
+            {!submitted && !sendable && props.markBilled && (
+              <Button variant="secondary" onClick={() => props.markBilled?.()} disabled={busy || props.marking}>
+                {props.marking ? 'Saving…' : 'Mark as billed'}
+              </Button>
             )}
             {submitted && <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Submitted</span>}
           </div>
-          {fileMade && <p className="text-sm">Downloaded {fileMade.fileName}</p>}
+          {fileMade && <p className="text-sm">{sendable ? 'Sent' : 'Downloaded'} {fileMade.fileName}</p>}
           <div className="flex flex-wrap items-center gap-3 border-t pt-3">
             {route?.claimStatus === 'api' && <Button variant="outline" onClick={checkStatus} disabled={busy}>Check claim status</Button>}
             {route && route.claimStatus !== 'api' && portal(route.claimStatus)}
@@ -260,18 +298,20 @@ export function AvailitySend(props: Props) {
 
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Mark this claim as uploaded?</DialogTitle></DialogHeader>
-          {selected && fileMade && (
+          <DialogHeader>
+            <DialogTitle>{mailbox?.mode === 'test' ? 'Send this test claim?' : 'Send this claim to Availity?'}</DialogTitle>
+          </DialogHeader>
+          {selected && built?.body && (
             <dl className="grid grid-cols-2 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Client</dt><dd>{client.first_name} {client.last_name}</dd>
+              <dt className="text-muted-foreground">MCO</dt><dd>{client.insurance}</dd>
               <dt className="text-muted-foreground">Service dates</dt><dd>{usDate(selected.cycle.cycle_start)} to {usDate(selected.cycle.cycle_end)}</dd>
-              <dt className="text-muted-foreground">File</dt><dd className="break-all">{fileMade.fileName}</dd>
-              <dt className="text-muted-foreground">Claim number</dt><dd>{fileMade.control}</dd>
+              <dt className="text-muted-foreground">Claim number</dt><dd>{built.body.claim.claimInformation.controlNumber}</dd>
             </dl>
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button onClick={markUploaded}>Mark as uploaded</Button>
+            <Button onClick={sendClaim}>{mailbox?.mode === 'test' ? 'Send test claim' : 'Send claim'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

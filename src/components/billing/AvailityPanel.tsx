@@ -718,6 +718,7 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
                 {availityClient && settings && (
               <AvailitySend page="claim" client={availityClient} settings={settings} gender={gender} relationship={relationship}
                 selected={selected} diagnosisCode={diagnosisCode} updateCycle={updateCycle}
+                markBilled={sheet ? markSubmitted : undefined} marking={markingSubmitted}
                 onBilled={() => clientId && selected && onBilled?.(clientId, selected.cycle.id)} />
             )}
               </>
@@ -860,11 +861,6 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
             <Button variant="outline" onClick={saveToClient} disabled={savingClient}>
               {savingClient ? 'Saving…' : 'Save to client details'}
             </Button>
-            {selected && selected.cycle.billing_status !== 'Submitted' && (
-              <p className="basis-full text-sm font-medium text-foreground sm:order-first sm:mr-auto sm:basis-auto">
-                Mark as billed does not submit the claim. Submit it in Availity first.
-              </p>
-            )}
             {/* Training never opens Availity: this stands in for submitting there. */}
             {isSandboxActive() && selected && selected.cycle.billing_status !== 'Submitted' && (
               <Button
@@ -876,16 +872,6 @@ export const AvailityPanel: React.FC<Props> = ({ clients, cycles, updateCycle, i
                   Training only
                 </span>
                 Pretend I submitted it in Availity
-              </Button>
-            )}
-            {sheet && selected && selected.cycle.billing_status !== 'Submitted' && (
-              <Button onClick={markSubmitted} disabled={markingSubmitted}>
-                {markingSubmitted ? 'Saving…' : 'Mark as billed'}
-              </Button>
-            )}
-            {!sheet && page === 'claim' && selected && selected.cycle.billing_status !== 'Submitted' && (
-              <Button onClick={markSubmitted} disabled={markingSubmitted}>
-                {markingSubmitted ? 'Saving…' : `Save and mark cycle ${selected.cycle.cycle_number} as billed`}
               </Button>
             )}
           </DialogFooter>
