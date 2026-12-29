@@ -1,5 +1,5 @@
 // Availity Extend: where calls go, and the sign-in token. Shared by the
-// availity and availity-sandbox-check functions.
+// availity, availity-sandbox-check and availity-live-check functions.
 
 export type Mode = 'demo' | 'sandbox' | 'standard';
 
@@ -17,18 +17,25 @@ export function mode(): Mode {
   return m === 'sandbox' || m === 'standard' ? m : 'demo';
 }
 
-let cached: { token: string; until: number } | null = null;
+// Sandbox and live keys sit side by side: AVAILITY_CLIENT_ID and
+// AVAILITY_CLIENT_SECRET are the sandbox keys, AVAILITY_LIVE_CLIENT_ID and
+// AVAILITY_LIVE_CLIENT_SECRET the production keys. Live calls never fall back
+// to the sandbox keys, and sandbox calls never use the live ones.
+const cached: Partial<Record<Mode, { token: string; until: number }>> = {};
 
-export function forgetToken() {
-  cached = null;
+export function forgetToken(which?: Mode) {
+  if (which) delete cached[which];
+  else for (const k of Object.keys(cached) as Mode[]) delete cached[k];
 }
 
-/** A bearer token, reused until a minute before it expires (Availity's last 15 minutes). */
-export async function token(): Promise<string> {
-  if (cached && Date.now() < cached.until) return cached.token;
-  const id = Deno.env.get('AVAILITY_CLIENT_ID');
-  const secret = Deno.env.get('AVAILITY_CLIENT_SECRET');
-  if (!id || !secret) throw new Error('Availity credentials are not set.');
+/** A bearer token for the given mode (default: AVAILITY_MODE), reused until a minute before it expires. */
+export async function token(which: Mode = mode()): Promise<string> {
+  const hit = cached[which];
+  if (hit && Date.now() < hit.until) return hit.token;
+  const live = which === 'standard';
+  const id = Deno.env.get(live ? 'AVAILITY_LIVE_CLIENT_ID' : 'AVAILITY_CLIENT_ID');
+  const secret = Deno.env.get(live ? 'AVAILITY_LIVE_CLIENT_SECRET' : 'AVAILITY_CLIENT_SECRET');
+  if (!id || !secret) throw new Error(live ? 'Availity live credentials are not set.' : 'Availity credentials are not set.');
   const res = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -37,8 +44,8 @@ export async function token(): Promise<string> {
   if (!res.ok) throw new Error(res.status === 401 ? 'Availity refused the Client ID or Client Secret.' : `Availity sign-in failed (${res.status}).`);
   const body = await res.json();
   const life = Number(body.expires_in) || 900;
-  cached = { token: body.access_token, until: Date.now() + Math.max(life - 60, 30) * 1000 };
-  return cached.token;
+  cached[which] = { token: body.access_token, until: Date.now() + Math.max(life - 60, 30) * 1000 };
+  return body.access_token;
 }
 
 /**
