@@ -31,7 +31,7 @@ import {
 } from '@/lib/availityApi';
 import { claimFile837, parseAddress } from '@/lib/claimFile837';
 import { PORTAL, routeFor } from '@/lib/mcoRoutes';
-import { canSend, mailboxStatus, sendClaimFile, type MailboxStatus } from '@/lib/availityMailbox';
+import { canSend, mailboxStatus, mailboxWarning, sendClaimFile, type MailboxStatus } from '@/lib/availityMailbox';
 import { TEST_SCENARIOS, availityMode, callAvaility, untilReady, type AvailityAction } from '@/lib/availityClient';
 
 interface Props {
@@ -253,6 +253,7 @@ export function AvailitySend(props: Props) {
             )}
             {submitted && <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Submitted</span>}
           </div>
+          {mailboxWarning(mailbox) && <p role="alert" className="text-sm text-amber-900">{mailboxWarning(mailbox)}</p>}
           {fileMade && <p className="text-sm">{sendable ? 'Sent' : 'Downloaded'} {fileMade.fileName}</p>}
           <div className="flex flex-wrap items-center gap-3 border-t pt-3">
             {route?.claimStatus === 'api' && <Button variant="outline" onClick={checkStatus} disabled={busy}>Check claim status</Button>}

@@ -5,7 +5,20 @@ import { supabase } from '@/integrations/supabase/client';
 export type MailboxMode = 'off' | 'read' | 'test' | 'live';
 /** Whether claim files can be sent in this mode. */
 export const canSend = (s: MailboxStatus | null) => !!s?.ready && (s.mode === 'test' || s.mode === 'live');
-export interface MailboxStatus { mode: MailboxMode; ready: boolean; problem: string | null }
+export interface MailboxStatus {
+  mode: MailboxMode; ready: boolean; problem: string | null;
+  /** Days until Availity's 90-day password expiry, counted from the first login with it. */
+  passwordDaysLeft?: number | null;
+}
+
+/** The warning to show about the mailbox, or null. */
+export function mailboxWarning(s: MailboxStatus | null): string | null {
+  if (!s || s.mode === 'off') return null;
+  if (!s.ready) return s.problem;
+  const d = s.passwordDaysLeft;
+  if (d === null || d === undefined || d > 14) return null;
+  return d <= 0 ? 'The Availity mailbox password has expired. Reset it in Availity.' : `The Availity mailbox password expires in ${d} day${d === 1 ? '' : 's'}.`;
+}
 export interface MailboxFile { name: string; size: number; modified: string }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -47,7 +60,7 @@ export function replyFileKind(name: string, text?: string): 'Payment (835)' | 'B
   const upper = name.toUpperCase();
   const head = text?.slice(0, 2000) ?? '';
   if (/\*835\*|ST\*835/.test(head) || /835|ERA/.test(upper)) return 'Payment (835)';
-  if (upper.endsWith('.EBT')) return 'Batch report';
+  if (upper.endsWith('.EBT') || upper.endsWith('.EBR')) return 'Batch report';
   if (/\*999\*|ST\*999|TA1\*/.test(head) || /999|TA1|\.ACK$/.test(upper)) return 'Acknowledgement';
   return 'Other';
 }

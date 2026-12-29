@@ -7,13 +7,17 @@
 // same checked request as the API claim (claimRequest in availityApi.ts), so
 // every missing field blocks the file the same way; nothing is guessed.
 //
-// Envelope: Availity is the receiver, ISA07 01 / ISA08 030240928, and the
-// agency's Availity customer ID is the submitter. Confirm both against
-// Availity's 837P companion guide before the first upload.
+// Envelope, from Availity's EDI Connection Guide (updated 2026-11-09, page
+// 12, "Required interchange data"): ISA05 ZZ, ISA06 AV09311993, ISA07 01,
+// ISA08 030240928. The agency's Availity customer ID goes in GS02 and the
+// submitter (1000A NM109). Check the loops against Availity's EDI Companion
+// Guide before the first upload.
 import type { ClaimRequest } from '@/lib/availityApi';
 
 export const AVAILITY_RECEIVER_ID = '030240928';
 export const AVAILITY_RECEIVER_NAME = 'AVAILITY';
+/** ISA06 for every file sent to Availity (EDI Connection Guide, page 12). */
+export const AVAILITY_ISA_SENDER_ID = 'AV09311993';
 
 export interface SubscriberAddress {
   line1: string;
@@ -111,7 +115,7 @@ export function claimFile837(input: ClaimFileInput): ClaimFile {
   ];
   const segs = [...body, ['SE', String(body.length + 1), '0001']];
 
-  const isa = ['ISA', '00', pad('', 10), '00', pad('', 10), 'ZZ', pad(sender, 15), '01', pad(AVAILITY_RECEIVER_ID, 15),
+  const isa = ['ISA', '00', pad('', 10), '00', pad('', 10), 'ZZ', pad(AVAILITY_ISA_SENDER_ID, 15), '01', pad(AVAILITY_RECEIVER_ID, 15),
     date8.slice(2), time4, '^', '00501', icn, '0', input.usage ?? 'P', ':'];
   const all = [
     isa,

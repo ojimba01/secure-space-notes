@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 
 const bundle = await build({
   stdin: {
-    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match'; export * from './src/lib/claimFile837'; export * from './src/lib/mcoRoutes'; export * from './supabase/functions/_shared/mailbox'; export * from './src/lib/remittance/x12'; export { replyFileKind, canSend } from './src/lib/availityMailbox';`,
+    contents: `export * from './src/lib/availityApi'; export * from './src/lib/remittance/read'; export * from './src/lib/remittance/match'; export * from './src/lib/claimFile837'; export * from './src/lib/mcoRoutes'; export * from './supabase/functions/_shared/mailbox'; export * from './src/lib/remittance/x12'; export { replyFileKind, canSend, mailboxWarning } from './src/lib/availityMailbox';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -253,7 +253,10 @@ test('837P claim file: envelope, one claim, counts that match', () => {
   const isa = file.text.split('~')[0];
   assert.equal(isa.length, 105, 'ISA is fixed width');
   assert.equal(segs[0][8].trim(), '030240928');
-  assert.equal(segs[0][6].trim(), '99999');
+  assert.equal(segs[0][5], 'ZZ');
+  assert.equal(segs[0][6], 'AV09311993     ', 'ISA06 per the EDI Connection Guide');
+  assert.equal(segs[0][7], '01');
+  assert.equal(segs[0][8], '030240928      ');
   const st = segs.findIndex((x) => x[0] === 'ST');
   const se = segs.findIndex((x) => x[0] === 'SE');
   assert.equal(Number(segs[se][1]), se - st + 1, 'SE counts ST through SE');
@@ -296,6 +299,11 @@ test('Availity mailbox: off unless set, read only sends nothing, file flag must 
 
   assert.equal(m.canSend({ mode: 'read', ready: true, problem: null }), false);
   assert.equal(m.canSend({ mode: 'live', ready: true, problem: null }), true);
+  assert.equal(m.mailboxWarning({ mode: 'live', ready: true, problem: null, passwordDaysLeft: 40 }), null);
+  assert.match(m.mailboxWarning({ mode: 'live', ready: true, problem: null, passwordDaysLeft: 5 }), /expires in 5 days/);
+  assert.match(m.mailboxWarning({ mode: 'live', ready: true, problem: null, passwordDaysLeft: 0 }), /expired/);
+  assert.match(m.mailboxWarning({ mode: 'live', ready: false, problem: 'Availity refused the mailbox login.' }), /refused/);
+  assert.equal(m.mailboxWarning({ mode: 'off', ready: false, problem: 'off' }), null);
   assert.equal(m.replyFileKind('ABC_20261229.EBT'), 'Batch report');
   assert.equal(m.replyFileKind('x.txt', 'ISA*00*...~ST*835*0001~'), 'Payment (835)');
 });

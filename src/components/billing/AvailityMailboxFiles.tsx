@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { listReplyFiles, mailboxStatus, readReplyFile, replyFileKind, type MailboxFile, type MailboxStatus } from '@/lib/availityMailbox';
+import { listReplyFiles, mailboxStatus, mailboxWarning, readReplyFile, replyFileKind, type MailboxFile, type MailboxStatus } from '@/lib/availityMailbox';
 import { readPaymentFile, isPaymentFile } from '@/lib/remittance/x12';
 import type { Remittance } from '@/lib/remittance/read';
 
@@ -20,7 +20,9 @@ export function AvailityMailboxFiles({ onLoad }: { onLoad: (r: Remittance) => vo
   const [payments, setPayments] = useState<Remittance[]>([]);
 
   useEffect(() => { mailboxStatus().then(setStatus); }, []);
-  if (!status?.ready) return null;
+  const warning = mailboxWarning(status);
+  if (!status || status.mode === 'off') return null;
+  if (!status.ready) return <p role="alert" className="border-t pt-3 text-sm text-amber-900">{warning}</p>;
 
   const fail = (err: unknown) => toast.error('Could not open the Availity mailbox', { description: err instanceof Error ? err.message : String(err) });
 
@@ -43,6 +45,7 @@ export function AvailityMailboxFiles({ onLoad }: { onLoad: (r: Remittance) => vo
 
   return (
     <div className="space-y-2 border-t pt-3">
+      {warning && <p role="alert" className="text-sm text-amber-900">{warning}</p>}
       <Button variant="outline" onClick={list} disabled={busy}>{busy ? 'Loading…' : 'Get Availity files'}</Button>
       {files && !files.length && <p className="text-sm">No files in the Availity mailbox.</p>}
       {!!files?.length && (
