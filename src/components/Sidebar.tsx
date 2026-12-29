@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import { openHelp } from '@/components/help/HelpCenter';
 import { NewRibbon, useNewRibbon } from '@/components/WhatsNew';
 import { useUnreadCount } from '@/hooks/useUnreadCount';
+import { useFormsToReviewCount } from '@/lib/formsToReview';
 
 interface SidebarProps {
   /** Which in-page view is showing. Only meaningful on "/". */
@@ -67,8 +68,10 @@ const NavItem: React.FC<{
   active?: boolean;
   onClick: () => void;
   badge?: React.ReactNode;
+  /** A count on the corner of the icon, for a label too long to share its row. */
+  iconBadge?: React.ReactNode;
   tutorial?: string;
-}> = ({ icon: Icon, label, active, onClick, badge, tutorial }) => (
+}> = ({ icon: Icon, label, active, onClick, badge, iconBadge, tutorial }) => (
   <button
     type="button"
     onClick={onClick}
@@ -81,7 +84,10 @@ const NavItem: React.FC<{
       active ? 'font-semibold text-primary' : 'text-foreground/75 hover:bg-muted hover:text-foreground',
     )}
   >
-    <Icon className="wiggle-on-hover h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
+    <span className="relative shrink-0">
+      <Icon className="wiggle-on-hover h-[18px] w-[18px]" strokeWidth={1.75} />
+      {iconBadge && <span className="absolute -right-2.5 -top-2.5">{iconBadge}</span>}
+    </span>
     <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{label}</span>
     {badge}
   </button>
@@ -112,6 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
   const [accountOpen, setAccountOpen] = useState(false);
   // Follows a preview: shows the previewed person's menu.
   const { isAdmin, loading: adminLoading } = useIsAdmin();
+  const reviewCount = useFormsToReviewCount(isAdmin);
   const [isOpen, setIsOpen] = useState(false);
   const isMobile = useIsMobile();
   const { isSuperadmin, loading: superLoading } = useIsSuperadmin();
@@ -253,7 +260,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onViewChange }) =>
           <div className="space-y-5">
             <NavGroup label="Workspace">
               {isAdmin && (
-                <NavItem icon={LayoutGrid} label="Admin Dashboard" active={onPath('/admin')} onClick={() => handleNavigate('/admin')} tutorial="admin-nav" />
+                <NavItem
+                  icon={LayoutGrid}
+                  label="Admin Dashboard"
+                  active={onPath('/admin')}
+                  onClick={() => handleNavigate('/admin')}
+                  tutorial="admin-nav"
+                  iconBadge={reviewCount && reviewCount.total > 0 ? (
+                    <span
+                      key={reviewCount.total}
+                      title="Forms to review"
+                      aria-label={`${reviewCount.total} forms to review`}
+                      className="animate-pop flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10.5px] font-semibold leading-none text-white ring-2 ring-card"
+                    >
+                      {reviewCount.total > 99 ? '99+' : reviewCount.total}
+                    </span>
+                  ) : undefined}
+                />
               )}
               <NavItem icon={Users} label="Clients" active={onView('clients')} onClick={() => handleViewChange('clients')} tutorial="clients-nav" />
               <NavItem

@@ -95,10 +95,42 @@ export type Database = {
           },
         ]
       }
+      availity_requests: {
+        Row: {
+          action: string
+          created_at: string
+          http_status: number
+          id: string
+          mode: string
+          trace_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          http_status: number
+          id?: string
+          mode: string
+          trace_id?: string | null
+          user_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          http_status?: number
+          id?: string
+          mode?: string
+          trace_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       billing_cycles: {
         Row: {
           approval_state: string | null
           authorization_id: string | null
+          availity_transaction_id: string | null
           billed_amount: number | null
           billed_source: string | null
           billing_status: string
@@ -127,6 +159,7 @@ export type Database = {
         Insert: {
           approval_state?: string | null
           authorization_id?: string | null
+          availity_transaction_id?: string | null
           billed_amount?: number | null
           billed_source?: string | null
           billing_status?: string
@@ -154,6 +187,7 @@ export type Database = {
         Update: {
           approval_state?: string | null
           authorization_id?: string | null
+          availity_transaction_id?: string | null
           billed_amount?: number | null
           billed_source?: string | null
           billing_status?: string

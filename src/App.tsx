@@ -28,6 +28,7 @@ import { BillingTour } from '@/components/help/BillingTour';
 import { HelpCenter } from "@/components/help/HelpCenter";
 import { AppUpdate } from "@/components/AppUpdate";
 import { WhatsNew } from "@/components/WhatsNew";
+import { FormsToReviewPopup } from "@/components/admin/FormsToReviewPopup";
 import Training from "./pages/Training";
 import { useTrainingLock } from "@/hooks/useTrainingStatus";
 
@@ -102,6 +103,7 @@ const App = () => (
             <BillingTour />
             <AppUpdate />
             <WhatsNew />
+            <FormsToReviewPopup />
             <ErrorBoundary>
             <TrainingGate>
             <Routes>
